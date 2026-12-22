@@ -10,6 +10,22 @@ function Dev.start()
 		elseif cmd == "look" then return D.look(a, b)
 		elseif cmd == "at" then local m = D.mac local f = D.sight and workspace.CurrentCamera.CFrame.Position or m.cf.Position + Vector3.new(0, m.c.kind == "tank" and 10.5 or 11.5, 0) local d = (a - f).Unit D.look(math.atan2(-d.X, -d.Z), math.asin(d.Y))
 		elseif cmd == "free" then D.free = a and CFrame.lookAt(a, b) or nil
+		elseif cmd == "dump" then -- все блоки машины: для съёмки иконок
+			local list = {}
+			for _, m in MW.All do
+				if m.c.id == a and #list == 0 then
+					local inv = m.cf:Inverse()
+					for name, l in m.view.parts do
+						for _, it in l do
+							local p = it.p
+							local sh = p:IsA("Part") and p.Shape.Name:sub(1, 2) or p.ClassName:sub(1, 2)
+							local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = (inv * p.CFrame):GetComponents()
+							table.insert(list, string.format("%s %s %.3g %.3g %.3g %.4g %.4g %.4g %.4g %.4g %.4g %.4g %.4g %.4g %.4g %.4g %.4g %s %s %g", name, sh, p.Size.X, p.Size.Y, p.Size.Z, x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22, p.Color:ToHex(), p.Material.Name, p.Transparency))
+						end
+					end
+				end
+			end
+			return list
 		elseif cmd == "swap" then RS.Machine:FireServer("swap")
 		elseif cmd == "sight" then D.sight = a
 		elseif cmd == "fire" then D.fire(a)

@@ -8,10 +8,10 @@ local V = Vector3.new
 local M = 3.57
 local C = { M = M }
 
--- снаряды: kind ap бронебойный, heat кумулятивный, he фугасный, atgm ракета по проводу, mg пулемёт
+-- снаряды: kind ap бронебойный (пробивает больше всех, дыра в стене узкая), heat обычный (всё средне), he осколочно-фугасный (огромная дыра в стене, танку почти ничего, пробитый БТР уничтожен; hole радиус дыры), atgm ракета по проводу, mg пулемёт
 local function ap(pen: number, v: number, dmg: number) return { kind = "ap", name = "Бронебойный", pen = pen, far = 0.6, v = v, dmg = dmg, r = 2 } end
-local function heat(pen: number, v: number, dmg: number) return { kind = "heat", name = "Кумулятивный", pen = pen, far = 1, v = v, dmg = dmg, r = 4.5 } end
-local function he(pen: number, v: number, r: number, dmg: number) return { kind = "he", name = "Фугасный", pen = pen, far = 1, v = v, dmg = dmg, r = r } end
+local function heat(pen: number, v: number, dmg: number) return { kind = "heat", name = "Обычный", pen = pen, far = 1, v = v, dmg = dmg, r = 4.5 } end
+local function he(pen: number, v: number, r: number, dmg: number) return { kind = "he", name = "Осколочно-фугасный", pen = pen, far = 1, v = v, dmg = dmg, r = r, hole = r * 1.5 } end
 
 -- начинка: id, часть, место, размер, прочность. crew = член экипажа
 type Mod = { id: string, part: string, at: Vector3, r: number, hp: number, crew: boolean? }

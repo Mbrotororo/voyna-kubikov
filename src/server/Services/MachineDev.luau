@@ -24,6 +24,14 @@ function Dev.start()
 			local n = h.n
 			local r, info = Machine.strike(mc, h.part, h.cell, d, s, s.dist or (h.pos - x).Magnitude)
 			return mc.id .. " " .. h.part .. " угол " .. math.floor(math.deg(math.acos(math.clamp(-d:Dot(n), -1, 1)))) .. " броня " .. math.floor(Mech.armor(mc.c, h.part, h.cell, Mech.bases(mc.spec, mc)[h.part]:VectorToObjectSpace(n))) .. " итог " .. r .. " " .. table.concat(info, ",") .. (mc.dead and " УБИТ " .. mc.dead or "")
+		elseif cmd == "shell" then -- настоящий снаряд z из id в точку y: в машину или в стену
+			local d = (x - id).Unit
+			local mc, h = Machine.find(id, id + d * 3000)
+			local wall = Machine.march(id, d, 600)
+			local q = { s = y, from = id, dir = d }
+			if h and (not wall or (h.pos - id).Magnitude < (wall - id).Magnitude) then local r, info = Machine.land(q, h.pos, nil, mc, h.part, h.cell) return mc.kind .. " " .. mc.id .. " " .. r .. " " .. table.concat(info, ",") .. " итог " .. tostring(mc.dead) end
+			if wall then Machine.land(q, wall, nil) return "стена " .. tostring(wall) end
+			return "мимо"
 		elseif cmd == "state" then return m and { cf = m.cf, yaw = m.yaw, pitch = m.pitch, v = m.v, mods = m.mods, dead = m.dead, ammo = m.ammo, driver = m.driver, fire = m.fire } end
 		return nil
 	end

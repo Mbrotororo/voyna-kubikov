@@ -1,78 +1,63 @@
-# Руки бойца: блочные, как в Роблоксе, но с пальцами, ногтями, складками рукава и манжетой.
-# Краски светлые: в игре их умножают на цвет кожи и формы. Начало координат кисти = середина рукояти (правая) или ось цевья (левая).
+# Руки от первого лица, как в хороших блочных играх: цельная кисть со скошенными гранями, пальцы только прорезаны, светлая манжета, гладкий рукав.
+# Начало координат кисти: правая держит рукоять (ось Z), левая лежит под цевьём (ось Y). Кожа и ткань светлые: цвет игра умножает сама.
 PAL.update({
- "skin": ((222, 208, 200), .58, 0, (240, 228, 222), .35), "skind": ((188, 158, 146), .62, 0, (214, 186, 174), .3), "nail": ((246, 226, 216), .3, 0, (250, 240, 234), .2),
- "fab": ((206, 206, 200), .95, 0, (232, 232, 226), .35), "fabd": ((158, 158, 152), .95, 0, (190, 190, 184), .35), "strap": ((74, 75, 72), .85, 0, (120, 120, 116), .4),
+ "skin": ((226, 214, 206), .62, 0, (252, 246, 240), .5), "nail": ((248, 238, 232), .4, 0, (255, 250, 246), .3), "gap": ((120, 92, 82), .8, 0, (120, 92, 82), 0),
+ "fab": ((196, 196, 194), .86, 0, (240, 240, 236), .45), "fabd": ((150, 150, 148), .88, 0, (206, 206, 202), .4), "shirt": ((226, 222, 214), .85, 0, (250, 248, 242), .4),
 })
-def seg(g, a, b, w, h, up=(0, 0, 1), p="skin", bev=.036, t=1.0):
-    """Фаланга: брусок от a к b, ширина w поперёк up, высота h вдоль up, t сужение к концу."""
-    a, b = V(a), V(b); y = (b - a).normalized(); u = V(up); z = (u - y * u.dot(y)).normalized(); x = y.cross(z); L = (b - a).length
-    bm = bmesh.new(); vs = []
-    for d, k in ((0, 1), (L, t)):
-        for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1)): vs.append(bm.verts.new(a + y * d + x * sx * w / 2 * k + z * sz * h / 2 * k))
-    for f in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)): bm.faces.new([vs[i] for i in f])
-    return done(bm, g, p, bev, 2, 30)
-def nail(g, c, n, along, w=.1, l=.12):
-    """Ноготь на конце пальца: c точка на поверхности, n наружу, along к кончику."""
-    n, y = V(n).normalized(), V(along).normalized(); x = y.cross(n); m = M((x, y, n)).transposed().to_4x4(); box(g, "nail", V(c), (w, l, .022), m, .008, 2)
-def finger(g, pts, w, h, ups, nl=None):
-    for i in range(len(pts) - 1): seg(g, pts[i], pts[i + 1], w * (1 - i * .05), h * (1 - i * .05), ups[i], t=.95)
-    if nl: nail(g, *nl)
-def knuckle(g, c, s, r=None): box(g, "skin", c, s, r, .045, 2)
+_nodes0 = nodes
+def nodes():
+    """Мягкие разводы на коже и чуть заметное плетение ткани, без шума и трещин."""
+    _nodes0()
+    for n, q in NET.items():
+        N, L = q["t"].nodes, q["t"].links; tc = N.new("ShaderNodeTexCoord")
+        def tint(f, k, col):
+            r = N.new("ShaderNodeMapRange"); r.inputs[1].default_value = .42; r.inputs[2].default_value = .68; r.inputs[4].default_value = k; L.new(f, r.inputs[0]); x = N.new("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; L.new(r.outputs[0], x.inputs[0]); L.new(q["col"], x.inputs[6]); x.inputs[7].default_value = (*col, 1); q["col"] = x.outputs[2]
+        def noise(sc, de): x = N.new("ShaderNodeTexNoise"); x.inputs["Scale"].default_value = sc; x.inputs["Detail"].default_value = de; L.new(tc.outputs["Object"], x.inputs[0]); return x.outputs[0]
+        for x in N:
+            if x.type == "BEVEL": x.inputs["Radius"].default_value = .02
+        if n == "skin": tint(noise(3.4, 2), .55, (.78, .62, .55)); tint(noise(8, 2), .25, (.8, .68, .62))
+        if n in ("fab", "fabd"): tint(noise(1.6, 2), .4, (.72, .72, .74))
+def blk(g, p, c, s, ch=(.1, .1, .1, .1), bev=.03, r=None, tap=1.0):
+    """Брусок со скошенными стоячими рёбрами: ch скосы углов (−x−y, +x−y, +x+y, −x+y), bev фаска сверху и снизу, tap сужение к верху."""
+    w, d, h = s[0] / 2, s[1] / 2, s[2] / 2; a, b, e, f = ch; P = []
+    for q in ([(-w, -d + a), (-w + a, -d)], [(w - b, -d), (w, -d + b)], [(w, d - e), (w - e, d)], [(-w + f, d), (-w, d - f)]): P += q if math.dist(*q) > 1e-4 else q[:1]
+    bm = bmesh.new(); lo = [bm.verts.new((x, y, -h)) for x, y in P]; hi = [bm.verts.new((x * tap, y * tap, h)) for x, y in P]; n = len(P)
+    bm.faces.new(lo[::-1]); bm.faces.new(hi); [bm.faces.new((lo[i], lo[(i + 1) % n], hi[(i + 1) % n], hi[i])) for i in range(n)]
+    bmesh.ops.transform(bm, matrix=M.Translation(V(c)) @ (r or M()), verts=bm.verts); return done(bm, g, p, bev, 1, 24)
 def right(g, index):
-    # ладонь справа от рукояти и сзади
-    box(g, "skin", (-.27, .1, .0), (.25, .66, .84), None, .07, 3); box(g, "skin", (-.06, .36, .02), (.6, .28, .82), None, .08, 3)
-    box(g, "skind", (-.09, .16, .0), (.2, .3, .7), None, .03)
-    zs = (.13, -.085, -.3)
-    for i, z in enumerate(zs):
-        w = (.205, .2, .18)[i]; s = (0, .01, .04)[i]
-        finger(g, [(-.33, -.18, z), (-.27, -.47 + s, z), (.12, -.47 + s, z - .01), (.31, -.2, z - .02)], w, .2, [(0, 0, 1)] * 3, ((.375, -.27 + s * .5, z - .015), (.82, -.56, 0), (.56, .82, 0)))
-        knuckle(g, (-.36, -.2, z), (.2, .2, w))
-    if index:
-        finger(g, [(-.34, -.12, .36), (-.36, -.52, .4), (-.2, -.82, .42), (.0, -.86, .41)], .2, .2, [(0, 0, 1)] * 3, ((-.09, -.955, .415), (-.3, -1, 0), (1, -.25, 0))); knuckle(g, (-.37, -.16, .36), (.2, .22, .22))
-    else:
-        finger(g, [(-.33, -.18, .345), (-.27, -.47, .345), (.12, -.47, .335), (.31, -.2, .33)], .2, .2, [(0, 0, 1)] * 3, ((.375, -.27, .335), (.82, -.56, 0), (.56, .82, 0))); knuckle(g, (-.36, -.2, .345), (.2, .2, .2))
-    # большой палец сверху на левую сторону
-    finger(g, [(-.02, .4, .38), (.27, .3, .44), (.34, -.02, .44), (.3, -.3, .4)], .25, .23, [(0, 0, 1)] * 3, ((.42, -.2, .42), (1, .1, 0), (-.1, -1, -.1)))
-    # запястье к рукаву
-    seg(g, (-.12, .4, -.06), (-.16, .86, -.2), .56, .62, (0, 0, 1), "skin", .06, .92)
+    W, X = .86, -.05
+    blk(g, "skin", (X, .2, .0), (W, .56, .88), (0, 0, .16, .16), .05)  # ладонь
+    zs = (.107, -.109, -.325) if index else (.325, .107, -.109, -.325); h = .212
+    for z in zs: blk(g, "skin", (X, -.27, z), (W, .42, h), (.13, .13, 0, 0), .022)  # пальцы спереди: тонкие прорези между ними
+    box(g, "gap", (X, -.12, (max(zs) + min(zs)) / 2), (W - .07, .5, max(zs) - min(zs) + h - .06), None, 0)
+    for z in zs: blk(g, "nail", (X + W / 2 - .003, -.1, z), (.014, .13, .12), (0, 0, 0, 0), .004)
+    if index:  # указательный лежит вдоль и заходит на спуск
+        blk(g, "skin", (-.375, -.42, .345), (.21, .9, .212), (.05, .05, 0, 0), .03, RX(-3)); blk(g, "skin", (-.2, -.84, .4), (.44, .19, .2), (.05, .06, .03, .03), .03)
+    blk(g, "skin", (.38, -.02, .33), (.22, .78, .23), (.05, .08, .04, 0), .035, RX(4)); blk(g, "nail", (.487, -.2, .35), (.014, .19, .13), (0, 0, 0, 0), .004, RX(4))  # большой палец
+    blk(g, "skin", (-.12, .56, -.08), (.66, .4, .68), (0, 0, .1, .1), .05)  # запястье
 def left(g):
-    # ладонь снизу, пальцы заходят на правую сторону, большой слева
-    box(g, "skin", (.02, .02, -.5), (.74, .86, .27), None, .07, 3); box(g, "skind", (.0, .02, -.36), (.5, .7, .06), None, .02)
-    for i, y in enumerate((-.32, -.1, .12, .33)):
-        w = (.2, .205, .2, .18)[i]; s = (.0, .02, .0, -.05)[i]
-        finger(g, [(-.3, y, -.5), (-.43, y, -.22), (-.4, y - .01, .07 + s), (-.24, y - .02, .24 + s)], w, .2, [(0, 1, 0)] * 3, ((-.4, y - .015, .19 + s), (-.72, 0, .7), (.7, 0, .7)))
-    finger(g, [(.26, .28, -.48), (.44, .14, -.28), (.43, -.1, .0), (.34, -.26, .2)], .25, .22, [(0, 1, .3)] * 3, ((.49, -.2, .12), (1, 0, .3), (-.3, -.45, .84)))
-    seg(g, (.06, .3, -.52), (.14, .82, -.66), .6, .5, (0, 0, 1), "skin", .06, .92)
-def sleeve(g, L, w0, w1, cuff):
-    """Рукав вдоль Z: верх (к плечу) +L/2, ширина w0 сверху, w1 снизу. Ткань мятая: складки косые, у манжеты и локтя гуще."""
-    n, m = 46, 32; import random; R = random.Random(int(L * 10)); per = []
-    for j in range(m):  # скруглённый квадрат
-        a = 2 * pi * (j + .5) / m; c, s_ = math.cos(a), math.sin(a); k = (abs(c) ** 7 + abs(s_) ** 7) ** (-1 / 7); per.append((c * k * .5, s_ * k * .5, a))
-    fold = [(R.uniform(0, 1), R.uniform(-.16, .16), R.uniform(0, 6.28), R.uniform(.022, .05), R.uniform(.05, .09), R.choice((1, 2))) for _ in range(13)]
-    fold += [(R.uniform(.8, .99), R.uniform(-.05, .05), R.uniform(0, 6.28), R.uniform(.03, .05), R.uniform(.03, .05), 1) for _ in range(4)]
-    bm = bmesh.new(); rows = []
-    for i in range(n + 1):
-        t = i / n; w = w0 + (w1 - w0) * t ** 1.2 + .03 * math.sin(t * 9); row = []
-        for x, y, a in per:
-            d = 0
-            for ft, sl, ph, am, wd, q in fold:
-                u = (t - ft - sl * math.sin(a * q + ph)) / wd
-                if -1 < u < 1: d += am * (1 - abs(u)) ** 1.4 * (.55 + .45 * math.sin(a + ph)) - am * .55 * max(0, 1 - abs(u - .62) * 3.2)
-            row.append(bm.verts.new((x * (w + 2 * d), y * (w + 2 * d), L / 2 - L * t)))
-        rows.append(row)
-    for p_, q_ in zip(rows, rows[1:]):
-        for j in range(m): bm.faces.new((p_[j], p_[(j + 1) % m], q_[(j + 1) % m], q_[j]))
-    bm.faces.new(rows[0]); bm.faces.new(rows[-1][::-1]); done(bm, g, "fab", 0, 1, 50)
-    # швы вдоль рукава
-    for sx in (-1, 1): box(g, "fabd", (sx * (w0 + w1) / 4 * 1.0, 0, 0), (.03, .035, L * .96), RY(math.degrees(math.atan((w0 - w1) / 2 / L)) * sx), .008)
-    if cuff:
-        k = w1 + .1; box(g, "fabd", (0, 0, -L / 2 - .06), (k, k, .34), None, .06, 3); box(g, "fab", (0, 0, -L / 2 + .06), (k + .02, k + .02, .035), None, .012); box(g, "fab", (0, 0, -L / 2 - .17), (k + .02, k + .02, .035), None, .012)
-        box(g, "strap", (-.06, -k / 2 - .015, -L / 2 - .06), (.46, .045, .17), None, .015); box(g, "strap", (k / 2 + .01, 0, -L / 2 - .06), (.035, .5, .17), None, .015)
-    else:
-        box(g, "fabd", (0, w0 * .5 + .02, L * .14), (.56, .09, .7), None, .035, 2); box(g, "fab", (0, w0 * .5 + .06, L * .14 + .27), (.6, .05, .2), None, .02); cyl(g, "strap", (0, w0 * .5 + .08, L * .14 + .22), (0, w0 * .5 + .1, L * .14 + .22), .035, n=14, bevel=.006)
-DX = {"handr": 0, "fistr": 3, "handl": 6, "low": 9, "up": 12}  # разведены, чтобы при запекании не затеняли друг друга; игра вычитает сдвиг
-def build():
-    right("handr", True); right("fistr", False); left("handl"); sleeve("low", 2.7, .88, .72, True); sleeve("up", 3.0, .92, .84, False)
+    blk(g, "skin", (.02, .02, -.53), (1.0, .94, .34), (.12, .12, .12, .12), .06)  # ладонь снизу
+    ys = (-.342, -.114, .114, .342)
+    for y in ys: blk(g, "skin", (-.41, y, -.13), (.22, .224, .68), (.02, .02, .02, .02), .026, None); blk(g, "nail", (-.518, y, .12), (.012, .12, .13), (0, 0, 0, 0), .004)
+    box(g, "gap", (-.4, 0, -.16), (.13, .84, .6), None, 0)
+    blk(g, "skin", (.43, -.06, -.17), (.22, .36, .66), (.06, .06, .06, .06), .04, RX(14)); blk(g, "nail", (.536, -.02, .03), (.014, .16, .17), (0, 0, 0, 0), .004, RX(14))
+    blk(g, "skin", (.12, .56, -.56), (.66, .42, .5), (0, 0, .1, .1), .05)
+def sleeve(g, L, w0, w1, hem):
+    """Гладкий рукав-брусок вдоль Z: ширина w0 сверху, w1 снизу, крупные скосы по рёбрам, шов и подгиб."""
+    c = .17; bm = bmesh.new(); R = []
+    for t, k in ((0, 1), (.5, 1.035), (1, 1)):
+        w = (w0 + (w1 - w0) * t) / 2 * k; q = c * w / .45; P = [(-w, -w + q), (-w + q, -w), (w - q, -w), (w, -w + q), (w, w - q), (w - q, w), (-w + q, w), (-w, w - q)]; R.append([bm.verts.new((x, y, L / 2 - L * t)) for x, y in P])
+    bm.faces.new(R[0]); bm.faces.new(R[-1][::-1])
+    for a, b in zip(R, R[1:]): [bm.faces.new((a[i], b[i], b[(i + 1) % 8], a[(i + 1) % 8])) for i in range(8)]
+    done(bm, g, "fab", .025, 1, 20)
+    if hem:  # подогнутый край у манжеты
+        w = w1 + .05; blk(g, "fab", (0, 0, -L / 2 + .1), (w, w, .2), (.17,) * 4, .03)
+def cuff(g, w, L): blk(g, "shirt", (0, 0, 0), (w, w, L), (.14,) * 4, .03)
+DX = {"handr": 0, "fistr": 3, "handl": 6, "fistl": 9, "low": 0, "up": 3, "cuff": 6}  # разведены, чтобы при запекании не затеняли друг друга; игра вычитает сдвиг
+def spread():
     for g, L in PARTS.items():
         for o in L: o.data.transform(M.Translation((DX[g], 0, 0)))
+def build():  # рукава отдельно в sleeve.py: у каждой половины своя картинка, так чётче
+    right("handr", True); right("fistr", False); left("handl"); right("fistl", False)
+    for o in PARTS["fistl"]: o.data.transform(M.Diagonal((-1, 1, 1, 1))); o.data.flip_normals()  # левый кулак: зеркало правого
+    spread()

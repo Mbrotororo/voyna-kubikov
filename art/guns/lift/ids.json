@@ -51,6 +51,8 @@
  "svd_met": "rbxassetid://106186376618017",
  "wrap_col": "rbxassetid://118106381307020",
  "wrench_met": "rbxassetid://100978098397502",
- "hands_col": "rbxassetid://119815157925996",
- "hands_met": "rbxassetid://130692685886739"
+ "hands_col": "rbxassetid://119287594933397",
+ "hands_met": "rbxassetid://130692685886739",
+ "sleeve_col": "rbxassetid://99751371783260",
+ "sleeve_met": "rbxassetid://130692685886739"
 }

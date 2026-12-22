@@ -1,12 +1,12 @@
 -- Edit: собрать ReplicatedStorage.GunArt из номеров в src/shared/GunParts.luau. Запускать после sync.py: ./lua.sh guns.luau Edit
 local RS, AS = game:GetService("ReplicatedStorage"), game:GetService("AssetService")
 local c = RS.Shared.GunParts:Clone() c.Parent = RS local D = require(c) c:Destroy()
--- только одно: поставь атрибут GunOnly на ReplicatedStorage (имя модели), остальные останутся как есть
+-- только одно: поставь атрибут GunOnly на ReplicatedStorage (имена моделей через пробел), остальные останутся как есть
 local only = RS:GetAttribute("GunOnly") RS:SetAttribute("GunOnly", nil)
 local art = RS:FindFirstChild("GunArt")
 if only and art then
-	for id in D.guns do if id ~= only then D.guns[id] = nil end end
-	if art:FindFirstChild(only) then art[only]:Destroy() end
+	local want = {} for _, id in only:split(" ") do want[id] = true if art:FindFirstChild(id) then art[id]:Destroy() end end
+	for id in D.guns do if not want[id] then D.guns[id] = nil end end
 else
 	if art then art:Destroy() end
 	art = Instance.new("Folder") art.Name = "GunArt"

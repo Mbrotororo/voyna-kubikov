@@ -198,7 +198,7 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 	local res, left = Mech.meet(s.kind, pen, mm, cos)
 	if s.kind == "he" and res ~= "pen" and s.r >= 5 then -- фугас рвёт ходовую рядом и глушит экипаж
 		if part == "hull" and math.abs(mid) > 9 and cell.Y < 14 then track(m, mid < 0, 120, pos) end
-		if mm < s.pen * 1.2 then res, left = "pen", 10 end
+		if mm < s.pen * 1.2 and m.c.kind ~= "tank" then res, left = "pen", 10 end
 	end
 	if res == "rico" then
 		local n = base:VectorToWorldSpace(nl)
@@ -216,6 +216,10 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 	local rec = { "mark", m.id, part, lp, dl, small and 0.8 or 2.2, small and 0.3 or chem and 0.8 or 1.05, math.random(1, 1e6) }
 	if #m.marks < 60 then table.insert(m.marks, rec) end
 	tell(table.unpack(rec))
+	if s.kind == "he" and s.r >= 5 and m.c.kind ~= "tank" then -- фугас внутри лёгкой машины: осколки не оставляют никого
+		for _, q in m.c.mods do if m.mods[q.id] > 0 then m.mods[q.id] = 0 table.insert(info, q.id) end end
+		tell("mods", m.id, m.mods) kill(m, "frag") return "pen", info
+	end
 	local bs = Mech.bases(m.spec, pose(m))
 	local reach = small and 9 or 16
 	local wide = s.kind == "he" and s.r >= 5
@@ -334,6 +338,7 @@ function Machine.land(q, pos: Vector3, by: Model?, mc: any?, part: string?, cell
 	local res, info = "", {}
 	if mc then res, info = Machine.strike(mc, part, cell, dir, s, dist, by) end
 	if s.r >= 1.6 and s.kind ~= "ap" then
+		if s.hole and not mc then World.blast(pos + dir * 1.5, s.hole, false) end -- фугас в стену: огромная дыра
 		Gun.boom(pos - dir * 0.4, s.r, s.dmg, s.kind ~= "he", by, mc)
 	elseif not mc then
 		if man then
