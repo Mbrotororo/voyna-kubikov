@@ -1,4 +1,5 @@
 -- Только в Studio: три бойца-мишени для проверки оружия и команда выдать костюм или рану.
+local RS = game:GetService("ReplicatedStorage")
 local Dev = { order = 95 }
 function Dev.start()
 	if not game:GetService("RunService"):IsStudio() then return end
@@ -17,6 +18,6 @@ function Dev.start()
 	end
 	for i = 1, 3 do dummy(i, CFrame.new(-14 + i * 7, 3.2, -22) * CFrame.Angles(0, math.pi, 0)) end
 	local b = Instance.new("BindableFunction") b.Name = "GunDev" b.Parent = game.ServerStorage
-	b.OnInvoke = function(cmd, m, x, y) if cmd == "take" then Gun.take(m, x) elseif cmd == "hurt" then return Health.hurt(m, x, y) elseif cmd == "state" then local s = Gun.S[m] return s and { gun = s.gun, ammo = s.ammo, spare = s.spare, count = s.count } end return nil end
+	b.OnInvoke = function(cmd, m, x, y) if cmd == "take" then Gun.take(m, x) elseif cmd == "man" then return Gun.man(m, x, y[1], y[2], nil, m:FindFirstChild(require(RS.Shared.Guns).Wrap[x]), m.HumanoidRootPart.Position, Vector3.new(0, 0, 1)) elseif cmd == "lose" then return Health.lose(m, x, y) elseif cmd == "hurt" then return Health.hurt(m, x, y) elseif cmd == "state" then local s = Gun.S[m] return s and { gun = s.gun, ammo = s.ammo, spare = s.spare, count = s.count } end return nil end
 end
 return Dev

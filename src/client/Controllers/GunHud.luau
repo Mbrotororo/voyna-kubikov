@@ -5,6 +5,8 @@ local me = game:GetService("Players").LocalPlayer
 local Parts = require(RS.Shared.GunParts)
 local Gun = require(script.Parent.Gun)
 local View = require(script.Parent.GunView)
+local Fx = require(script.Parent.GunFx)
+local cam = workspace.CurrentCamera
 local Hud = { order = 60 }
 local C3, U2 = Color3.fromRGB, UDim2.new
 local function new(c, p, d) local o = Instance.new(c) for k, v in d do o[k] = v end o.Parent = p return o end
@@ -63,16 +65,35 @@ function Hud.start()
 		for _, x in { -1, 1 } do for _, y in { -1, 1 } do ln(f, x * 0.13, y * 0.1, 0.05, -3, G) ln(f, x * 0.154, y * 0.085, -3, 0.034, G) end end
 		ln(f, 0, 0, 0.05, -2, G) ln(f, 0, 0, -2, 0.05, G)
 	end
+	-- дальномер: сколько метров до того, на что смотрит перекрестье
+	local METER = { pso = { 0.17, 0.2, C3(196, 40, 26) }, mil = { 0.17, 0.2, C3(196, 40, 26) }, pgo = { 0.2, 0.2, C3(196, 40, 26) }, clu = { 0.2, 0.17, C3(140, 255, 150) } }
+	local meter = new("TextLabel", scope, { AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromScale(0.16, 0.045), SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundTransparency = 1, Font = Enum.Font.RobotoMono, TextScaled = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5, Text = "" })
+	local rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude
+	local mAt = 0
+	local function measure()
+		rp.FilterDescendantsInstances = { Fx.home, cam, me.Character }
+		local d = cam.CFrame.LookVector * 9000
+		local r = workspace:Raycast(cam.CFrame.Position, d, rp)
+		if Fx.extra then r = Fx.extra({ pos = cam.CFrame.Position }, d, r and r.Distance or 9000) or r end
+		return r and (r.Position - cam.CFrame.Position).Magnitude / 3.57 or nil
+	end
+	Hud.measure = measure
 	local spread = 0
 	Run.RenderStepped:Connect(function(dt)
 		local g = require(RS.Shared.Guns).By[Gun.id]
 		local a = View.st.a
 		local sc = View.scoped
-		scope.Visible = sc ~= nil
+		scope.Visible = sc ~= nil and not Gun.off
 		for id, f in nets do f.Visible = id == sc end
+		if sc and os.clock() > mAt then
+			mAt = os.clock() + 0.08
+			local q, d = METER[sc] or METER.mil, measure()
+			meter.Position = UDim2.new(0.5, 0, 0.5 + q[2], 0) + UDim2.fromOffset(q[1] * scope.AbsoluteSize.Y, 0) meter.TextColor3 = q[3]
+			meter.Text = d and string.format("%d м", math.floor(d + 0.5)) or "нет цели"
+		end
 		local want = g and (g.hip or 0.6) * 5 + View.st.move * 9 + (View.st.cyc < 0.12 and 12 or 0) or 0
 		spread += (want - spread) * math.min(dt * 14, 1)
-		local vis = g and not sc and g.kind ~= "heal" and (a < 0.4 or not g.aim or Gun.third)
+		local vis = g and not Gun.off and not sc and g.kind ~= "heal" and (a < 0.4 or not g.aim or Gun.third)
 		for _, q in cross do q.f.Visible = vis == true q.f.Position = U2(0.5, q.d[1] * (9 + spread), 0.5, q.d[2] * (9 + spread)) end
 		local m = os.clock() - mt
 		mark.Visible = m < 0.24

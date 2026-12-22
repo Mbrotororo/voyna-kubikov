@@ -43,8 +43,70 @@ local function hold(o, id)
 	if o.m == me.Character then for _, d in m:GetDescendants() do if d:IsA("BasePart") then d.LocalTransparencyModifier = Gun.third and 0 or 1 end end end
 end
 
+-- оторванная рука, нога, голова: часть отлетает целым блоком, на теле остаётся ровный срез
+local PARTS = { larm = { "LeftUpperArm", "LeftLowerArm", "LeftHand" }, rarm = { "RightUpperArm", "RightLowerArm", "RightHand" }, lleg = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" }, rleg = { "RightUpperLeg", "RightLowerLeg", "RightFoot" }, head = { "Head" } }
+local CUT = Color3.fromRGB(88, 12, 11)
+local function sever(o, l, flat)
+	if o.gone[l] then return end
+	o.gone[l] = true
+	if o.wrap[l] then o.wrap[l]:Destroy() o.wrap[l] = nil end
+	local mine = o.m == me.Character and not Gun.third
+	local body = o.m:FindFirstChild((l == "lleg" or l == "rleg") and "LowerTorso" or "UpperTorso")
+	local first = o.m:FindFirstChild(PARTS[l][1])
+	if not body or not first then return end
+	local list = {}
+	for _, n in PARTS[l] do local p = o.m:FindFirstChild(n) if p then table.insert(list, p) end end
+	if l == "head" then
+		for _, a in o.m:GetChildren() do
+			local h = a:IsA("Accessory") and a:FindFirstChild("Handle")
+			local w = h and h:FindFirstChildWhichIsA("Weld")
+			if h and (not w or w.Part1 == first or w.Part0 == first) then table.insert(list, h) end
+		end
+	end
+	local side = (l == "larm" or l == "lleg") and -1 or 1
+	-- отлетевшее
+	local fly = Instance.new("Model") fly.Name = "Оторвано"
+	local base = nil
+	if not (flat and l == "head") then
+		for _, p in list do
+			local c = p:Clone()
+			for _, d in c:GetDescendants() do if d:IsA("Motor6D") or d:IsA("Constraint") or d:IsA("Attachment") or d:IsA("Sound") then d:Destroy() end end
+			c.Anchored, c.CanCollide, c.CanQuery, c.CanTouch, c.Massless, c.LocalTransparencyModifier = false, true, false, false, false, 0
+			for _, d in c:GetDescendants() do if d:IsA("BasePart") then d.LocalTransparencyModifier = 0 end end
+			c.CFrame = p.CFrame c.Parent = fly
+			if base then local w = Instance.new("WeldConstraint") w.Part0 = base w.Part1 = c w.Parent = c else base = c end
+		end
+		local cap = Instance.new("Part") cap.Size = V(first.Size.X * 0.84, 0.07, first.Size.Z * 0.84) cap.Color = CUT cap.Material = Enum.Material.SmoothPlastic cap.CanCollide = false cap.CanQuery = false cap.Massless = true
+		cap.CFrame = first.CFrame * CFrame.new(0, (l == "head" and -1 or 1) * first.Size.Y / 2, 0) cap.Parent = fly
+		local w = Instance.new("WeldConstraint") w.Part0 = base w.Part1 = cap w.Parent = cap
+		fly.Parent = Fx.home
+		base.AssemblyLinearVelocity = body.AssemblyLinearVelocity + body.CFrame.RightVector * side * (l == "head" and 2 or 9) + V((math.random() - 0.5) * 6, 13 + math.random() * 7, (math.random() - 0.5) * 6)
+		base.AssemblyAngularVelocity = V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 16
+		game:GetService("Debris"):AddItem(fly, 25)
+	end
+	for _, p in list do
+		p.Transparency = 1 p.CanQuery = false p.CanCollide = false
+		for _, d in p:GetDescendants() do if d:IsA("BasePart") or d:IsA("Decal") then d.Transparency = 1 end end
+	end
+	-- срез на теле
+	local k = Instance.new("Part") k.Name = "Срез" k.Color = CUT k.Material = Enum.Material.SmoothPlastic k.CanCollide, k.CanQuery, k.CanTouch, k.Massless, k.CastShadow = false, false, false, true, false
+	local s = body.Size
+	local at
+	if l == "head" then
+		if flat then k:Destroy() k = first:Clone() k:ClearAllChildren() k.Name = "Срез" k.Transparency = 0 k.CanCollide, k.CanQuery, k.CanTouch, k.Massless = false, false, false, true k.Size = first.Size * V(1.3, 0.24, 1.3) at = CFrame.new(0, s.Y / 2 + k.Size.Y / 2, 0)
+		else k.Size = V(0.62, 0.07, 0.62) at = CFrame.new(0, s.Y / 2 + 0.03, 0) end
+	elseif body.Name == "UpperTorso" then k.Size = V(0.07, first.Size.Y * 0.62, first.Size.Z * 0.84) at = CFrame.new(side * (s.X / 2 + 0.03), s.Y / 2 - first.Size.Y * 0.36, 0)
+	else k.Size = V(first.Size.X * 0.84, 0.07, first.Size.Z * 0.84) at = CFrame.new(side * s.X * 0.25, -s.Y / 2 - 0.03, 0) end
+	k.CFrame = body.CFrame * at k.LocalTransparencyModifier = mine and 1 or 0
+	local w = Instance.new("Weld") w.Part0 = body w.Part1 = k w.C0 = at w.Parent = k
+	k.Parent = o.m
+	o.cut[l] = k
+	Fx.blood(nil, k.Position, l == "head" and V(0, 1, 0) or body.CFrame.RightVector * side, 70)
+end
+
 local function wound(o, l)
 	local v = o.m:GetAttribute("w_" .. l)
+	if v and v >= 3 then sever(o, l, v == 4) return end
 	local part = o.m:FindFirstChild(Guns.Wrap[l])
 	if v == 2 and part and not o.wrap[l] then
 		local w = Instance.new("Model") w.Name = "Повязка"
@@ -70,7 +132,7 @@ local function join(m)
 	if not m:WaitForChild("RightHand", 6) or not m:WaitForChild("Humanoid", 6) then return end
 	local P = {}
 	for _, n in { "UpperTorso", "LowerTorso", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand", "Head", "HumanoidRootPart" } do P[n] = m:WaitForChild(n, 3) end
-	local o = { m = m, P = P, wrap = {}, drip = {}, cyc = 9, actT = 0, step = 0, off = {} }
+	local o = { m = m, P = P, wrap = {}, gone = {}, cut = {}, drip = {}, cyc = 9, actT = 0, step = 0, off = {} }
 	o.J = { waist = joint(P.UpperTorso, "Waist"), neck = joint(P.Head, "Neck"), rootj = joint(P.LowerTorso, "Root"), rs = joint(P.RightUpperArm, "RightShoulder"), re = joint(P.RightLowerArm, "RightElbow"), rw = joint(P.RightHand, "RightWrist"), ls = joint(P.LeftUpperArm, "LeftShoulder"), le = joint(P.LeftLowerArm, "LeftElbow"), lw = joint(P.LeftHand, "LeftWrist") }
 	Men.All[m] = o
 	hold(o, m:GetAttribute("Gun") or "")
@@ -119,7 +181,7 @@ local function pose(o, dt, near)
 	local two = g.fore ~= nil or g.slot == 2
 	local grip = g.slot == 2 and V(0.12, 0.42 + o.aim * 0.24, -1.5) or g.slot <= 3 and V(0.42 - o.aim * 0.16, 0.12 + o.aim * 0.42, -0.95) or V(0.75, -0.1, -1.0)
 	if g.kind == "launch" then grip = V(0.55, 0.5, -1.05) end
-	local G = CFrame.new(rs * V(0.35, 0.4, 0)) * CFrame.Angles(o.pitch * 0.55, 0, 0) * CFrame.new(-rs * V(0.35, 0.4, 0)) * CFrame.new(grip)
+	local G = CFrame.new(rs * V(0.35, 0.4, 0)) * CFrame.Angles(o.pitch * 0.55 + (o.low and 1.3 or 0), 0, 0) * CFrame.new(-rs * V(0.35, 0.4, 0)) * CFrame.new(grip)
 	local kick = o.cyc < 0.14 and math.sin(o.cyc / 0.14 * math.pi) or 0
 	G = G * CFrame.new(0, 0, kick * (g.kick and g.kick.Z or 0) * 0.8) * CFrame.Angles(kick * (g.kick and g.kick.X or 0) * 0.03, 0, 0)
 	if Anim.rest[g.id] then G = G * Anim.rest[g.id] end
@@ -189,6 +251,7 @@ function Men.start()
 		Fx.blood(part, part.CFrame:PointToWorldSpace(at), dir, dmg)
 	end
 	function E.ping(part, at, dir) if part and at then local q = Instance.new("Part") q.Material = Enum.Material.Metal Fx.impact(q, at, dir and -dir or V(0, 1, 0), dir or V(0, 0, 1), false) q:Destroy() end end
+	function E.fall(m, dead) if m == me.Character then Fx.shake = 1.8 if Gun.hurt then Gun.hurt(dead and 100 or 70) end end end
 	function E.boom(p, r) Fx.boom(p, r) end
 	function E.smoke(p, t) Fx.smoke(p, t) end
 	function E.fire(p, t) Fx.fire(p, t) end
@@ -200,13 +263,23 @@ function Men.start()
 		for m, o in Men.All do
 			local r = o.P.HumanoidRootPart
 			local h = m:FindFirstChildOfClass("Humanoid")
-			if not r or not r.Parent or not h or h.Health <= 0 then continue end
+			if not r or not r.Parent or not h or h.Health <= 0 or m:GetAttribute("In") then continue end
 			local d = (r.Position - c).Magnitude
 			if d < 700 and (m ~= me.Character or Gun.third) then pose(o, dt, d < 160) end
 			-- хромота
 			local ll, rl = m:GetAttribute("w_lleg") == 1, m:GetAttribute("w_rleg") == 1
 			local sp = (r.AssemblyLinearVelocity * V(1, 0, 1)).Magnitude
-			if (ll or rl) and sp > 1 and o.J.rootj then
+			o.low = o.gone.lleg or o.gone.rleg
+			if o.low and o.J.rootj then -- без ноги только ползком
+				if sp > 0.6 then o.step += dt * 5 end
+				local s = math.sin(o.step)
+				o.J.rootj.j.Transform = CFrame.new(0, -1.75, 0.2) * CFrame.Angles(-1.36, 0, s * 0.09)
+				if o.J.neck then o.J.neck.j.Transform = CFrame.Angles(1.0, 0, 0) end
+				if not o.g then
+					if o.J.rs then o.J.rs.j.Transform = CFrame.Angles(2.5 + s * 0.45, 0, 0.15) end
+					if o.J.ls then o.J.ls.j.Transform = CFrame.Angles(2.5 - s * 0.45, 0, -0.15) end
+				end
+			elseif (ll or rl) and sp > 1 and o.J.rootj then
 				o.step += dt * 6.4
 				local s = math.max(0, math.sin(o.step)) ^ 2
 				o.J.rootj.j.Transform = o.J.rootj.j.Transform * CFrame.new(0, -s * 0.28, 0) * CFrame.Angles(s * -0.14, 0, s * (ll and 0.2 or -0.2))
@@ -218,6 +291,9 @@ function Men.start()
 						o.drip[l] = os.clock() + 0.45 + math.random() * 0.7
 						local p = m:FindFirstChild(Guns.Wrap[l])
 						if p then Fx.drip(p) end
+					elseif o.cut[l] and os.clock() > (o.drip[l] or 0) then
+						o.drip[l] = os.clock() + 0.16 + math.random() * 0.2
+						Fx.drip(o.cut[l])
 					end
 				end
 			end
@@ -229,7 +305,7 @@ function Men.start()
 		if was == Gun.third then return end
 		was = Gun.third
 		local o = Men.All[me.Character]
-		if o then for _, d in o.m:GetDescendants() do if d:IsA("BasePart") and (d:FindFirstAncestor("Повязка") or d:FindFirstAncestor("Оружие")) then d.LocalTransparencyModifier = Gun.third and 0 or 1 end end end
+		if o then for _, d in o.m:GetDescendants() do if d:IsA("BasePart") and (d:FindFirstAncestor("Повязка") or d:FindFirstAncestor("Оружие") or d.Name == "Срез") then d.LocalTransparencyModifier = Gun.third and 0 or 1 end end end
 	end)
 end
 return Men

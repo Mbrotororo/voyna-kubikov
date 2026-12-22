@@ -5,7 +5,7 @@ local Debris = game:GetService("Debris")
 local Tween = game:GetService("TweenService")
 local Guns = require(RS.Shared.Guns)
 local Parts = require(RS.Shared.GunParts)
-local Fx = { order = 45, bullets = {}, onHit = nil }
+local Fx = { order = 45, bullets = {}, onHit = nil, extra = nil } -- extra(b, путь, дальность): встреча с техникой, ставит MachineWorld
 local V, C3 = Vector3.new, Color3.fromRGB
 local cam = workspace.CurrentCamera
 local U = "rbxassetid://"
@@ -77,6 +77,15 @@ function Fx.impact(inst, pos, n, dir, big)
 	h.CFrame = CFrame.lookAt(pos + n * 0.012, pos + n) * CFrame.Angles(0, 0, math.random(0, 3) * math.pi / 2)
 	h.Decal.Color3 = metal and C3(120, 120, 126) or c:Lerp(C3(255, 255, 255), 0.35)
 	h.Decal.Transparency = 0
+end
+
+-- искры и дымок на броне
+function Fx.armor(pos, n, dir, big)
+	if (pos - cam.CFrame.Position).Magnitude > 1500 then return end
+	local s = spot()
+	s.p.CFrame = CFrame.lookAt(pos + n * 0.05, pos + (n + (dir - 2 * dir:Dot(n) * n) * 0.7).Unit * 2)
+	s.spark:Emit(big and 46 or 14)
+	s.dust.Color = CS(C3(120, 118, 116)) s.dust:Emit(big and 6 or 1)
 end
 
 -- клякса крови на поверхности
@@ -196,7 +205,7 @@ function Fx.shot(b)
 		if art then for _, p in art[b.id]:GetChildren() do if p.Name ~= "ring" and p.Name ~= "lever" then local c = p:Clone() c.Parent = m end end end
 		m.Parent = home m.WorldPivot = CFrame.new() b.model = m b.spin = CFrame.identity b.w = V(math.random(-9, -5), math.random(-4, 4), 0) b.life = b.g.id == "rgd5" and 3.4 or b.g.id == "m18" and 2.2 or 9
 	elseif b.tracer then
-		local p = tracer() p.Transparency = 0.25 b.tr = p
+		local p = tracer() p.Transparency = b.fat and 0 or 0.25 p.Color = b.color or C3(255, 206, 120) b.tr = p
 	end
 	Fx.bullets[b] = true
 end
@@ -219,11 +228,13 @@ local function fly(b, dt)
 	local v1 = b.vel + g * dt
 	local d = (b.vel + v1) / 2 * dt
 	rp.FilterDescendantsInstances = b.skip
-	local r = workspace:Raycast(b.pos, d, rp)
+	local r: any = workspace:Raycast(b.pos, d, rp)
+	if Fx.extra then r = Fx.extra(b, d, r and r.Distance or d.Magnitude) or r end
+	if b.guide then v1 = b.guide(b, dt) or v1 end
 	b.vel = v1
 	if b.g.kind == "throw" then
 		if r then
-			if b.id == "molotov" then stop(b) if b.mine then Fx.onHit(b, r) end return end
+			if b.id == "molotov" then stop(b) if b.mine then (b.onHit or Fx.onHit)(b, r) end return end
 			b.pos = r.Position + r.Normal * 0.12
 			local vn = r.Normal * b.vel:Dot(r.Normal)
 			b.vel = (b.vel - vn) * 0.72 - vn * 0.34
@@ -238,18 +249,24 @@ local function fly(b, dt)
 	if r then
 		b.pos = r.Position
 		stop(b)
+		if type(r) == "table" then
+			Fx.armor(r.Position, r.Normal, d.Unit, b.fat ~= nil)
+			if b.mine then (b.onHit or Fx.onHit)(b, r) end
+			return
+		end
 		local m = human(r.Instance)
-		if not m and not slow then Fx.impact(r.Instance, r.Position, r.Normal, d.Unit, b.id == "m82") end
-		if b.mine then Fx.onHit(b, r, m) end
+		if not m and not slow then Fx.impact(r.Instance, r.Position, r.Normal, d.Unit, b.id == "m82" or b.fat ~= nil) end
+		if b.mine then (b.onHit or Fx.onHit)(b, r, m) end
 		return
 	end
 	b.pos += d
 	if b.model then b.model.CFrame = CFrame.lookAt(b.pos, b.pos + b.vel) end
 	if b.tr then
-		local L = math.min(b.vel.Magnitude * 0.011, (b.pos - b.from).Magnitude)
-		b.tr.Size = V(0.05, 0.05, math.max(L, 0.1)) b.tr.CFrame = CFrame.lookAt(b.pos - b.vel.Unit * L / 2, b.pos)
+		local L = math.min(b.vel.Magnitude * 0.011, (b.pos - b.from).Magnitude, 34)
+		local w = b.fat or 0.05
+		b.tr.Size = V(w, w, math.max(L, 0.1)) b.tr.CFrame = CFrame.lookAt(b.pos - b.vel.Unit * L / 2, b.pos)
 	end
-	if b.t > (slow and 8 or 3) or b.pos.Y < -200 then stop(b) if slow and b.mine then Fx.onHit(b, nil) end end
+	if b.t > (slow and 8 or 3) or b.pos.Y < -200 then stop(b) if slow and b.mine then (b.onHit or Fx.onHit)(b, nil) end end
 end
 
 -- взрыв, дым, огонь

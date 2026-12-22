@@ -55,7 +55,7 @@ local L: { Gun } = {
 	{ id = "m18", name = "Смок", kind = "throw", slot = 4, style = "throw", grip = V(0, -0.05, 0), at = V(0.5, -0.5, -1.1), count = 3, use = 0.95, speed = 72 },
 	{ id = "molotov", name = "Молотов", kind = "throw", slot = 4, style = "throw", grip = V(0, -0.15, 0), at = V(0.5, -0.62, -1.15), count = 2, use = 0.95, dmg = 12, r = 2.5, speed = 62 },
 	-- инструменты и помощь
-	{ id = "hammer", name = "Молот", kind = "melee", slot = 5, style = "hammer", grip = V(0, 0, 1.15), fore = V(0, 0, 0.45), at = V(0.42, -0.62, -0.95), use = 0.85, dmg = 70, wall = 900, r = 1.5 },
+	{ id = "hammer", name = "Молот", kind = "melee", slot = 5, style = "hammer", grip = V(0, 0, 1.15), fore = V(0, 0, 0.45), at = V(0.42, -0.62, -0.95), use = 0.85, dmg = 25, wall = 900, r = 1.5 },
 	{ id = "saw", name = "Бензопила", kind = "melee", slot = 5, style = "saw", auto = true, grip = V(0, 0.27, 0.72), fore = V(0, 0.55, -0.19), at = V(0.45, -0.5, -0.75), use = 0.12, dmg = 14, r = 1.2 },
 	{ id = "wrench", name = "Ремонтный ключ", kind = "melee", slot = 5, style = "wrench", grip = V(0, 0, 0.42), at = V(0.48, -0.55, -1.0), use = 0.7, dmg = 25 },
 	{ id = "medkit", name = "Аптечка", kind = "heal", slot = 6, style = "medkit", grip = V(-0.46, -0.05, 0), at = V(0.62, -0.62, -1.5), count = 1, use = 3.4 },

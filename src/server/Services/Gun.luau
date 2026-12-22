@@ -36,6 +36,7 @@ Gun.tell = tell
 function Gun.take(m: Model, id: string)
 	local s = S[m]
 	if not s or not (Guns.By[id] or id == "") then return end
+	if id ~= "" and not Health.armed(m) then id = "" end -- без руки оружие не удержать
 	s.gun = id s.busy = 0
 	m:SetAttribute("Gun", id) m:SetAttribute("Act", nil)
 end
@@ -44,19 +45,28 @@ end
 function Gun.man(m: Model, limb: string, dmg: number, pen: number, by: Model?, part: BasePart?, at: Vector3?, dir: Vector3?): number
 	if not alive(m) then return 0 end
 	if m:GetAttribute("Armor") == "power" and pen < Gun.ARMOR then push("ping", part, at, dir) return 0 end
-	local d = dmg * (pen < 900 and Guns.LimbK[limb] or 1)
+	-- в голову: снайперка 100, автомат и пистолет 50-70
+	local d = pen >= 900 and dmg or limb == "head" and (dmg >= 80 and 100 or math.clamp(dmg * 2, 40, 70)) or dmg * (Guns.LimbK[limb] or 1)
+	if pen == 6 then d = dmg end -- молот: всегда 25
 	local n, dead = Health.hurt(m, limb, d, by and by.Name)
+	if pen == 6 and math.random() < 0.5 then -- молот отрывает или плющит
+		if limb == "body" then limb = ({ "larm", "rarm", "lleg", "rleg" })[math.random(1, 4)] end
+		Health.lose(m, limb, true)
+		dead = dead or limb == "head"
+	elseif pen >= 900 and d >= 70 and d < 900 and limb ~= "none" then Health.lose(m, limb == "body" and ({ "larm", "rarm", "lleg", "rleg" })[math.random(1, 4)] or limb) end
 	if part and at then push("blood", part, part.CFrame:PointToObjectSpace(at), dir or V(0, 0, 1), math.floor(d)) end
 	local p = by and game.Players:GetPlayerFromCharacter(by)
 	if p and n > 0 then Fx:FireClient(p, { { "mark", limb == "head", dead } }) end
 	return n
 end
-function Gun.boom(pos: Vector3, r: number, dmg: number, burn: boolean, by: Model?)
+-- skip: машина, в которую уже попали напрямую
+function Gun.boom(pos: Vector3, r: number, dmg: number, burn: boolean, by: Model?, skip: any?)
 	push("boom", pos, r)
 	World.blast(pos, r, burn)
+	if Gun.machine then Gun.machine.wave(pos, r, by, skip) end
 	for _, m in CS:GetTagged("Man") do
 		local h = root(m)
-		if h and alive(m) then
+		if h and alive(m) and not m:GetAttribute("In") then
 			local d = (h.Position - pos).Magnitude
 			local R = r * 2.6
 			if d < R then
@@ -112,6 +122,8 @@ function Gun.shoot(m: Model, id: string, seq: number, from: Vector3, dir: Vector
 end
 
 function Gun.start()
+	Health.onLose = function(m, limb) if (limb == "larm" or limb == "rarm") and S[m] then Gun.take(m, "") end end
+	Health.onFall = function(m, dead) push("fall", m, dead) end
 	Fx = Instance.new("RemoteEvent") Fx.Name = "GunFx" Fx.Parent = RS
 	Ammo = Instance.new("RemoteEvent") Ammo.Name = "GunAmmo" Ammo.Parent = RS
 	local act = Instance.new("RemoteEvent") act.Name = "GunAct" act.Parent = RS
@@ -130,7 +142,7 @@ function Gun.start()
 	function A.take(m, s, id) if type(id) == "string" then Gun.take(m, id) end end
 	function A.shot(m, s, id, seq, from, dir, seed) if type(id) == "string" and num(seq) and vec(from) and vec(dir) and num(seed) then if not Gun.shoot(m, id, seq, from, dir, seed) then tell(m) end end end
 	-- попадание: man боец или nil, part имя части тела
-	function A.hit(m, s, seq, pos, man, part)
+	function A.hit(m, s, seq, pos, man, part, mid, cell)
 		local q = num(seq) and s.shots[seq]
 		if not q or not vec(pos) then return end
 		local g = q.g
@@ -140,6 +152,16 @@ function Gun.start()
 		local d = pos - q.from
 		if d.Magnitude > 6 and d.Unit:Dot(q.dir) < (g.pellets and 0.97 or g.kind == "launch" and 0.8 or 0.985) then return end
 		if d.Magnitude > g.speed * (t + 0.35) * 1.1 + 20 then return end
+		-- попал в технику: броню считает Machine
+		local mc = num(mid) and Gun.machine and Gun.machine.All[mid]
+		if mc and vec(cell) and type(part) == "string" and (mc.cf.Position - pos).Magnitude < 40 then
+			local far = d.Magnitude
+			local res, info = Gun.machine.strike(mc, part, Vector3.new(cell.X // 1, cell.Y // 1, cell.Z // 1), far > 5 and d.Unit or q.dir, { kind = g.kind == "launch" and "heat" or "mg", pen = g.pen, far = g.kind == "launch" and 1 or 0.5, v = g.speed / Guns.M, dmg = g.kind == "launch" and g.dmg * 0.7 or g.dmg, r = 0 }, far, m)
+			local p = game.Players:GetPlayerFromCharacter(m)
+			if p and (g.kind == "launch" or res == "pen") then RS.Machine:FireClient(p, "result", res, info, mc.dead) end
+			if g.kind == "launch" then Gun.boom(pos, g.r, g.dmg, true, m, mc) end
+			return
+		end
 		if g.kind == "launch" then Gun.boom(pos, g.r, g.dmg, true, m) return end
 		if typeof(man) == "Instance" and man:IsA("Model") and CS:HasTag(man, "Man") and type(part) == "string" and Guns.Limb[part] and man ~= m then
 			local p = man:FindFirstChild(part)
@@ -197,6 +219,9 @@ function Gun.start()
 		local h = root(m)
 		if not g or g.kind ~= "melee" or s.gun ~= id or not vec(pos) or not h or (h.Position - pos).Magnitude > 15 or os.clock() < s.next then return end
 		s.next = os.clock() + g.use * 0.8
+		if id == "wrench" and Gun.machine then
+			for _, mc in Gun.machine.All do local l = mc.cf:PointToObjectSpace(pos) if math.abs(l.X) < 9 and math.abs(l.Z) < 18 and math.abs(l.Y) < 11 then Gun.machine.repair(mc, 7) return end end
+		end
 		if typeof(man) == "Instance" and man:IsA("Model") and CS:HasTag(man, "Man") and Guns.Limb[part] then
 			local p = man:FindFirstChild(part)
 			if p and p:IsA("BasePart") and (p.Position - pos).Magnitude < 6 then Gun.man(man, Guns.Limb[part], g.dmg, id == "hammer" and 6 or 3, m, p, pos, (pos - h.Position).Unit) end

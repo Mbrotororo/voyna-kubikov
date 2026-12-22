@@ -183,9 +183,7 @@ local function turret(): Kit.Kit
 	k:cylY(12, RZ + 5, 3.6, y, y, D) k:cylY(12, RZ + 5, 2.4, y + 1, y + 1, G)
 	for _, a in { -2, 0, 2 } do k:box(28 + a, 28 + a, y + 1, y + 1, RZ + 2, RZ + 2, GL) k:box(12 + a, 12 + a, y + 1, y + 1, RZ + 1, RZ + 1, GL) end
 	-- пулемёт на дистанционном станке
-	k:box(31, 32, y, y + 3, RZ + 1, RZ + 3, D) k:box(30, 33, y + 4, y + 5, RZ - 1, RZ + 5, E2)
-	k:box(31, 31, y + 5, y + 5, RZ - 14, RZ - 2, ST) k:box(31, 31, y + 5, y + 5, RZ - 16, RZ - 15, BLK) k:box(31, 31, y + 4, y + 4, RZ - 8, RZ - 2, T2)
-	k:box(34, 35, y + 3, y + 5, RZ, RZ + 4, G) k:box(30, 30, y + 5, y + 6, RZ - 1, RZ + 1, GL)
+	k:box(31, 32, y, y + 3, RZ + 1, RZ + 3, D)
 	-- дымовые гранаты: три пары труб на борт
 	k:eachPair(1, 3, 4, 8, RZ - 2, RZ + 6, function(x, yy, z)
 		if yy == 6 or (z - RZ + 2) % 4 == 3 then return nil end
@@ -199,6 +197,13 @@ local function turret(): Kit.Kit
 	return k
 end
 
+-- сам пулемёт: отдельная часть, крутится на станке
+local function roof(): Kit.Kit
+	local k = Kit.new(6, 4, 22)
+	k:box(0, 3, 1, 2, 15, 21, E2) k:box(1, 1, 2, 2, 2, 14, ST) k:box(1, 1, 2, 2, 0, 1, BLK) k:box(1, 1, 1, 1, 8, 14, T2)
+	k:box(4, 5, 0, 2, 16, 20, G) k:box(0, 0, 2, 3, 15, 17, GL)
+	return k
+end
 local function gun(): Kit.Kit
 	local k = Kit.new(9, 9, 52)
 	k:cylZ(4.5, 4.5, 1.6, 0, 46, G)
@@ -222,6 +227,7 @@ return function(): Kit.Spec
 			{ name = "hull", b = h:done(), at = Vector3.new(-20, 0, -40), pivot = Vector3.zero },
 			{ name = "turret", b = t:done(), at = Vector3.new(-20, 14, -4 - RZ), pivot = Vector3.new(0, 14, -4), parent = "hull" },
 			{ name = "gun", b = g:done(), at = Vector3.new(-4.5, 14, -4 - 14 - 49), pivot = Vector3.new(0, 18.5, -4 - 13), parent = "turret" },
+			{ name = "mg", b = roof():done(), at = Vector3.new(10, 26, -20), pivot = Vector3.new(11.5, 28.5, -2), parent = "turret" },
 		},
 	}
 end

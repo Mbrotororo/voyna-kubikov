@@ -1,0 +1,276 @@
+-- Игрок за рулём: сесть и выйти, езда, башня за взглядом, прицел, выстрелы, ремонт.
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local Run = game:GetService("RunService")
+local me = game:GetService("Players").LocalPlayer
+local Cat = require(RS.Shared.Catalog)
+local Mech = require(RS.Shared.Mech)
+local Drive = require(RS.Shared.Drive)
+local Ground = require(RS.Shared.Ground)
+local MW = require(script.Parent.MachineWorld)
+local Fx = require(script.Parent.GunFx)
+local Gun = require(script.Parent.Gun)
+local D = { order = 56, mac = nil, shell = 1, sight = false, near = nil, aim = nil, ready = 1, result = nil }
+local V = Vector3.new
+local cam = workspace.CurrentCamera
+local ev, pos
+local keys = {}
+local yaw, pitch, zoom = 0, -0.12, 1
+local st, seqN = nil, 0
+local nextMain, nextMg, lastSend, ramT = 0, 0, 0, 0
+local changed = Instance.new("BindableEvent") D.Changed = changed.Event
+local rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude
+local ip = RaycastParams.new() ip.FilterType = Enum.RaycastFilterType.Include
+local op = OverlapParams.new() op.FilterType = Enum.RaycastFilterType.Include op.MaxParts = 24
+
+local function world() return workspace:FindFirstChild("Кубики") end
+local W = {}
+function W.height(x, z, y)
+	local g = Ground.height(x, z)
+	local r = workspace:Raycast(V(x, y + 2.7, z), V(0, -(y + 2.7 - g) - 0.5, 0), ip)
+	return r and r.Position.Y > g and r.Position.Y or g
+end
+-- упёрлись в дом или забор: просим сервер сломать, а сами теряем ход
+function W.block(cf, v)
+	local m = D.mac
+	local b = m.spec.parts[1].b
+	local s = m.spec.cell
+	local f = v > 0 and -1 or 1
+	local size = V(b.nx * 0.86, 9, 6) * s
+	local at = cf * CFrame.new(0, 3.1 + 4.5 * s, f * (b.nz * 0.4 * s + 0.6))
+	local hit = workspace:GetPartBoundsInBox(at, size, op)
+	if #hit == 0 then return 1 end
+	local t = os.clock()
+	local heavy = m.c.mass > 30
+	if math.abs(v) * (heavy and 1 or m.c.mass > 10 and 0.8 or 0.55) > 5 then
+		if t > ramT then
+			ramT = t + 0.1
+			local p = hit[1]
+			local n = p.CFrame * V(math.clamp(p.CFrame:PointToObjectSpace(at.Position).X, -p.Size.X / 2, p.Size.X / 2), math.clamp(p.CFrame:PointToObjectSpace(at.Position).Y, -p.Size.Y / 2, p.Size.Y / 2), math.clamp(p.CFrame:PointToObjectSpace(at.Position).Z, -p.Size.Z / 2, p.Size.Z / 2))
+			ev:FireServer("ram", n, v)
+			Fx.shake = math.max(Fx.shake or 0, math.min(math.abs(v) / 40, 0.9))
+			return heavy and 0.8 or 0.35
+		end
+		return heavy and 0.97 or 0.8
+	end
+	return 0
+end
+
+-- что держит моё место: "main" башня и пушка, "mg" пулемёт на крыше, nil десант
+local function holds(m, seat)
+	if seat == 1 then return not (m.c.second == "main" and (m.seats[2] or 0) ~= 0) and "main" or nil end
+	return seat == 2 and m.c.second or nil
+end
+local function role(m, seat)
+	D.seat, D.hold = seat, holds(m, seat)
+	MW.own, MW.hold = m, D.hold
+	MW.mine = seat == 1 and m or nil
+	MW.ownGun = D.hold == "main" and { true, true } or D.hold == "mg" and { [3] = true } or {}
+	if seat == 1 then if not st then st = Drive.new(m.cf) end else st = nil m.to.cf = m.cf m.to.t = os.clock() end
+end
+local function sit(m, seat)
+	if D.mac ~= m then
+		D.mac = m
+		local _, y = m.cf:ToOrientation()
+		yaw, pitch, D.shell = y + m.yaw, -0.12, 1
+		Gun.setOff(true)
+		cam.CameraType = Enum.CameraType.Scriptable
+		op.FilterDescendantsInstances = { world() } ip.FilterDescendantsInstances = { world() }
+		rp.FilterDescendantsInstances = { Fx.home, cam, MW.home, me.Character }
+	end
+	D.sight = false D.trigger = false table.clear(keys)
+	nextMain = os.clock() + 1
+	role(m, seat)
+	changed:Fire()
+end
+local function stand()
+	if not D.mac then return end
+	local m = D.mac
+	m.view.model.Parent = MW.home
+	m.to = { cf = m.cf, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch, t = os.clock() } m.v = 0
+	D.mac, D.seat, D.hold, MW.mine, MW.own, MW.hold, MW.ownGun, st = nil, nil, nil, nil, nil, nil, {}, nil
+	table.clear(keys)
+	cam.CameraType = Enum.CameraType.Custom cam.FieldOfView = 70
+	UIS.MouseBehavior = Enum.MouseBehavior.Default UIS.MouseDeltaSensitivity = 1
+	Gun.setOff(false)
+	changed:Fire()
+end
+
+local function muzzle(m, roof) local p = MW.pose(m) return roof and Mech.roof(m.spec, p) or Mech.muzzle(m.spec, p) end
+function D.fire(g)
+	local m = D.mac
+	if not m or m.dead then return end
+	local w = m.c.guns[g]
+	if not w or not MW.ownGun[g] then return end
+	local s = g == 1 and D.shell or 1
+	local t = os.clock()
+	if t < (g == 1 and nextMain or nextMg) then return end
+	if (m.ammo[g][s] or 0) <= 0 then return end
+	if not w.roof and (m.mods.breech and m.mods.breech <= 0 and g == 1 or (m.mods.gunner or 1) <= 0 and (m.mods.commander or 0) <= 0) then return end
+	local step = w.mg and 60 / w.rpm or w.reload * ((m.mods.loader or 1) <= 0 and 1.6 or 1)
+	if g == 1 then nextMain = t + step D.reload = { t = t, T = step } else nextMg = t + step end
+	m.ammo[g][s] -= 1
+	seqN += 1
+	local cf = muzzle(m, w.roof)
+	local from, dir = cf.Position, cf.LookVector
+	if w.mg then local a, k = math.random() * 6.28, math.random() * 0.0035 dir = (cf * CFrame.Angles(math.sin(a) * k, math.cos(a) * k, 0)).LookVector end
+	local seed = math.random(1, 1e6)
+	ev:FireServer("shot", g, s, seqN, from, dir, seed)
+	local b = MW.shot(m, g, s, from, dir, seed, seqN, function(b, r, man)
+		if not r then ev:FireServer("hit", b.seq, b.pos) return end
+		if type(r) == "table" then ev:FireServer("hit", b.seq, r.Position, r.mc, r.part, r.cell) return end
+		ev:FireServer("hit", b.seq, man and r.Position or r.Position - r.Normal * 0.3, nil, nil, nil, man, man and r.Instance.Name)
+	end)
+	-- ракета по проводу идёт туда, куда смотрит прицел
+	if b.sh.kind == "atgm" then b.guide = function(q, dt)
+		local aim = D.mac == m and D.aim or nil
+		if not aim or q.t < 0.12 then return nil end
+		local line = (aim - cam.CFrame.Position).Unit
+		local ahead = cam.CFrame.Position + line * ((q.pos - cam.CFrame.Position):Dot(line) + 26)
+		local want = (ahead - q.pos).Unit
+		return q.vel:Lerp(want * q.vel.Magnitude, math.min(dt * 7, 1)).Unit * q.vel.Magnitude
+	end end
+	if st then Drive.kick(st, m.yaw, (w.kick or 0) * 1.5 * (m.c.mass > 30 and 1 or 1.2)) end
+	if w.roof or w.big then Fx.shake = math.max(Fx.shake or 0, 0.35) end
+	if st and not w.mg then st.v -= math.cos(m.yaw) * 1.6 end
+	changed:Fire()
+end
+
+function D.start()
+	ev, pos = RS:WaitForChild("Machine"), RS:WaitForChild("MachinePos")
+	MW.onEvent = function(kind, a, b, c)
+		if kind == "ammo" then local m = MW.All[a] if m then m.ammo = b changed:Fire() end
+		elseif kind == "result" then D.result = { t = os.clock(), res = a, info = b, dead = c } if D.onResult then D.onResult(a, b, c) end if Gun.mark and a ~= "no" and a ~= "rico" then Gun.mark(false, c ~= nil) end
+		elseif kind == "back" and st and D.mac and D.mac.id == a then st = Drive.new(b) D.mac.cf = b
+		elseif kind == "fix" then if D.mac and D.mac.id == a then D.fixing = { t = os.clock(), id = b, k = c } end end
+	end
+	local seat = MW.E.seat
+	MW.E.seat = function(id, list)
+		seat(id, list)
+		local m = MW.All[id]
+		if not m then return end
+		local mine = table.find(list, me.UserId)
+		if mine and (D.mac ~= m or D.seat ~= mine) then sit(m, mine)
+		elseif mine then role(m, mine) changed:Fire()
+		elseif D.mac == m then stand() end
+	end
+	local gone = MW.E.gone MW.E.gone = function(id) if D.mac and D.mac.id == id then stand() end gone(id) end
+
+	UIS.InputBegan:Connect(function(i, gp)
+		if gp then return end
+		local k = i.KeyCode
+		if k == Enum.KeyCode.E then
+			if D.mac then ev:FireServer("leave") elseif D.near then ev:FireServer("enter", D.near.id) end
+			return
+		end
+		if not D.mac then return end
+		if k == Enum.KeyCode.F then ev:FireServer("swap") return end
+		keys[k] = true
+		if i.UserInputType == Enum.UserInputType.MouseButton1 then D.trigger = true
+		elseif i.UserInputType == Enum.UserInputType.MouseButton2 then D.sight = D.hold ~= nil zoom = 1
+		elseif D.hold == "main" and k.Value >= 49 and k.Value <= 52 then
+			local n = k.Value - 48
+			local w = D.mac.c.guns[1]
+			if w.shells[n] and D.shell ~= n then D.shell = n if not w.mg then nextMain = math.max(nextMain, os.clock() + w.reload * 0.6) D.reload = { t = os.clock(), T = w.reload * 0.6 } end changed:Fire() end
+		end
+	end)
+	UIS.InputEnded:Connect(function(i)
+		keys[i.KeyCode] = nil
+		if i.UserInputType == Enum.UserInputType.MouseButton1 then D.trigger = false elseif i.UserInputType == Enum.UserInputType.MouseButton2 then D.sight = false end
+	end)
+	UIS.InputChanged:Connect(function(i) if D.mac and i.UserInputType == Enum.UserInputType.MouseWheel then zoom = math.clamp(zoom + (i.Position.Z > 0 and 1 or -1), 1, 3) end end)
+	D.key = function(k, on) keys[k] = on or nil end -- кнопки телефона и проверка
+	D.look = function(y, p) if y then yaw, pitch = y, p end return yaw, pitch end
+
+	Run:BindToRenderStep("drive", Enum.RenderPriority.Camera.Value + 3, function(dt)
+		dt = math.min(dt, 0.1)
+		local m = D.mac
+		if not m then
+			-- ближайшая машина, в которую можно сесть
+			local h = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+			local best, bd = nil, 15
+			if h then for _, q in MW.All do if not q.dead and table.find(q.seats, 0) then local d = (q.cf.Position - h.Position).Magnitude if d < bd then best, bd = q, d end end end end
+			if best ~= D.near then D.near = best changed:Fire() end
+			return
+		end
+		local K = Enum.KeyCode
+		local mods, c = m.mods, m.c
+		local thr = (keys[K.W] and 1 or 0) - (keys[K.S] and 1 or 0)
+		local steer = (keys[K.A] and 1 or 0) - (keys[K.D] and 1 or 0)
+		if st then
+			local b = m.spec.parts[1].b
+			if keys[K.R] and thr == 0 and math.abs(st.v) < 1 and os.clock() > (D.fixT or 0) then D.fixT = os.clock() + 1 ev:FireServer("fix") end
+			local hit = Drive.step(st, c, { thr = thr, steer = steer, brake = keys[K.LeftControl], left = mods.trackL <= 0, right = mods.trackR <= 0, dead = mods.engine <= 0 or mods.driver <= 0 }, dt, W, b.nz * m.spec.cell * 0.42, b.nx * m.spec.cell * 0.4)
+			if hit > 12 then Fx.shake = math.max(Fx.shake or 0, math.min(hit / 24, 1.6)) if hit > 27 then ev:FireServer("fall", hit) end end
+			m.cf = Drive.cf(st) m.v = st.v
+		end
+		-- взгляд
+		UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
+		local fov = D.sight and (zoom == 1 and 26 or zoom == 2 and 13 or 7) or 70
+		local dm = UIS:GetMouseDelta()
+		local sens = math.rad(0.28) * fov / 70
+		yaw -= dm.X * sens pitch = math.clamp(pitch - dm.Y * sens, -0.9, 1.1)
+		local look = CFrame.fromOrientation(pitch, yaw, 0)
+		local bs = Mech.bases(m.spec, MW.pose(m))
+		local from
+		if D.sight then from = D.hold == "mg" and bs.mg * V(0, 1.1, 0.6) or bs.gun * V(0, 0.9, 1.2)
+		else
+			local focus = m.cf.Position + V(0, c.kind == "tank" and 10.5 or 11.5, 0)
+			from = focus - look.LookVector * c.cam
+			local g = Ground.height(from.X, from.Z) + 1.2
+			if from.Y < g then from = V(from.X, g, from.Z) end
+			local r = workspace:Raycast(focus, from - focus, ip)
+			if r then from = r.Position + r.Normal * 0.5 end
+			local _, mh = MW.ray(focus, from, m.id)
+			if mh then from = focus + (from - focus) * math.max(mh.t - 0.06, 0.2) end
+		end
+		if (m.view.model.Parent ~= nil) == D.sight then m.view.model.Parent = not D.sight and MW.home or nil end
+		local sh = Fx.shake or 0
+		if D.free then cam.CFrame = D.free else cam.CFrame = CFrame.new(from) * look.Rotation * CFrame.Angles((math.random() - 0.5) * sh * 0.014, (math.random() - 0.5) * sh * 0.014, 0) end
+		cam.FieldOfView += (fov - cam.FieldOfView) * math.min(dt * 14, 1)
+		-- точка прицела
+		local far = look.LookVector * 5200
+		local start = D.sight and from or from + look.LookVector * (c.cam * 0.7)
+		local r = workspace:Raycast(start, far, rp)
+		local aim = r and r.Position or start + far
+		local om, oh = MW.ray(start, aim, m.id)
+		if oh then aim = oh.pos end
+		D.aim = aim D.over = om
+		-- башня или пулемёт догоняет взгляд
+		D.gun, D.off = nil, 0
+		if D.hold == "main" then
+			local tl = Mech.bases(m.spec, { cf = m.cf, yaw = 0, pitch = 0 }).turret:PointToObjectSpace(aim)
+			local wy = math.atan2(-tl.X, -tl.Z)
+			local slow = (mods.gunner or 1) <= 0 and 0.4 or 1
+			local dy = c.arc and Cat.yaw(c, wy) - m.yaw or (wy - m.yaw + math.pi) % (2 * math.pi) - math.pi
+			m.yaw += math.clamp(dy, -math.rad(c.tur) * dt * slow, math.rad(c.tur) * dt * slow)
+			local gl = Mech.bases(m.spec, { cf = m.cf, yaw = m.yaw, pitch = 0 }).gun:PointToObjectSpace(aim)
+			local wp = math.clamp(math.atan2(gl.Y, math.sqrt(gl.X * gl.X + gl.Z * gl.Z)), math.rad(c.lo), math.rad(c.hi))
+			m.pitch += math.clamp(wp - m.pitch, -math.rad(c.elev) * dt * slow, math.rad(c.elev) * dt * slow)
+			local mz = muzzle(m)
+			D.gun = mz.Position + mz.LookVector * math.max((aim - mz.Position).Magnitude, 20)
+			D.off = math.abs((wy - m.yaw + math.pi) % (2 * math.pi) - math.pi)
+			if D.trigger or keys[K.ButtonR2] then D.fire(1) end
+			if keys[K.Space] then D.fire(2) end
+			if not c.guns[1].mg and D.trigger and nextMain > os.clock() then D.trigger = false end
+		elseif D.hold == "mg" then -- пулемёт на крыше крутится кругом
+			local p = MW.pose(m) p.myaw = 0 p.mpitch = 0
+			local l = Mech.bases(m.spec, p).mg:PointToObjectSpace(aim)
+			local dy = (math.atan2(-l.X, -l.Z) - m.myaw + math.pi) % (2 * math.pi) - math.pi
+			m.myaw = (m.myaw + math.clamp(dy, -2.6 * dt, 2.6 * dt) + math.pi) % (2 * math.pi) - math.pi
+			local wp = math.clamp(math.atan2(l.Y, math.sqrt(l.X * l.X + l.Z * l.Z)), -0.3, 1.05)
+			m.mpitch += math.clamp(wp - m.mpitch, -1.8 * dt, 1.8 * dt)
+			local mz = muzzle(m, true)
+			D.gun = mz.Position + mz.LookVector * math.max((aim - mz.Position).Magnitude, 20)
+			D.off = math.abs(dy)
+			if D.trigger then D.fire(3) end
+		end
+		MW.place(m)
+		local t = os.clock()
+		if t - lastSend > 1 / 15 then
+			lastSend = t
+			if st then pos:FireServer(m.cf, m.yaw, m.pitch, st.v) elseif D.hold == "mg" then pos:FireServer("aim", m.myaw, m.mpitch) elseif D.hold == "main" then pos:FireServer("aim", m.yaw, m.pitch) end
+		end
+	end)
+end
+return D

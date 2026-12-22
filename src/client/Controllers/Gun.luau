@@ -21,8 +21,11 @@ local function g() return Guns.By[Gun.id] end
 local function ch() return me.Character end
 local function alive() local h = ch() and ch():FindFirstChildOfClass("Humanoid") return h and h.Health > 0 end
 local function wound(l) local c = ch() return c and c:GetAttribute("w_" .. l) == 1 end
+local function lost(l) local c = ch() return c and (c:GetAttribute("w_" .. l) or 0) >= 3 end
+Gun.lost = lost
 
 function Gun.take(id)
+	if lost("larm") or lost("rarm") then id = "" end -- без руки оружие не удержать
 	if id == Gun.id or not alive() then return end
 	Gun.id = id cur = { kind = "equip", t = 0, T = 0.38 } Gun.aim = false Gun.down = false
 	View.equip(id) act:FireServer("take", id) changed:Fire()
@@ -93,6 +96,8 @@ local rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude
 local function ray(dist) rp.FilterDescendantsInstances = skipList() return workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * dist, rp) end
 local function strike(q)
 	local r = ray(11)
+	local mr = Fx.extra and Fx.extra({ pos = cam.CFrame.Position }, cam.CFrame.LookVector * 11, r and r.Distance or 11)
+	if mr then Fx.armor(mr.Position, mr.Normal, cam.CFrame.LookVector, false) act:FireServer("melee", q.id, mr.Position) return end
 	if not r then return end
 	local m = Fx.human(r.Instance)
 	Fx.impact(r.Instance, r.Position, r.Normal, cam.CFrame.LookVector, q.id == "hammer")
@@ -137,6 +142,11 @@ local function use(q)
 	end
 end
 
+-- сел в технику: оружие убрано, кнопки и камеру ведёт MachineDrive
+function Gun.setOff(on)
+	Gun.off = on Gun.down = false Gun.aim = false cur = nil View.hidden = on or Gun.third
+	if on then local fov = 70 cam.FieldOfView = fov UIS.MouseDeltaSensitivity = 1 View.step(0.016, cam.CFrame, { speed = 0, dx = 0, dy = 0 }) else Gun.setThird(Gun.third) end
+end
 function Gun.press(on)
 	Gun.down = on
 	local q = g()
@@ -183,6 +193,7 @@ function Gun.start()
 	Fx.onHit = function(b, r, m)
 		if b.g.kind == "throw" then act:FireServer("land", b.seq, b.pos) return end
 		if not r then act:FireServer("hit", b.seq, b.pos) return end
+		if type(r) == "table" then act:FireServer("hit", b.seq, r.Position, nil, r.part, r.mc, r.cell) return end
 		act:FireServer("hit", b.seq, m and r.Position or r.Position - r.Normal * (b.g.kind == "launch" and 0.5 or 0.3), m, m and r.Instance.Name)
 	end
 	local function spawned(c)
@@ -192,13 +203,14 @@ function Gun.start()
 		local id = Gun.id ~= "" and Gun.id or "ak12"
 		Gun.id = "" for _, q in Guns.List do Gun.ammo[q.id] = q.mag Gun.spare[q.id] = q.spare Gun.count[q.id] = q.count end
 		Gun.take(id)
+		for _, l in { "larm", "rarm" } do c:GetAttributeChangedSignal("w_" .. l):Connect(function() if c == ch() and lost(l) then Gun.setAim(false) Gun.down = false cur = nil Gun.take("") end end) end
 	end
 	me.CharacterAdded:Connect(spawned)
 	if ch() then task.spawn(spawned, ch()) end
 
 	local KEY = { [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3, [Enum.KeyCode.Four] = 4, [Enum.KeyCode.Five] = 5, [Enum.KeyCode.Six] = 6 }
 	UIS.InputBegan:Connect(function(i, gp)
-		if gp then return end
+		if gp or Gun.off then return end
 		local k = i.KeyCode
 		if i.UserInputType == Enum.UserInputType.MouseButton1 then Gun.press(true)
 		elseif i.UserInputType == Enum.UserInputType.MouseButton2 then Gun.setAim(true)
@@ -214,8 +226,9 @@ function Gun.start()
 	end)
 
 	local lastLook, lookT, step, stepSide = 9, 0, 0, 1
-	local base = 70
+	local base, low = 70, 0
 	Run:BindToRenderStep("gun", Enum.RenderPriority.Camera.Value + 1, function(dt)
+		if Gun.off then return end
 		local c = ch()
 		local root = c and c:FindFirstChild("HumanoidRootPart")
 		local hum = c and c:FindFirstChildOfClass("Humanoid")
@@ -223,11 +236,14 @@ function Gun.start()
 		local sp = root and (root.AssemblyLinearVelocity * V(1, 0, 1)).Magnitude or 0
 		-- ход и раны ног
 		local leg = (wound("lleg") and 1 or 0) + (wound("rleg") and 1 or 0)
-		local fast = sprint and not Gun.aim and leg == 0 and not Gun.down and not (cur and cur.hold)
+		local crawl = lost("lleg") or lost("rleg")
+		low += ((crawl and alive() and 1 or 0) - low) * math.min(dt * 6, 1)
+		local fast = sprint and not crawl and not Gun.aim and leg == 0 and not Gun.down and not (cur and cur.hold)
 		if hum then
 			local w = leg == 2 and 5 or leg == 1 and 7.5 or fast and 21 or Gun.aim and 8 or 13.5
 			if q and (q.id == "m82" or q.id == "pkm" or q.id == "javelin") then w *= 0.85 end
-			hum.WalkSpeed = w hum.JumpHeight = leg > 0 and 2.5 or 5.5
+			if crawl then w = 3.2 end
+			hum.WalkSpeed = w hum.JumpHeight = crawl and 0 or leg > 0 and 2.5 or 5.5
 		end
 		-- отдача: резко вверх, потом плавно назад
 		local d = math.min(dt * 24, 1)
@@ -247,7 +263,7 @@ function Gun.start()
 		View.st.limp = limp
 		local roll = limp * (wound("lleg") and 1 or -1) * 0.022
 		local look0 = cam.CFrame
-		cam.CFrame = look0 * CFrame.new(0, -limp * 0.22, 0) * CFrame.Angles((math.random() - 0.5) * shake * 0.012, (math.random() - 0.5) * shake * 0.012, roll + (math.random() - 0.5) * shake * 0.02)
+		cam.CFrame = look0 * CFrame.new(0, -limp * 0.22 - low * 2.9, 0) * CFrame.Angles((math.random() - 0.5) * shake * 0.012, (math.random() - 0.5) * shake * 0.012, roll + (math.random() - 0.5) * shake * 0.02)
 		-- прицел приближает
 		local a = View.st.a
 		cam.FieldOfView = base + ((q and q.fov or base) - base) * a * a + (fast and sp > 15 and 4 or 0)

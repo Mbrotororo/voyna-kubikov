@@ -1,0 +1,31 @@
+-- Только в Studio: по одной машине каждого вида на тестовой улице и команды проверки.
+local Dev = { order = 96 }
+function Dev.start()
+	if not game:GetService("RunService"):IsStudio() then return end
+	local RS = game:GetService("ReplicatedStorage")
+	local Machine = require(script.Parent.Machine)
+	local Cat, Mech = require(RS.Shared.Catalog), require(RS.Shared.Mech)
+	for i, c in Cat.List do Machine.spawn(c.id, CFrame.new(28 + i * 20, 0, -27), i % 2 == 0 and "blue" or "red") end
+	local b = Instance.new("BindableFunction") b.Name = "MachineDev" b.Parent = game.ServerStorage
+	b.OnInvoke = function(cmd, id, x, y, z)
+		local m = Machine.All[id]
+		if cmd == "enter" then Machine.enter(game.Players:GetPlayers()[1], id)
+		elseif cmd == "spawn" then return Machine.spawn(id, x, y)
+		elseif cmd == "move" then m.cf = x m.dirty = true
+		elseif cmd == "order" then Machine.drive(id, x)
+		elseif cmd == "track" then Machine.track(m, x, 999)
+		elseif cmd == "fix" then Machine.repair(m, x)
+		elseif cmd == "blast" then require(script.Parent.Gun).boom(id, x, 100, true)
+		elseif cmd == "fire" then -- выстрел из точки x в точку y снарядом z
+			local s = z
+			local d = (y - x).Unit
+			local mc, h = Machine.find(x, x + d * 3000)
+			if not h then return "мимо" end
+			local n = h.n
+			local r, info = Machine.strike(mc, h.part, h.cell, d, s, s.dist or (h.pos - x).Magnitude)
+			return mc.id .. " " .. h.part .. " угол " .. math.floor(math.deg(math.acos(math.clamp(-d:Dot(n), -1, 1)))) .. " броня " .. math.floor(Mech.armor(mc.c, h.part, h.cell, Mech.bases(mc.spec, mc)[h.part]:VectorToObjectSpace(n))) .. " итог " .. r .. " " .. table.concat(info, ",") .. (mc.dead and " УБИТ " .. mc.dead or "")
+		elseif cmd == "state" then return m and { cf = m.cf, yaw = m.yaw, pitch = m.pitch, v = m.v, mods = m.mods, dead = m.dead, ammo = m.ammo, driver = m.driver, fire = m.fire } end
+		return nil
+	end
+end
+return Dev

@@ -19,7 +19,7 @@ for a in sys.argv[2:]:
     if "1" not in r: print(a, r[:200])
     r = st("screen_capture", {"datamodel_type": "Client", "capture_id": uuid.uuid4().hex[:10]}); m = re.search(r"C:.*?\.jpg", r)
     if not m: print(a, "нет кадра", r[:200]); continue
-    P = m.group(0); im = Image.open(P).convert("RGB"); w, h = im.size; im = im.resize((640, int(640 * h / w))); ImageDraw.Draw(im).text((6, 4), a, fill=(255, 255, 0)); ims.append(im); os.remove(P)
+    P = m.group(0); im = Image.open(P).convert("RGB"); w, h = im.size; W = int(os.environ.get("W", "640")); im = im.resize((W, int(W * h / w))); W == 640 and ImageDraw.Draw(im).text((6, 4), a, fill=(255, 255, 0)); ims.append(im); os.remove(P)
 if ims:
     n = 3 if len(ims) > 4 else 2; w, h = ims[0].size; S = Image.new("RGB", (w * n, h * ((len(ims) + n - 1) // n)))
     for i, im in enumerate(ims): S.paste(im, (i % n * w, i // n * h))

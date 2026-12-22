@@ -89,11 +89,17 @@ local function turret(): Kit.Kit
 	-- люк командира и пулемёт 12,7
 	k:cylY(27, RZ + 6, 4.3, 10, 10, D) k:cylY(27, RZ + 6, 3, 11, 11, G)
 	for a = 0, 5 do local q = a * math.pi / 3 local x, z = math.floor(27 + 4 * math.cos(q)), math.floor(RZ + 6 + 4 * math.sin(q)) k:box(x, x, 11, 11, z, z, GL) end
-	k:box(25, 29, 11, 12, RZ, RZ + 1, D) k:mg(27, 15, RZ - 3, 13) k:box(24, 25, 13, 15, RZ - 2, RZ + 1, G) k:box(24, 24, 14, 14, RZ - 3, RZ - 3, GL)
+	k:box(25, 29, 11, 12, RZ, RZ + 1, D)
 	-- люк заряжающего и пулемёт за щитом
 	k:cylY(12, RZ + 7, 3.8, 10, 10, D) k:cylY(12, RZ + 7, 2.5, 11, 11, G) k:mg(12, 14, RZ - 1, 8) k:box(8, 10, 12, 16, RZ + 1, RZ + 1, E) k:box(14, 16, 12, 16, RZ + 1, RZ + 1, E)
 	-- антенны, датчик ветра
 	k:pair(6, 6, 10, 18, RZ + 27, RZ + 27, BLK) k:pair(6, 6, 10, 10, RZ + 27, RZ + 27, ST) k:box(19, 19, 10, 13, RZ + 24, RZ + 24, ST2) k:box(18, 20, 14, 14, RZ + 24, RZ + 24, ST2)
+	return k
+end
+-- пулемёт командира: отдельная часть, крутится на станке
+local function roof(): Kit.Kit
+	local k = Kit.new(7, 5, 19)
+	k:mg(3, 3, 13, 13) k:box(0, 1, 1, 3, 14, 17, G) k:box(0, 0, 2, 2, 13, 13, GL)
 	return k
 end
 local function gun(): Kit.Kit
@@ -110,5 +116,6 @@ return function(): Kit.Spec
 		{ name = "hull", b = hull():done(), at = Vector3.new(-19, 0, -41), pivot = Vector3.zero },
 		{ name = "turret", b = turret():done(), at = Vector3.new(-19, 14, 1 - RZ), pivot = Vector3.new(0, 14, 1), parent = "hull" },
 		{ name = "gun", b = gun():done(), at = Vector3.new(-5.5, 14.5, 1 - 20 - 48), pivot = Vector3.new(0, 19, 1 - 15), parent = "turret" },
+		{ name = "mg", b = roof():done(), at = Vector3.new(5, 26, -15), pivot = Vector3.new(8.5, 29.5, 0), parent = "turret" },
 	} }
 end
