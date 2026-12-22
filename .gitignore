@@ -9,3 +9,6 @@ tools/icons/*.log
 __pycache__/
 *.lock
 tools/studio/shot_*.jpg
+tools/guns/ref/
+*.blend
+*.blend1
