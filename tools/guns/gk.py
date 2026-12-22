@@ -217,4 +217,4 @@ def finish(gid, args, px=1024):
         sc.render.resolution_x, sc.render.resolution_y = w, h; cam.data.type = "ORTHO" if ortho else "PERSP"
         if ortho: cam.data.ortho_scale = ortho
         cam.data.lens = 60; cam.location = at + V(d); cam.rotation_euler = (-V(d)).to_track_quat("-Z", "Y").to_euler(); sc.render.filepath = "%s/%s_%s.png" % (PREV, gid, n); bpy.ops.render.render(write_still=True)
-    shot("side", (-20, 0, 0), 1500, 520, L * 1.03); shot("right", (-L * 1.75, -L * .8, L * .5), 1400, 620); shot("left", (L * 1.65, L * 1.0, L * .6), 1400, 620)
+    shot("side", (-20, 0, 0), 1500, 520, max(L, (hi[2] - lo[2]) * 3) * 1.03); shot("right", (-L * 1.75, -L * .8, L * .5), 1400, 620); shot("left", (L * 1.65, L * 1.0, L * .6), 1400, 620)

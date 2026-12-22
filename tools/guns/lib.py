@@ -63,3 +63,11 @@ def legs(g, y0, y1, z0, z1, p="gun", w=.12, sp=.05, r=.045):
     """Сошки сложенные: от шарнира y0 до лап y1."""
     box(g, p, (0, y0, z0), (w * 2 + .1, .16, .12), None, .02)
     for sx in (-1, 1): tube(g, p, [(sx * w, y0, z0), (sx * (w + sp * .5), (y0 + y1) / 2, (z0 + z1) / 2), (sx * (w + sp), y1, z1)], [r, r, r * .8], 10); box(g, p, (sx * (w + sp), y1, z1 - .02), (.1, .14, .05), None, .012)
+
+
+def fase(o, w, seg=2, sharp=40):
+    """Фаска после вырезов: только наружные рёбра, без самопересечений."""
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.0008); bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(2), verts=bm.verts, edges=bm.edges)
+    e = [q for q in bm.edges if q.is_manifold and q.calc_face_angle(0) > math.radians(sharp)]; bmesh.ops.bevel(bm, geom=e, offset=w, offset_type="OFFSET", segments=seg, profile=.5, affect="EDGES", clamp_overlap=True)
+    for f in bm.faces: f.smooth = True
+    bm.to_mesh(o.data); bm.free(); o.data.set_sharp_from_angle(angle=math.radians(32)); return o
