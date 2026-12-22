@@ -6,8 +6,10 @@
 ## Кто что делает
 | Кто | Часть | Файлы |
 |---|---|---|
-| **1DEX1** | всё оружие, вся техника, главное меню | `src/shared/Kit.luau`, `src/shared/Machines/`, `src/shared/Guns/`, `src/shared/Catalog.luau`, `src/client/Controllers/Machine*.luau`, `Gun*.luau`, `Menu*.luau`, `src/server/Services/Machine*.luau`, `Gun*.luau`, `art/icons`, `tools/icons` |
-| **Друг** | физика разрушений, карты, погода, режимы боя, стройка | `src/shared/Vox.luau`, `Homes.luau`, `Map.luau`, `Ground.luau`, `src/client/Controllers/VoxView.luau`, `Fall.luau`, `WorldSync.luau`, `src/server/Services/World.luau`, новые `Map*`, `Weather*`, `Mode*`, `Build*` |
+| **1DEX1** | вся техника, всё оружие, все виджеты на экране, экономика (прокачка, магазин, робуксы), главное меню | `src/shared/Kit.luau`, `src/shared/Machines/`, `src/shared/Guns/`, `src/shared/Catalog.luau`, `src/client/Controllers/Machine*.luau`, `Gun*.luau`, `Menu*.luau`, `Ui*.luau`, `src/server/Services/Machine*.luau`, `Gun*.luau`, `Shop*.luau`, `Profile*.luau`, `art/`, `tools/icons` |
+| **Друг** | вся карта (пустыня, зима, город, погода) и вся физика (разрушения, обвалы, обломки, стройка и переноска блоков) | `src/shared/Vox.luau`, `Homes.luau`, `Map.luau`, `Ground.luau`, `src/client/Controllers/VoxView.luau`, `Fall.luau`, `WorldSync.luau`, `src/server/Services/World.luau`, новые `Map*`, `Weather*`, `Build*` |
+
+Режимы боя (точки, центр, база на базу) пока ничьи: решит 1DEX1.
 
 - Чужие файлы не правим. Нужно изменение в чужом файле: напиши об этом напарнику или оставь запись в `PROSBY.md`.
 - `Main.client.luau` и `Main.server.luau` не правим: любой новый модуль в `Controllers` или `Services` с функцией `start()` запускается сам. Порядок задаёт число `order` (меньше значит раньше).

@@ -9,9 +9,9 @@
 ## Как подключиться другу
 1. Прими приглашение в репозиторий: оно придёт на почту от GitHub, или открой страницу репозитория и нажми Accept.
 2. Поставь, если ещё нет: [Git](https://git-scm.com/download/win), [Python 3](https://www.python.org/downloads/) и Roblox Studio.
-3. Открой Claude Code и напиши ему, подставив адрес репозитория:
+3. Открой Claude Code и напиши ему, вставив эту строчку:
 
-   > Склонируй репозиторий АДРЕС, прочитай CLAUDE.md, PLAN.md и RESUME.md и запусти игру по инструкции «Первый запуск». Моя часть: физика, карты, погода и режимы.
+   > Склонируй https://github.com/Mbrotororo/voyna-kubikov , прочитай CLAUDE.md, PLAN.md и RESUME.md и запусти игру по инструкции «Первый запуск». Моя часть: физика, карты, погода и режимы.
 
 4. В Roblox Studio включи сервер MCP: окно Assistant, три точки, Manage MCP Servers, Enable Studio as MCP server. Без этого Claude не сможет заливать код в Studio.
 
