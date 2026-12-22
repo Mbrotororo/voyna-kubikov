@@ -1,0 +1,11 @@
+shots/
+place/*
+!place/start.rbxlx
+tools/studio/_*.luau
+tools/studio/args_*.json
+tools/studio/studio.id
+tools/studio/sync_cache.json
+tools/icons/*.log
+__pycache__/
+*.lock
+tools/studio/shot_*.jpg
