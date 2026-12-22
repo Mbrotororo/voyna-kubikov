@@ -28,6 +28,8 @@ local WHEELS = { 17.5, 26.1, 34.7, 43.3, 51.9, 60.5 }
 local function hull(): Kit.Kit
 	local k = Kit.new(40, 17, 80)
 	-- гусеницы и катки
+	for _, w in WHEELS do k:disk(2, 6, 4.9, w, 4.05, 0.72, 0.32) end
+	k:disk(3, 6, 6.2, 11, 3.1, 0.8, 0.4) k:disk(3, 6, 6.2, 66, 3.1, 0.8, 0.4)
 	k:eachPair(2, 7, 0, 10, 5, 72, function(x, y, z)
 		local cy, cz = y + 0.5, z + 0.5
 		if not track(cz, cy) then return nil end
@@ -50,7 +52,7 @@ local function hull(): Kit.Kit
 		end
 		local a = math.sqrt((cz - 11) ^ 2 + (cy - 6.2) ^ 2)
 		local b = math.sqrt((cz - 66) ^ 2 + (cy - 6.2) ^ 2)
-		if x > 2 and (a < 3.1 or b < 3.1) then return (a < 1.2 or b < 1.2) and ST or (b < 3.1 and (y + z) % 2 == 0) and ST or W end
+		if x > 2 and (a < 3.1 or b < 3.1) then return (a < 1.2 or b < 1.2) and ST or W end
 		return x == 7 and GR or nil
 	end)
 	-- корпус: нижний лист, скошенный лоб, корма
@@ -126,12 +128,17 @@ local function wide(z: number): number
 end
 local RZ = 26 -- ось башни в её сетке
 
+-- наклон лба двумя ярусами блоков, корма наклонена плавно
+local function Z0(y: number, Z: number): number
+	if Z < 5 then return y >= 6 and 0.72 or y >= 3 and 0.3 or 0 end
+	return (y - 1) / 7
+end
 local function turret(): Kit.Kit
 	local k = Kit.new(40, 18, 60)
 	k:cylY(20, RZ, 11, 0, 0, GR)
 	k:each(0, 39, 1, 8, 0, 59, function(x, y, z)
 		local X, Z = math.abs(x + 0.5 - 20), z + 0.5 - RZ
-		local t = (y - 1) / 7
+		local t = Z0(y, z + 0.5 - RZ)
 		if Z > 15 and y < 2 then return nil end
 		local front = Z < 5
 		local back = front and 7 * t or 0

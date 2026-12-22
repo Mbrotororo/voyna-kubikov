@@ -1,67 +1,113 @@
 --!strict
--- Показывает машину или оружие из кубиков: каждая часть (корпус, башня, пушка) поворачивается вокруг своей оси.
-local RS = game:GetService("ReplicatedStorage")
-local Shared = RS:FindFirstChild("Shared")
+-- Показывает машину или оружие: каждая часть (корпус, башня, пушка) поворачивается вокруг своей оси.
+-- Целая вещь гладкая, кубики видны только в пробоинах (MachineSkin).
+local Skin = require(script.Parent:WaitForChild("MachineSkin")) :: any
 local View = {}
 
-local function look(p: Part, k: any, variant: string)
-	p.Color = k.c
+local BLACK = Color3.fromRGB(20, 18, 16)
+local HALF = math.pi / 2
+local TURN = { CFrame.new(), CFrame.Angles(0, 0, HALF), CFrame.Angles(0, HALF, 0) }
+
+export type Machine = { model: Model, spec: any, cf: CFrame, turn: { [string]: CFrame }, skins: { [string]: any }, folders: { [string]: Folder }, parts: { [string]: { [any]: { p: BasePart, o: CFrame } } }, count: number }
+
+-- один блок, скос или круг
+local function make(m: Machine, pt: any, it: any)
+	local s = m.spec.cell
+	local k = m.spec.pal[it.m % 64] or m.spec.pal[63]
+	local lo, hi = Vector3.new(it.x0, it.y0, it.z0), Vector3.new(it.x1, it.y1, it.z1)
+	local at = CFrame.new((pt.at + (lo + hi) / 2 - pt.pivot) * s)
+	local size = (hi - lo) * s
+	local p: BasePart
+	if it.k == "wedge" then
+		p = Instance.new("WedgePart")
+		local U = it.a == 1 and Vector3.zAxis or Vector3.xAxis
+		local V = it.a == 3 and Vector3.yAxis or it.a == 1 and Vector3.yAxis or Vector3.zAxis
+		local Z, Y = U * it.su, V * it.sv
+		local X = Y:Cross(Z)
+		size = Vector3.new(math.abs(size:Dot(X)), math.abs(size:Dot(Y)), math.abs(size:Dot(Z)))
+		at *= CFrame.fromMatrix(Vector3.zero, X, Y, Z)
+	else
+		local q = Instance.new("Part")
+		if it.k == "cyl" then
+			q.Shape = Enum.PartType.Cylinder
+			local len = it.a == 1 and size.X or it.a == 2 and size.Y or size.Z
+			size = Vector3.new(len, it.r * 2 * s, it.r * 2 * s)
+			at *= TURN[it.a]
+		end
+		p = q
+	end
+	p.Anchored = true p.CanTouch = false p.CanCollide = false p.CanQuery = false
+	p.TopSurface = Enum.SurfaceType.Smooth p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Size = size
+	p.Color = it.m >= 64 and k.c:Lerp(BLACK, 0.62) or k.c
 	p.Material = k.m or Enum.Material.SmoothPlastic
-	if not k.m then p.MaterialVariant = k.v or variant end
+	if it.raw and not k.m then p.MaterialVariant = s > 0.3 and "Cube10" or "Cube3" end
 	p.Transparency = k.t or 0
 	p.Reflectance = k.r or 0
+	m.parts[pt.name][it] = { p = p, o = at }
+	m.count += 1
+	return p
 end
 
-export type Machine = { model: Model, spec: any, cf: CFrame, turn: { [string]: CFrame }, lists: { [string]: { { p: Part, o: CFrame } } }, count: number }
-
-function View.build(spec: any, vox: any?): Machine
-	local Vox = vox or require((Shared :: any).Vox)
+function View.build(spec: any): Machine
 	local model = Instance.new("Model")
 	model.Name = spec.id
-	local s = spec.cell
-	local variant = s > 0.3 and "Cube10" or "Cube3"
-	local out: { number } = {}
-	local lists, count = {}, 0
+	local m: Machine = { model = model, spec = spec, cf = CFrame.new(), turn = {}, skins = {}, folders = {}, parts = {}, count = 0 }
 	for _, pt in spec.parts do
-		local b = pt.b
 		local f = Instance.new("Folder") f.Name = pt.name f.Parent = model
-		local list = {}
-		for cy = 0, (b.ny - 1) // 16 do for cz = 0, (b.nz - 1) // 16 do for cx = 0, (b.nx - 1) // 16 do
-			local n = Vox.mesh(b, cx, cy, cz, out)
-			for i = 1, n, 7 do
-				local w, h, d = out[i + 3], out[i + 4], out[i + 5]
-				local p = Instance.new("Part")
-				p.Anchored = true p.CanTouch = false p.CanCollide = false
-				p.TopSurface = Enum.SurfaceType.Smooth p.BottomSurface = Enum.SurfaceType.Smooth
-				p.Size = Vector3.new(w, h, d) * s
-				look(p, spec.pal[out[i + 6] % 64] or spec.pal[63], variant)
-				local c = pt.at + Vector3.new(out[i] + w / 2, out[i + 1] + h / 2, out[i + 2] + d / 2) - pt.pivot
-				table.insert(list, { p = p, o = CFrame.new(c * s) })
-				p.Parent = f
-				count += 1
-			end
-		end end end
-		lists[pt.name] = list
+		m.folders[pt.name], m.parts[pt.name] = f, {}
+		local skin, items = Skin.new(pt.b)
+		m.skins[pt.name] = skin
+		for _, it in items do make(m, pt, it).Parent = f end
 	end
-	local m: Machine = { model = model, spec = spec, cf = CFrame.new(), turn = {}, lists = lists, count = count }
 	View.place(m, CFrame.new())
 	return m
+end
+
+-- где сейчас стоит каждая часть
+local function bases(m: Machine): { [string]: CFrame }
+	local s = m.spec.cell
+	local at: { [string]: CFrame }, pv: { [string]: Vector3 } = {}, {}
+	for _, pt in m.spec.parts do
+		local base = pt.parent and at[pt.parent] * CFrame.new((pt.pivot - pv[pt.parent]) * s) or m.cf * CFrame.new(pt.pivot * s)
+		at[pt.name], pv[pt.name] = base * (m.turn[pt.name] or CFrame.new()), pt.pivot
+	end
+	return at
 end
 
 -- поставить машину; turn.turret, turn.gun: повороты частей вокруг своих осей
 function View.place(m: Machine, cf: CFrame)
 	m.cf = cf
-	local s = m.spec.cell
-	local at: { [string]: CFrame } = {}
-	local pv: { [string]: Vector3 } = {}
+	local at = bases(m)
 	local parts, cfs = {}, {}
-	for _, pt in m.spec.parts do
-		local base = pt.parent and at[pt.parent] * CFrame.new((pt.pivot - pv[pt.parent]) * s) or cf * CFrame.new(pt.pivot * s)
-		base *= m.turn[pt.name] or CFrame.new()
-		at[pt.name], pv[pt.name] = base, pt.pivot
-		for _, it in m.lists[pt.name] do table.insert(parts, it.p) table.insert(cfs, base * it.o) end
+	for name, list in m.parts do
+		local base = at[name]
+		for _, it in list do table.insert(parts, it.p) table.insert(cfs, base * it.o) end
 	end
 	workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- пробоина в точке мира: dir куда летел снаряд, deep и r в стадах. Отдаёт, сколько кубиков вылетело
+function View.hit(m: Machine, name: string, pos: Vector3, dir: Vector3, deep: number, r: number, seed: number): number
+	local s = m.spec.cell
+	local base = bases(m)[name]
+	for _, pt in m.spec.parts do
+		if pt.name ~= name then continue end
+		local p = base:PointToObjectSpace(pos) / s + pt.pivot - pt.at
+		local q = p + base:VectorToObjectSpace(dir).Unit * (deep / s)
+		local gone, add, n = Skin.hit(m.skins[name], p, q, r / s, seed)
+		for _, it in gone do
+			local e = m.parts[name][it]
+			if e then e.p:Destroy() m.parts[name][it] = nil m.count -= 1 end
+		end
+		for _, it in add do
+			local part = make(m, pt, it)
+			part.CFrame = base * m.parts[name][it].o
+			part.Parent = m.folders[name]
+		end
+		return n
+	end
+	return 0
 end
 
 return View

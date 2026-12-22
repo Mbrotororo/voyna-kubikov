@@ -8,13 +8,28 @@ Kit.__index = Kit
 Kit.CELL = 0.357 -- кубик техники, 10 см
 Kit.CORE = 63 -- нутро: видно только в пробоине
 
-export type Kit = typeof(setmetatable({} :: { b: Vox.Body, nx: number, ny: number, nz: number }, Kit))
+export type Kit = typeof(setmetatable({} :: { b: Vox.Body, nx: number, ny: number, nz: number, rounds: { any } }, Kit))
 export type Paint = { c: Color3, m: Enum.Material?, t: number?, r: number?, v: string? }
 export type Part = { name: string, b: Vox.Body, at: Vector3, pivot: Vector3, parent: string? } -- at: угол сетки, pivot: ось поворота, всё в кубиках от точки под центром машины
 export type Spec = { id: string, cell: number, pal: { [number]: Paint }, parts: { Part } }
 
 function Kit.new(nx: number, ny: number, nz: number): Kit
-	return setmetatable({ b = Vox.new(nx, ny, nz, false), nx = nx, ny = ny, nz = nz }, Kit)
+	return setmetatable({ b = Vox.new(nx, ny, nz, false), nx = nx, ny = ny, nz = nz, rounds = {} }, Kit)
+end
+
+-- запомнить круглое: целым оно рисуется настоящим кругом (MachineSkin). a: ось 1 x, 2 y, 3 z; c1, c2 центр по двум другим осям
+function Kit.round(k: Kit, a: number, c1: number, c2: number, r: number, t0: number, t1: number, wheel: any?)
+	for _, q in k.rounds do
+		if q.a == a and q.c1 == c1 and q.c2 == c2 and q.r == r and q.t0 <= t0 and q.t1 >= t1 then return end
+	end
+	table.insert(k.rounds, { a = a, c1 = c1, c2 = c2, r = r, t0 = t0, t1 = t1, wheel = wheel })
+end
+-- колесо и его отражение: x0 наружная сторона, x1 внутренняя (левый борт)
+function Kit.disk(k: Kit, x0: number, x1: number, cy: number, cz: number, r: number, rim: number, hub: number)
+	local I = Kit.I
+	k:round(1, cy, cz, r, x0, x1, { { x0 + 0.5, x1 + 1, r, I.RB }, { x0 + 0.35, x0 + 1, r * rim, I.W }, { x0 + 0.1, x0 + 1, r * hub, I.ST } })
+	local X0, X1 = k.nx - 1 - x1, k.nx - 1 - x0
+	k:round(1, cy, cz, r, X0, X1, { { X0, X1 + 0.5, r, I.RB }, { X1, X1 + 0.65, r * rim, I.W }, { X1, X1 + 0.9, r * hub, I.ST } })
 end
 
 function Kit.get(k: Kit, x: number, y: number, z: number): number return Vox.get(k.b, x, y, z) end
@@ -51,16 +66,19 @@ end
 
 -- цилиндры: центр в кубиках (4.5 = середина пятого кубика)
 function Kit.cylX(k: Kit, cy: number, cz: number, r: number, x0: number, x1: number, m: number)
+	if m ~= 0 then k:round(1, cy, cz, r, x0, x1) end
 	k:each(x0, x1, math.floor(cy - r), math.ceil(cy + r), math.floor(cz - r), math.ceil(cz + r), function(_, y, z)
 		return (y + 0.5 - cy) ^ 2 + (z + 0.5 - cz) ^ 2 <= r * r and m or nil
 	end)
 end
 function Kit.cylY(k: Kit, cx: number, cz: number, r: number, y0: number, y1: number, m: number)
+	if m ~= 0 then k:round(2, cx, cz, r, y0, y1) end
 	k:each(math.floor(cx - r), math.ceil(cx + r), y0, y1, math.floor(cz - r), math.ceil(cz + r), function(x, _, z)
 		return (x + 0.5 - cx) ^ 2 + (z + 0.5 - cz) ^ 2 <= r * r and m or nil
 	end)
 end
 function Kit.cylZ(k: Kit, cx: number, cy: number, r: number, z0: number, z1: number, m: number)
+	if m ~= 0 then k:round(3, cx, cy, r, z0, z1) end
 	k:each(math.floor(cx - r), math.ceil(cx + r), math.floor(cy - r), math.ceil(cy + r), z0, z1, function(x, y)
 		return (x + 0.5 - cx) ^ 2 + (y + 0.5 - cy) ^ 2 <= r * r and m or nil
 	end)
@@ -101,6 +119,7 @@ function Kit.done(k: Kit): Vox.Body
 		return nil
 	end)
 	for _, i in list do buffer.writeu8(k.b.v, i, Kit.CORE) end
+	(k.b :: any).rounds = k.rounds
 	return k.b
 end
 
@@ -146,6 +165,8 @@ function Kit.tracks(k: Kit, o: Tracks)
 		end
 		return true
 	end
+	for _, w in o.wheels do k:disk(o.x0, o.x1 - 1, o.wy, w, o.wr, 0.7, 0.34) end
+	k:disk(o.x0 + 1, o.x1 - 1, f[2], f[1], f[3] - 1.4, 0.8, 0.4) k:disk(o.x0 + 1, o.x1 - 1, b[2], b[1], b[3] - 1.4, 0.8, 0.4)
 	local top = math.ceil(math.max(f[2] + f[3], b[2] + b[3]))
 	k:eachPair(o.x0, o.x1, 0, top, math.floor(f[1] - f[3]) - 1, math.ceil(b[1] + b[3]) + 1, function(x, y, z)
 		local cy, cz = y + 0.5, z + 0.5
@@ -168,7 +189,7 @@ function Kit.tracks(k: Kit, o: Tracks)
 		end
 		local a = math.sqrt((cz - f[1]) ^ 2 + (cy - f[2]) ^ 2)
 		local c = math.sqrt((cz - b[1]) ^ 2 + (cy - b[2]) ^ 2)
-		if x > o.x0 and (a < f[3] - 1.4 or c < b[3] - 1.4) then return (a < 1.2 or c < 1.2 or c < b[3] - 1.4 and (y + z) % 2 == 0) and I.ST or I.W end
+		if x > o.x0 and (a < f[3] - 1.4 or c < b[3] - 1.4) then return (a < 1.2 or c < 1.2) and I.ST or I.W end
 		return x == o.x1 and I.GR or nil
 	end)
 end
@@ -176,6 +197,7 @@ end
 -- колесо машины: резина с грунтозацепами, диск, ступица. x0 наружная сторона, x1 внутренняя (левая сторона, правая зеркально)
 function Kit.wheel(k: Kit, x0: number, x1: number, cy: number, cz: number, r: number)
 	local I = Kit.I
+	k:disk(x0, x1, cy, cz, r, 0.58, 0.24)
 	k:eachPair(x0, x1, math.floor(cy - r), math.ceil(cy + r), math.floor(cz - r), math.ceil(cz + r), function(x, y, z)
 		local dy, dz = y + 0.5 - cy, z + 0.5 - cz
 		local d = math.sqrt(dy * dy + dz * dz)

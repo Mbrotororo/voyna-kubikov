@@ -57,10 +57,10 @@ local function turret(): Kit.Kit
 	k:cylY(19, RZ, 12, 0, 0, GR)
 	k:each(0, 37, 1, 9, 0, 60, function(x, y, z)
 		local X, Z = math.abs(x + 0.5 - 19), z + 0.5 - RZ
-		local lid = Z > -7 and 9 or 9 - math.floor((-7 - Z) / 6)
+		local lid = Z > -7 and 9 or 9 - math.floor((-7 - Z) / 7)
 		if y > lid then return nil end
 		if Z > 13 and y < 2 then return nil end
-		if X > wide(PLAN, Z - (y - 1) * 0.18) - (y == 1 and 0.8 or 0) - (y == lid and 0.8 or 0) then return nil end
+		if X > wide(PLAN, Z) - (y == 1 and 0.8 or 0) - (y == lid and 0.8 or 0) then return nil end
 		return G
 	end)
 	-- швы брони

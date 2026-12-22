@@ -60,7 +60,7 @@ local function turret(): Kit.Kit
 	k:each(0, 37, 1, 9, 0, 62, function(x, y, z)
 		local X, Z = math.abs(x + 0.5 - 19), z + 0.5 - RZ
 		if Z > 14 and y < 2 then return nil end
-		local back = math.abs(y - 4) * (Z < -4 and 1.7 or 0) -- клин: острый край посередине высоты
+		local back = Z < -4 and (y <= 2 and 4 or y >= 8 and 6 or y >= 6 and 3 or 0) or 0 -- клин: острый край посередине высоты
 		if X > wide(PLAN, Z - back) - (y == 9 and 0.8 or 0) then return nil end
 		if Z < -9 then return E end
 		return G
