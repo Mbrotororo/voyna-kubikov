@@ -102,5 +102,7 @@
  "wrap_rgh": "rbxassetid://75663382686137",
  "wrench_col": "rbxassetid://102828127108779",
  "wrench_rgh": "rbxassetid://105126313265801",
- "wrench_nrm": "rbxassetid://137502212730381"
+ "wrench_nrm": "rbxassetid://137502212730381",
+ "hands_nrm": "rbxassetid://71358373583087",
+ "hands_rgh": "rbxassetid://101642441117768"
 }

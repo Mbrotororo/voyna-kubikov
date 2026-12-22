@@ -1,4 +1,4 @@
--- Оружие и руки в кадре от первого лица. Руки обычные, из Роблокса: копия рук персонажа, тоньше и меньше. Запускает Gun.luau.
+-- Оружие и руки в кадре от первого лица. Руки блочные, из Роблокса, но с пальцами, рукавом и манжетой (tools/guns/hands.py). Запускает Gun.luau.
 local RS = game:GetService("ReplicatedStorage")
 local me = game:GetService("Players").LocalPlayer
 local Guns = require(RS.Shared.Guns)
@@ -9,32 +9,50 @@ local A, K = Anim.A, Anim.K
 local cam = workspace.CurrentCamera
 local art = nil
 local home, arms, props
-local UP, LOW = 1.06, 1.2 -- длина плеча и предплечья с кистью
-local THICK = 0.25
+local UP, LOW = 1.06, 1.06 -- длина плеча и предплечья до запястья
 
 local function ghost(p)
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 	return p
 end
--- руки простые квадратные, как у обычного персонажа: рукав формы, манжета и кисть цвета кожи
 local function limb(name, size, color, mat)
 	local p = Instance.new("Part")
 	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 	p.Name = name p.Size = size p.Color = color p.Material = mat or Enum.Material.SmoothPlastic
 	return ghost(p)
 end
-View.look = { sleeve = Color3.fromRGB(98, 106, 72), cuff = Color3.fromRGB(80, 88, 58), pants = Color3.fromRGB(84, 88, 62), glove = nil, mat = Enum.Material.SmoothPlastic }
+-- детали рук: размер и сдвиг середины от начала координат кисти (середина рукояти или ось цевья)
+local HAND = {
+	handr = { V(0.33, 0.36, 0.69), V(0.004, 0.016, -0.006) }, fistr = { V(0.32, 0.36, 0.54), V(0.002, 0.016, 0.067) }, handl = { V(0.39, 0.42, 0.47), V(-0.006, -0.1, 0.084) },
+	low = { V(0.35, 1.05, 0.35), V(-0.004, -0.041, 0.001) }, up = { V(0.36, 1.07, 0.38), V(-0.002, 0, 0.009) },
+}
+local WR, WL = V(0.05, -0.055, 0.25), V(-0.044, -0.215, 0.24) -- запястья
+local function piece(name, color)
+	local t = art and art:FindFirstChild("hands") and art.hands:FindFirstChild(name)
+	local p = t and ghost(t:Clone()) or limb(name, HAND[name][1], color)
+	p.Color = color
+	local sa = p:FindFirstChildWhichIsA("SurfaceAppearance")
+	if sa then sa.Color = color end
+	return p
+end
+-- кожа как у персонажа; если он зелёный или синий, рука обычная
+local function skinOf(ch)
+	local hand = ch and ch:FindFirstChild("RightHand")
+	local c = hand and hand.Color or Color3.fromRGB(234, 184, 146)
+	local h, sat, v = c:ToHSV()
+	if h > 0.13 and h < 0.97 or sat < 0.08 or sat > 0.8 or v < 0.16 then return Color3.fromRGB(236, 180, 142) end
+	return c
+end
+View.look = { sleeve = Color3.fromRGB(112, 118, 82), pants = Color3.fromRGB(84, 88, 62), glove = nil, mat = Enum.Material.SmoothPlastic }
 function View.dress(ch)
 	if arms then arms.model:Destroy() end
 	local m = Instance.new("Model") m.Name = "Руки"
 	arms = { model = m }
 	local L = View.look
-	local hand = ch and ch:FindFirstChild("RightHand")
-	local skin = L.glove or hand and hand.Color or Color3.fromRGB(234, 184, 146)
-	for _, s in { "Left", "Right" } do
-		arms[s] = { up = limb(s .. "UpperArm", V(THICK + 0.01, UP + 0.1, THICK + 0.01), L.sleeve, L.mat), low = limb(s .. "LowerArm", V(THICK + 0.04, LOW - 0.2, THICK + 0.04), L.sleeve, L.mat), cuff = limb(s .. "Cuff", V(THICK + 0.08, 0.13, THICK + 0.08), L.cuff, L.mat), hand = limb(s .. "Hand", V(THICK, 0.3, THICK), skin) }
-		for _, p in arms[s] do p.Parent = m end
-	end
+	local skin = L.glove or skinOf(ch)
+	arms.Right = { up = piece("up", L.sleeve), low = piece("low", L.sleeve), hand = piece("handr", skin), fist = piece("fistr", skin) }
+	arms.Left = { up = piece("up", L.sleeve), low = piece("low", L.sleeve), hand = piece("handl", skin) }
+	for _, s in { "Left", "Right" } do for _, p in arms[s] do p.Parent = m end end
 	arms.leg = { lleg = limb("LeftLowerLeg", V(0.62, 1.5, 0.62), L.pants, L.mat), rleg = limb("RightLowerLeg", V(0.62, 1.5, 0.62), L.pants, L.mat), larm = limb("LeftLowerArm", V(0.44, 1.3, 0.44), L.sleeve, L.mat), rarm = limb("RightLowerArm", V(0.44, 1.3, 0.44), L.sleeve, L.mat), body = limb("Torso", V(1.5, 1.2, 0.8), L.sleeve, L.mat) }
 	arms.leg.head = arms.leg.body
 	for _, p in arms.leg do p.Parent = m end
@@ -90,7 +108,7 @@ function View.fire(g)
 	st.vz += g.kick.Z * 13 st.vr += g.kick.X * 5.2 st.vy += (math.random() - 0.5) * g.kick.Y * 9
 end
 
-local function reach(s, S, T, hint)
+local function reach(_, S, T, hint)
 	local d = T - S
 	local n = d.Unit
 	local L = math.min(d.Magnitude, UP + LOW - 0.06)
@@ -108,13 +126,30 @@ local function along(a, b, back) -- часть лежит от a к b, низ (-
 	local x = y:Cross(back).Unit
 	return CFrame.fromMatrix((a + b) / 2, x, y)
 end
-local function arm(q, S, T, hint, C)
-	if not T then put(q.up, FAR) put(q.low, FAR) put(q.hand, FAR) put(q.cuff, FAR) return end
-	local E, W
-	E, W, S = reach(q, S, T, hint)
+-- рука: S плечо, T центр того, что держит кисть, ax вдоль чего лежит рукоять, всё в системе камеры.
+-- side 1: правая, кулак вокруг рукояти (ax смотрит вверх к большому пальцу); -1: левая, ладонь снизу (ax смотрит назад к себе). follow: насколько кисть слушается предплечья
+local function arm(q, side, S, T, ax, back, follow, hint, C, fist)
+	if not T then for _, p in q do put(p, FAR) end return end
+	local E = reach(nil, S, T, hint)
+	local d = (E - T).Unit
+	local H
+	if side == 1 then
+		local z = back:Lerp(d, follow) z = (z - ax * z:Dot(ax)).Unit
+		H = CFrame.fromMatrix(T, ax:Cross(z), ax, z)
+	else
+		local y = (-back):Lerp(-d, follow) y = (y - ax * y:Dot(ax)).Unit
+		H = CFrame.fromMatrix(T, y:Cross(ax), y, ax)
+	end
+	local W = H * (side == 1 and WR or WL)
+	E, W, S = reach(nil, S, W, hint)
 	local n = (E - W).Unit
-	local z = V(0, 0, 1)
-	put(q.up, C * along(S, E, z)) put(q.low, C * along(E, W + n * 0.28, z)) put(q.cuff, C * along(W + n * 0.3, W + n * 0.2, z)) put(q.hand, C * along(W + n * 0.2, W - n * 0.14, z))
+	local zf = H.LookVector * -1
+	zf = math.abs(zf:Dot(n)) > 0.9 and H.UpVector or zf
+	put(q.up, C * along(S, E, zf) * CFrame.new(HAND.up[2]))
+	put(q.low, C * along(W + n * 1.1, W, zf) * CFrame.new(HAND.low[2]))
+	local h = fist and q.fist or q.hand
+	put(h, C * H * CFrame.new(HAND[side == -1 and "handl" or fist and "fistr" or "handr"][2]))
+	if q.fist then put(fist and q.hand or q.fist, FAR) end
 end
 
 -- act: { kind, k, empty, next, limb }; возвращает точку дула в мире
@@ -172,7 +207,7 @@ function View.step(dt, C, o)
 	local wrapAct = act and act.kind == "bandage"
 	if not g or scoped or View.hidden then
 		for _, q in View.parts do put(q.p, FAR) end
-		if arms then arm(arms.Left, nil, nil) arm(arms.Right, nil, nil) for _, p in arms.leg do put(p, FAR) end end
+		if arms then arm(arms.Left) arm(arms.Right) for _, p in arms.leg do put(p, FAR) end end
 		for _, p in props do put(p, FAR) end
 		workspace:BulkMoveTo(list, cfs, Enum.BulkMoveMode.FireCFrameChanged)
 		View.muzzle = C * CFrame.new(0.05, -0.12, -1.5) View.G = C * CFrame.new(0.3, -0.4, -1)
@@ -200,13 +235,22 @@ function View.step(dt, C, o)
 		if P.hide or (wrapAct and act.k > 0.97) then cf = nil end
 		put(q.p, cf and W * G * cf or FAR)
 	end
-	-- кисти
-	local R = G * (P.right or g.grip + V(0.015, -0.03, 0.03))
-	local Lp = P.left or (g.slot == 2 and g.grip + V(-0.15, -0.05, -0.05)) or g.fore
-	local Lc = Lp and G * (Lp + ((P.left and Lp ~= g.fore) and V(0, -0.02, 0) or g.slot == 2 and V(0, 0, 0) or V(-0.02, -0.2, 0)))
-	if g.style == "pump" and Lp == g.fore then Lc = G * (g.fore + V(-0.02, -0.18, slide * g.back)) end
-	if P.gun and not P.left and g.fore then Lc = G * (g.fore + V(-0.02, g.kind == "melee" and 0 or -0.2, 0)) end
-	if g.kind == "melee" and g.fore then Lc = G * g.fore end
+	-- кисти: точка и ось того, что они держат
+	local gun = g.kind == "gun" or g.kind == "launch"
+	local up, bk, rt = G.UpVector, -G.LookVector, G.RightVector
+	local R = G * (P.right or g.grip)
+	local Rax, Rback, Rf = (up - bk * (g.tilt or 0.3)).Unit, bk, gun and 0.35 or 1
+	local Lp = P.left or (g.slot == 2 and g.grip + V(-0.03, -0.04, -0.02)) or g.fore
+	local Lc = Lp and G * Lp
+	local Lax, Lback, Lf = bk, -up, 0.75
+	if g.slot == 2 and not P.left then Lax, Lback, Lf = Rax, -rt, 0.3
+	elseif P.left and P.left ~= g.fore then Lax, Lback, Lf = up, -rt, 1 end
+	if g.style == "pump" and Lp == g.fore then Lc = G * (g.fore + V(0, 0, slide * g.back)) end
+	if P.gun and not P.left and g.fore then Lc = G * g.fore end
+	if g.kind == "melee" and g.fore then
+		local h = (g.grip - g.fore) h = G:VectorToWorldSpace(h).Unit
+		Rax, Rback, Rf, Lax, Lback, Lf = -h, bk, 1, h, -up, 1 Lc = G * g.fore
+	end
 	local stripCf, legCf, bands = FAR, {}, {}
 	if wrapAct then
 		-- перевязка: нога или рука перед глазами, рулон ходит вокруг неё кругами
@@ -239,9 +283,10 @@ function View.step(dt, C, o)
 		local roll = View.parts.body
 		if k > 0.12 and k < 0.92 then
 			for i, pp in list do if pp == roll.p then cfs[i] = W * base * CFrame.new(at) * CFrame.Angles(0, -turn, 0) * A(0, 0, 90) * CFrame.new(-roll.at.Position) end end
-			R = base * (at + V(math.cos(turn) * 0.3, -0.1, math.sin(turn) * 0.3))
+			R = base * (at + V(math.cos(turn) * 0.12, 0, math.sin(turn) * 0.12)) Rax, Rback, Rf = base.UpVector, V(0, 0, 1), 1
 		end
 		Lc = base * V(-p.Size.X / 2 - 0.1 - pull * 0.35, y0 - 0.12, 0.1)
+		Lax, Lback, Lf = V(0, 0, 1), V(0, -1, 0), 1
 		if e > 0.6 then Lc = V(-0.5, -1.7, -0.9) end
 	end
 	for _, p in arms.leg do put(p, legCf[p] and W * legCf[p] or FAR) end
@@ -249,8 +294,8 @@ function View.step(dt, C, o)
 	put(props.shell, P.shell and W * G * CFrame.new(Lp + V(0.02, 0.1, -0.02)) or FAR)
 	local rs, ls = V(0.62, -1.02, 0.12), V(-0.46, -1.06, 0.1)
 	if g.slot == 2 then rs, ls = V(0.5, -1.0, -0.1), V(-0.42, -1.02, -0.1) end
-	arm(arms.Right, rs, R, V(0.8, -1, 0.1), W)
-	arm(arms.Left, ls, Lc, V(-0.75, -1, 0), W)
+	arm(arms.Right, 1, rs, R, Rax, Rback, Rf, V(0.8, -1, 0.1), W, not gun)
+	arm(arms.Left, -1, ls, Lc, Lax, Lback, Lf, V(-0.75, -1, 0), W)
 	workspace:BulkMoveTo(list, cfs, Enum.BulkMoveMode.FireCFrameChanged)
 	View.G = W * G
 	View.muzzle = W * G * CFrame.new(g.mz or V(0, 0, -0.5))
