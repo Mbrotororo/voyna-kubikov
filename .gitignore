@@ -33,3 +33,17 @@ art/hangar/*
 art/hangar/up/*
 !art/hangar/up/ids.json
 *.white
+art/hangar/ids_old.json
+art/base/*
+!art/base/*.json
+!art/base/up
+art/base/up/*
+!art/base/up/ids.json
+!art/base/live
+art/base/live/*
+!art/base/live/ids.json
+!art/base/bg
+art/base/bg/*
+!art/base/bg/ids.json
+tools/studio/_*.luau
+tools/studio/_*.jpg

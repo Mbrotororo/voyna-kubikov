@@ -10,13 +10,13 @@ P("Дорога", Vector3.new(700, 0.2, 40), Vector3.new(0, 0, -6), Color3.fromR
 local s = Instance.new("SpawnLocation") s.Name = "Появление" s.Anchored = true s.Size = Vector3.new(8, 0.4, 8) s.Position = Vector3.new(0, 0.2, 0) s.Transparency = 1 s.CanCollide = false s.Duration = 0 s.Neutral = true s.Parent = workspace
 for _, d in s:GetChildren() do d:Destroy() end
 L:ClearAllChildren()
-L.ClockTime = 14.3 L.GeographicLatitude = -40 L.Brightness = 3.1 L.EnvironmentDiffuseScale = 0.45 L.EnvironmentSpecularScale = 1 L.GlobalShadows = true
+L.ClockTime = 16.1 L.GeographicLatitude = -40 L.Brightness = 3.1 L.EnvironmentDiffuseScale = 0.45 L.EnvironmentSpecularScale = 1 L.GlobalShadows = true
 L.Ambient = Color3.fromRGB(92, 88, 82) L.OutdoorAmbient = Color3.fromRGB(140, 134, 126) L.ColorShift_Top = Color3.fromRGB(38, 28, 12) L.ShadowSoftness = 0.15 L.ExposureCompensation = 0.1
 pcall(function() L.LightingStyle = Enum.LightingStyle.Realistic L.PrioritizeLightingQuality = true end) -- настоящие тени и отражения
-local a = Instance.new("Atmosphere") a.Density = 0.26 a.Offset = 0.15 a.Color = Color3.fromRGB(214, 210, 200) a.Decay = Color3.fromRGB(150, 138, 122) a.Glare = 0.2 a.Haze = 1.6 a.Parent = L
+local a = Instance.new("Atmosphere") a.Density = 0.26 a.Offset = 0.15 a.Color = Color3.fromRGB(214, 210, 200) a.Decay = Color3.fromRGB(212, 146, 98) a.Glare = 0.7 a.Haze = 1.9 a.Parent = L
 local sk = Instance.new("Sky") sk.Parent = L
-local c = Instance.new("ColorCorrectionEffect") c.Contrast = 0.08 c.Saturation = 0.08 c.Parent = L
-local b = Instance.new("BloomEffect") b.Intensity = 0.35 b.Size = 18 b.Threshold = 1.6 b.Parent = L
-local r = Instance.new("SunRaysEffect") r.Intensity = 0.05 r.Parent = L
+local c = Instance.new("ColorCorrectionEffect") c.Contrast = 0.12 c.Saturation = 0.14 c.TintColor = Color3.fromRGB(255, 246, 234) c.Parent = L
+local b = Instance.new("BloomEffect") b.Intensity = 0.55 b.Size = 26 b.Threshold = 1.35 b.Parent = L
+local r = Instance.new("SunRaysEffect") r.Intensity = 0.16 r.Spread = 0.7 r.Parent = L
 workspace.StreamingEnabled = false
 return "ok"

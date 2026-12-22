@@ -6,6 +6,7 @@ def film(x): return np.clip((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14
 for f in sorted(glob.glob(R + "/tex/*.npz")):
     n = os.path.basename(f)[:-4]; z = np.load(f); col, li, m = (z[k].astype(np.float32) for k in ("col", "light", "mask")); m = m[:, :, None]
     lum = li.mean(2, keepdims=True); li = lum + (li - lum) * 1.15                       # свет чуть цветнее
+    li = li * np.clip((lum + .05) / 2.6, .02, 4) ** -.3                                 # тени светлее, солнце не выжигает
     x = col * li * EXP * .78 * (m < .01) + film(col * m * .9) * 0; y = film(x); y = np.where(m > .01, np.clip(col * m, 0, 1), y)
     g = y.mean(2, keepdims=True); y = np.clip(g + (y - g) * 1.06, 0, 1); a = (y ** (1 / 2.2) * 255 + .5).astype(np.uint8); Image.fromarray(a).save("%s/%s.png" % (UP, n), optimize=True)
 print("листов", len(glob.glob(UP + "/*.png")))

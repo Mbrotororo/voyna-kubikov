@@ -2,7 +2,11 @@
 blender -b art/hangar/room.blend -P tools/hangar/bake.py -- threads кусок …"""
 import bpy, sys, os, time, numpy as np
 A = sys.argv[sys.argv.index("--") + 1:]; OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "art", "hangar"); TEX = OUT + "/tex"; os.makedirs(TEX, exist_ok=True)
-sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.render.threads_mode = "FIXED"; sc.render.threads = int(A[0]); SMALL = {"flat": 256, "sky": 512, "crane": 512, "flood": 512, "out": 512}
+sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"
+try:
+    pf = bpy.context.preferences.addons["cycles"].preferences; pf.compute_device_type = "OPTIX"; pf.get_devices(); [setattr(d, "use", d.type == "OPTIX") for d in pf.devices]; sc.cycles.device = "GPU"
+except Exception as e: print("без видеокарты", e)
+sc.render.threads_mode = "FIXED"; sc.render.threads = int(A[0]); SMALL = {"flat": 256, "sky": 512, "crane": 512, "flood": 512, "out": 512}
 def link(node):
     for m in bpy.data.materials:
         if m.use_nodes and "OUT" in m.node_tree.nodes: N = m.node_tree.nodes; m.node_tree.links.new(N[node].outputs[0], N["OUT"].inputs[0])

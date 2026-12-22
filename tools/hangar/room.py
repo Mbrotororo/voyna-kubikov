@@ -121,15 +121,14 @@ def gate():
         g = "gateL" if s < 0 else "gateR"; z = -85
         b(g, "wall", s * 41, 43, z - .5, 50, 12, 1, 0, 0) ; b(g, "wall", s * 59, 19, z - .5, 14, 38, 1, 0, 0); b(g, "wall", s * 8, 43, z - .5, 16, 12, 1, 0, 0)
         for q in range(3):                      # створки: каждая с рёбрами, полосой и окошком
-            x = s * (19.5 + q * 11.2); zz = z + .8 + q * .9; b(g, "green", x, 19, zz, 11.4, 37.6, .7, 0, .05)
+            x = s * (44.2 + q * 5.7); zz = z + .8 + q * .9; b(g, "green", x, 19, zz, 11.4, 37.6, .7, 0, .05)
             for j in range(5): b(g, "green", x - 5.2 + j * 2.6, 19, zz + .5, .45, 37.6, .5, 0, .05)
             for y in (1, 9.6, 19, 28.4, 37): b(g, "green", x, y, zz + .55, 11.4, .7, .6, 0, .05)
             b(g, "yel", x, 3.2, zz + .5, 11.3, 2.6, .5, 0, .03); [b(g, "blk", x - 4.9 + j * 2, 3.2, zz + .53, .8, 2.62, .5, 0, 0, 0, 28) for j in range(6)]
             b(g, "sky", x, 23.6, zz + .42, 4.6, 5, .1, 0, 0); b(g, "dark", x, 23.6, zz + .55, .2, 5, .2, 0, 0); b(g, "dark", x, 23.6, zz + .55, 4.6, .2, .2, 0, 0); [b(g, "steel", x + u * 5, 8 + 16 * v, zz + .8, .5, 1.6, .5, 0, .05) for u in (-1, 1) for v in (0, 1)]
         b(g, "dark", s * 33, 38.4, z + 2.2, 66, 1.4, 4.4, 0, .1); b(g, "beam", s * 33, 39.6, z + 2.2, 66, .5, 5, 0, .05); [b(g, "yel", s * (6 + j * 12), 38.4, z + 4.5, 2, .9, .3, 0, .04) for j in range(5)]
         b(g, "dark", s * 33, .06, z + 2, 66, .12, 4, 0, 0); [b(g, "steel", s * 33, .16, z + .8 + q * .9, 66, .16, .2, 0, 0) for q in range(3)]
-        x = s * 59; b(g, "grey", x, 4.4, z + .4, 5, 8.8, .6, 0, .06); b(g, "dark", x, 4.4, z + .3, 5.6, 9.4, .5, 0, .06); b(g, "glass", x, 6.4, z + .74, 1.8, 1.8, .06, 0, 0); c(g, "steel", (x - 1.7, 4.2, z + .7), (x - 1.7, 4.2, z + 1.1), .22, n=12); b(g, "green", x, 10.1, z + .5, 3, 1, .4, 0, .05); b(g, "white", x, 10.1, z + .72, 1.6, .3, .06, 0, 0)
-        txt(g, 'stl', '1' if s < 0 else '2', s * 30.7, 14, z + 2.92, 9); None
+        txt(g, 'stl', '1' if s < 0 else '2', s * 55.6, 14, z + 3.3, 8)
         # знак стороны на створке над воротами
         p = "red" if s < 0 else "blue"; b(g, p, s * 40, 44, z + .3, 9, 6, .3, 0, .03); b(g, "white", s * 40, 44, z + .48, 3.4, 3.4, .1, 0, 0, 0, 45); b(g, p, s * 40, 44, z + .55, 2.3, 2.3, .1, 0, 0, 0, 45)
 def roof():
@@ -308,11 +307,8 @@ def disc():
     for i in range(8):
         a = 45 * i; s, k = math.sin(math.radians(a)), math.cos(math.radians(a)); b(g, "ink", s * 14.8, 1.1, k * 14.8, .13, .03, 15.4, a, 0); arc(g, "yel", 20.6, 22.1, 1.1, 1.125, a - 3.4, a + 3.4, 3)
         [c(g, "steel", (math.sin(math.radians(a + d)) * r, 1.08, math.cos(math.radians(a + d)) * r), (math.sin(math.radians(a + d)) * r, 1.17, math.cos(math.radians(a + d)) * r), .22, n=8, bev=0) for r, d in ((8, 4), (8, -4), (14, 2.4), (14, -2.4), (16, 2.2), (16, -2.2), (20, 1.7), (20, -1.7))]
-def outside():
-    g = "out"; b(g, "apron", 0, -.3, -128, 150, .5, 86, 0, 0); b("sky", "heav", 0, 34, -174, 190, 84, .4, 0, 0); [b(g, "line", 0, 0, -92 - i * 8, 1.4, .06, 4.6, 0, 0) for i in range(6)]
-    for i in range(3):
-        x = -36 + i * 36; loft(g, "wall2", [(B(0, 0, z).y, [(x + 15 * math.cos(pi * q / 20), 14 * math.sin(pi * q / 20)) for q in range(21)]) for z in (-170, -142)]); b(g, "dark", x, 5, -141.8, 19, 10, .5, 0, .1); [b(g, "beam", x - 9 + j * 3, 5, -141.4, .3, 9.6, .3, 0, 0) for j in range(7)]; txt(g, "stl", str(i + 3), x, 11.8, -141.9, 3)
-    b(g, "wall", -11.5, 13, -128, 3.4, 26, 3.4, 0, .2); b(g, "glass", -11.5, 28, -128, 8, 4.4, 8, 0, .2); b(g, "dark", -11.5, 30.6, -128, 9.4, .8, 9.4, 0, .2); b(g, "dark", -11.5, 25.4, -128, 9.4, .8, 9.4, 0, .2); c(g, "red", (-11.5, 31, -128), (-11.5, 38, -128), .2, n=8)
+def outside():                                  # за воротами только полоса бетона, дальше стоит снимок аэродрома (tools/base/view.py)
+    g = "out"; b(g, "apron", 0, -.3, -96, 150, .5, 21, 0, 0); [b(g, "ink", x, -.04, -96, .3, .03, 21, 0, 0) for x in (-60, -40, -20, 20, 40, 60)]; b(g, "yel", 0, -.03, -96, 1.2, .03, 21, 0, 0)
 for f in (floor, gate, roof, gallery, left, carts, props, truck, shop_, disc, outside): f()
 [sidewall(s, k) for s in (-1, 1) for k in (0, 1)]
 
@@ -370,9 +366,9 @@ sc.world = bpy.data.worlds.new("w"); sc.world.use_nodes = True; sc.world.node_tr
 def area(p, to, sx, sy, e, col, sp=180):
     l = bpy.data.lights.new("a", "AREA"); l.shape = "RECTANGLE"; l.size, l.size_y, l.energy, l.color = sx, sy, e, col; l.spread = math.radians(sp); q = bpy.data.objects.new("a", l); q.location = B(*p); q.rotation_euler = (B(*to) - B(*p)).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(q)
 for x in (-40, -20, 0, 20, 40):
-    for z in (-72, -46, -21, 6, 30): area((x, 39.5, z), (x, 0, z), 3, 9, 5400 if abs(x) < 30 else 4200, (1, .9, .74), 110)
-area((0, 17, -87), (0, 6, 0), 28, 34, 60000, (.86, .94, 1)); area((-63, 32, -50), (0, 0, -30), 40, 8, 16000, (.86, .94, 1)); area((-63, 32, 0), (0, 0, 0), 30, 8, 9000, (.86, .94, 1)); area((0, 30, 60), (0, 6, -20), 80, 30, 9000, (1, .97, .92)); [area((s * 24.5, 11, -31.5), (s * 8, 2, -4), 3, 1.4, 2600, (1, .93, .8), 90) for s in (-1, 1)]
-s = bpy.data.lights.new("s", "SUN"); s.energy = 9; s.angle = .02; q = bpy.data.objects.new("s", s); q.rotation_euler = (V((.35, -1, -.9))).to_track_quat("-Z", "Y").to_euler(); q.rotation_euler = (B(6, -9, 14) - B(0, 0, 0)).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(q)
+    for z in (-72, -46, -21, 6, 30): area((x, 39.5, z), (x, 0, z), 3, 9, 2300 if abs(x) < 30 else 2700, (1, .88, .7), 110)
+area((0, 18, -87), (0, 8, 0), 74, 36, 80000, (1, .78, .6)); area((-63, 32, -50), (0, 0, -30), 40, 8, 16000, (.86, .94, 1)); area((-63, 32, 0), (0, 0, 0), 30, 8, 9000, (.86, .94, 1)); area((0, 30, 60), (0, 6, -20), 80, 30, 9000, (1, .97, .92)); [area((s * 24.5, 11, -31.5), (s * 8, 2, -4), 3, 1.4, 2600, (1, .93, .8), 90) for s in (-1, 1)]
+s = bpy.data.lights.new("s", "SUN"); s.energy = 40; s.color = (1, .6, .29); s.angle = .015; q = bpy.data.objects.new("s", s); q.rotation_euler = (V((.35, -1, -.9))).to_track_quat("-Z", "Y").to_euler(); q.rotation_euler = (B(.17, -.33, 1) - B(0, 0, 0)).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(q)
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.render.threads_mode = "FIXED"; sc.render.threads = 5; sc.cycles.max_bounces = 4; sc.cycles.diffuse_bounces = 3; sc.cycles.caustics_reflective = sc.cycles.caustics_refractive = False; sc.view_settings.view_transform = "Standard"
 def unwrap():
     for g, o in O.items():

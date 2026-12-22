@@ -15,8 +15,10 @@ for name, q in D do
 		for _ = 1, 4 do ok, p = pcall(AS.CreateMeshPartAsync, AS, Content.fromUri(N(q[1])), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise }) if ok then break end task.wait(1) end
 		if ok then
 			p.Name = name p.Size = Vector3.new(q[6], q[7], q[8]) p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-			p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new() p.CFrame = CFrame.new(q[3], q[4], q[5]) * CFrame.Angles(0, math.pi, 0)
-			p:SetAttribute("sheet", q[2]) p.Parent = art
+			p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new() p.CFrame = CFrame.new(q[3], q[4], q[5])
+			-- картинку на модель Roblox разрешает ставить только в редакторе, поэтому здесь, а не в игре
+			local s = Instance.new("SurfaceAppearance") s.ColorMapContent = Content.fromUri(N(q[2])) s.EmissiveMaskContent = Content.fromUri(N(115008652366685)) s.EmissiveStrength = ({ disc = 0.42, ring = 0.6, flat = 0.6 })[name] or (name:match("^floor") and 0.68) or 0.8 s.Parent = p
+			p.Parent = art
 		else table.insert(bad, name .. " " .. tostring(p)) end
 		left -= 1
 	end)
