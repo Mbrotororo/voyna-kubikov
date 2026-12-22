@@ -1,4 +1,4 @@
--- Прицел, сетка в оптике, отметка попадания и кровь по краям экрана. Виджеты из лего делает Ui*.
+-- Прицел, сетка в оптике, отметка попадания и кровь по краям экрана. Ячейки и здоровье делает GunBar.
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
 local me = game:GetService("Players").LocalPlayer
@@ -6,6 +6,7 @@ local Parts = require(RS.Shared.GunParts)
 local Gun = require(script.Parent.Gun)
 local View = require(script.Parent.GunView)
 local Fx = require(script.Parent.GunFx)
+local Sight = require(RS.Shared.Sight)
 local cam = workspace.CurrentCamera
 local Hud = { order = 60 }
 local C3, U2 = Color3.fromRGB, UDim2.new
@@ -18,10 +19,20 @@ function Hud.start()
 	-- перекрестье: четыре коротких штриха, расходятся при стрельбе
 	local cross = {}
 	for i, d in { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } } do
-		local f = bar(center, 0, 0, d[1] == 0 and 3 or 11, d[1] == 0 and 11 or 3, C3(255, 255, 255))
-		new("UIStroke", f, { Thickness = 1.2, Color = C3(24, 24, 24), Transparency = 0.25 })
+		local f = bar(center, 0, 0, d[1] == 0 and 2 or 8, d[1] == 0 and 8 or 2, C3(255, 255, 255))
+		new("UIStroke", f, { Thickness = 1, Color = C3(24, 24, 24), Transparency = 0.35 })
 		cross[i] = { f = f, d = d }
 	end
+	-- свой прицел, нарисованный игроком, вместо обычного
+	local own = new("Frame", center, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false })
+	local has = false
+	local function wear()
+		own:ClearAllChildren()
+		local p = me:GetAttribute("own_sight") and Sight.read(me:GetAttribute("sight")) or nil
+		has = p ~= nil
+		if p then Sight.draw(own, p, p.size) end
+	end
+	me:GetAttributeChangedSignal("sight"):Connect(wear) me:GetAttributeChangedSignal("own_sight"):Connect(wear) wear()
 	-- отметка попадания
 	local mark = new("Frame", center, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(44, 44), BackgroundTransparency = 1, Rotation = 45 })
 	local ml = {}
@@ -91,10 +102,11 @@ function Hud.start()
 			meter.Position = UDim2.new(0.5, 0, 0.5 + q[2], 0) + UDim2.fromOffset(q[1] * scope.AbsoluteSize.Y, 0) meter.TextColor3 = q[3]
 			meter.Text = d and string.format("%d м", math.floor(d + 0.5)) or "нет цели"
 		end
-		local want = g and (g.hip or 0.6) * 5 + View.st.move * 9 + (View.st.cyc < 0.12 and 12 or 0) or 0
+		local want = g and (g.hip or 0.6) * 3.6 + View.st.move * 6 + (View.st.cyc < 0.12 and 8 or 0) or 0
 		spread += (want - spread) * math.min(dt * 14, 1)
 		local vis = g and not Gun.off and not sc and g.kind ~= "heal" and (a < 0.4 or not g.aim or Gun.third)
-		for _, q in cross do q.f.Visible = vis == true q.f.Position = U2(0.5, q.d[1] * (9 + spread), 0.5, q.d[2] * (9 + spread)) end
+		own.Visible = vis == true and has
+		for _, q in cross do q.f.Visible = vis == true and not has q.f.Position = U2(0.5, q.d[1] * (6.5 + spread), 0.5, q.d[2] * (6.5 + spread)) end
 		local m = os.clock() - mt
 		mark.Visible = m < 0.24
 		local s = 44 + 22 * math.max(0, 1 - m / 0.08) mark.Size = UDim2.fromOffset(s, s)

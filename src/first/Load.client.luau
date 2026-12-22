@@ -1,0 +1,86 @@
+-- Экран загрузки: наша картинка и полоса. За ним прогреваем всё оружие: картинки на моделях Roblox скачивает только когда модель первый раз видна, иначе оружие в руках сначала белое.
+local RF, RS, Run = game:GetService("ReplicatedFirst"), game:GetService("ReplicatedStorage"), game:GetService("RunService")
+local CP, Tween = game:GetService("ContentProvider"), game:GetService("TweenService")
+local me = game:GetService("Players").LocalPlayer
+local PIC = { 76288707535900, 91264356446058, 95960381244005, 105726378474570 } -- четыре куска картинки: верх слева, верх справа, низ слева, низ справа
+local function new(c, p, d) local o = Instance.new(c) for k, v in d do o[k] = v end o.Parent = p return o end
+local gui = new("ScreenGui", me:WaitForChild("PlayerGui"), { Name = "Загрузка", IgnoreGuiInset = true, DisplayOrder = 1000, ResetOnSpawn = false })
+local back = new("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(22, 20, 18), BorderSizePixel = 0 })
+-- картинка 16 на 9 закрывает весь экран при любой форме
+local pic = new("Frame", back, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
+local function cover() local v = workspace.CurrentCamera.ViewportSize local w = math.max(v.X, v.Y * 16 / 9) pic.Size = UDim2.fromOffset(math.ceil(w), math.ceil(w * 9 / 16)) end
+cover() workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(cover)
+local imgs = {}
+for i, id in PIC do imgs[i] = new("ImageLabel", pic, { BackgroundTransparency = 1, Position = UDim2.fromScale((i - 1) % 2 * 0.5, (i - 1) // 2 * 0.5), Size = UDim2.new(0.5, 1, 0.5, 1), Image = "rbxassetid://" .. string.format("%d", id) }) end
+local FACE = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Heavy)
+local word = new("TextLabel", back, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0.04, 0, 0.94, -20), Size = UDim2.fromScale(0.4, 0.05), BackgroundTransparency = 1, FontFace = FACE, Text = "ЗАГРУЗКА", TextColor3 = Color3.fromRGB(236, 230, 212), TextScaled = true, TextXAlignment = Enum.TextXAlignment.Left })
+new("UIStroke", word, { Thickness = 1.4, Color = Color3.fromRGB(20, 18, 16), Transparency = 0.4 })
+local rail = new("Frame", back, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0.04, 0.94), Size = UDim2.new(0.92, 0, 0, 10), BackgroundColor3 = Color3.fromRGB(24, 24, 22), BorderSizePixel = 0 })
+new("UIStroke", rail, { Thickness = 2, Color = Color3.fromRGB(92, 98, 78) })
+local fill = new("Frame", rail, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(232, 164, 48), BorderSizePixel = 0 })
+RF:RemoveDefaultLoadingScreen()
+local shown = 0
+local function go(k) shown = math.max(shown, k) Tween:Create(fill, TweenInfo.new(0.35), { Size = UDim2.fromScale(shown, 1) }):Play() end
+pcall(CP.PreloadAsync, CP, imgs)
+go(0.08)
+local t0 = os.clock()
+if not game:IsLoaded() then game.Loaded:Wait() end
+go(0.3)
+while not workspace:GetAttribute("ready") and os.clock() - t0 < 25 do task.wait(0.05) end
+-- все модели оружия сеткой перед камерой, под картинкой их не видно
+local art = RS:WaitForChild("GunArt", 8)
+if art then
+	-- сначала скачать сами модели и картинки экрана
+	local want, n, ended = {}, 0, false
+	for _, p in art:GetDescendants() do if p:IsA("MeshPart") then table.insert(want, p) end end
+	for _, a in require(RS.Shared.HudArt) do table.insert(want, "rbxassetid://" .. string.format("%d", a[1])) end
+	task.spawn(function() pcall(function() CP:PreloadAsync(want, function() n += 1 end) end) ended = true end)
+	local t = os.clock()
+	while not ended and os.clock() - t < 15 do task.wait(0.05) go(0.3 + 0.35 * math.min(n / #want, 1)) end
+	local home = new("Folder", workspace.CurrentCamera, { Name = "Прогрев" })
+	local list = {}
+	for _, m in art:GetChildren() do
+		local c = m:Clone()
+		for _, p in c:GetDescendants() do if p:IsA("BasePart") then p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false end end
+		c.Parent = home table.insert(list, c)
+	end
+	-- показываем крупно, по шесть: иначе Roblox скачает только мутную мелкую картинку
+	local PER, page = 6, 0
+	local pages = math.ceil(#list / PER)
+	local size = {} for i, c in list do local _, e = c:GetBoundingBox() size[i] = math.max(e.Z, e.Y * 1.6, e.X, 0.4) end
+	local step = Run.RenderStepped:Connect(function()
+		local cam = workspace.CurrentCamera
+		local v = cam.ViewportSize
+		local H = 2 * math.tan(math.rad(cam.FieldOfView / 2)) -- высота кадра на расстоянии 1
+		local w = H * v.X / v.Y / 3
+		for i, c in list do
+			local k = i - 1 - page * PER
+			if k < 0 or k >= PER then c:PivotTo(CFrame.new(0, -400, 0)) continue end
+			local d = size[i] / w * 1.05
+			local mid = c:GetBoundingBox()
+			local at = cam.CFrame * CFrame.new((k % 3 - 1) * w * d, (0.5 - k // 3) * H / 2 * d, -d) * CFrame.Angles(0, math.pi / 2, 0)
+			c:PivotTo(at * mid:ToObjectSpace(c:GetPivot()))
+		end
+	end)
+	for n = 1, pages do
+		page = n - 1
+		local t1, calm = os.clock(), 0
+		while os.clock() - t1 < 3 do
+			local dt = task.wait(0.05)
+			calm = CP.RequestQueueSize == 0 and calm + dt or 0
+			if os.clock() - t1 > 0.55 and calm > 0.25 then break end
+		end
+		go(0.65 + 0.35 * n / pages)
+	end
+	step:Disconnect() home:Destroy()
+end
+go(1)
+task.wait(0.35)
+workspace:SetAttribute("loaded", true)
+local ti = TweenInfo.new(0.5)
+for _, o in back:GetDescendants() do
+	if o:IsA("ImageLabel") then Tween:Create(o, ti, { ImageTransparency = 1 }):Play() elseif o:IsA("TextLabel") then Tween:Create(o, ti, { TextTransparency = 1 }):Play() elseif o:IsA("UIStroke") then Tween:Create(o, ti, { Transparency = 1 }):Play() elseif o:IsA("Frame") then Tween:Create(o, ti, { BackgroundTransparency = 1 }):Play() end
+end
+Tween:Create(back, ti, { BackgroundTransparency = 1 }):Play()
+task.wait(0.55)
+gui:Destroy()

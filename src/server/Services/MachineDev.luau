@@ -10,10 +10,12 @@ function Dev.start()
 	b.OnInvoke = function(cmd, id, x, y, z)
 		local m = Machine.All[id]
 		if cmd == "enter" then Machine.enter(game.Players:GetPlayers()[1], id)
+		elseif cmd == "leave" then local p = game.Players:GetPlayers()[1] Machine.leave(Machine.All[p.Character:GetAttribute("In")], p)
 		elseif cmd == "spawn" then return Machine.spawn(id, x, y)
 		elseif cmd == "move" then m.cf = x m.dirty = true
 		elseif cmd == "order" then Machine.drive(id, x)
 		elseif cmd == "track" then Machine.track(m, x, 999)
+		elseif cmd == "hurt" then m.mods[x] = y m.modDirty = true
 		elseif cmd == "fix" then Machine.repair(m, x)
 		elseif cmd == "blast" then require(script.Parent.Gun).boom(id, x, 100, true)
 		elseif cmd == "fire" then -- выстрел из точки x в точку y снарядом z

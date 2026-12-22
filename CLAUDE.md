@@ -6,7 +6,7 @@
 ## Кто что делает
 | Кто | Часть | Файлы |
 |---|---|---|
-| **1DEX1** | вся техника, всё оружие, форма и броня бойцов, все виджеты на экране, экономика (прокачка, магазин, робуксы), главное меню | `src/shared/Kit.luau`, `src/shared/Machines/`, `src/shared/Guns/`, `src/shared/Catalog.luau`, `src/client/Controllers/Machine*.luau`, `Gun*.luau`, `Menu*.luau`, `Ui*.luau`, `src/server/Services/Machine*.luau`, `Gun*.luau`, `Shop*.luau`, `Profile*.luau`, `art/`, `tools/icons` |
+| **1DEX1** | вся техника, всё оружие, форма и броня бойцов, все виджеты на экране, экономика (прокачка, магазин, робуксы), главное меню | `src/shared/Kit.luau`, `src/shared/Machines/`, `src/shared/Guns/`, `src/shared/Catalog.luau`, `HudArt.luau`, `Goods.luau`, `Sight.luau`, `src/first/`, `src/client/Controllers/Machine*.luau`, `Gun*.luau`, `Menu*.luau`, `Ui*.luau`, `src/server/Services/Machine*.luau`, `Gun*.luau`, `Shop*.luau`, `Profile*.luau`, `art/`, `tools/icons` |
 | **Друг** | вся карта (пустыня, зима, город, погода) и вся физика (разрушения, обвалы, обломки, стройка и переноска блоков), боты | `src/shared/Vox.luau`, `Homes.luau`, `Map.luau`, `Ground.luau`, `src/client/Controllers/VoxView.luau`, `Fall.luau`, `WorldSync.luau`, `src/server/Services/World.luau`, новые `Map*`, `Weather*`, `Build*`, `Bot*` |
 
 Режимы боя (точки, центр, база на базу) пока ничьи: решит 1DEX1.

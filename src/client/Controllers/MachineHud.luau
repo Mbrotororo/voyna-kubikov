@@ -1,4 +1,4 @@
--- Экран водителя: прицел и куда смотрит ствол, снаряды и зарядка, схема машины из кирпичей, скорость, итог попадания, подсказка «сесть».
+-- Экран в технике: прицел и куда смотрит ствол, снаряды и зарядка, схема машины с модулями, скорость, итог попадания, подсказки.
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
 local Cat = require(RS.Shared.Catalog)
@@ -8,154 +8,188 @@ local Hud = { order = 61 }
 local C, U = Ui.C, UDim2.fromOffset
 local C3 = Color3.fromRGB
 local cam = workspace.CurrentCamera
-local ICON = { ap = "s_gun", he = "battle", heat = "s_heat", atgm = "s_heat", mg = "s_gun" }
+local S = 0.357 -- кубик техники в стадах
+local ICON = { ap = "sh_ap", he = "sh_he", heat = "sh_heat", atgm = "sh_atgm", mg = "sh_mg" }
+local SHORT = { ["Осколочно-фугасный"] = "Фугасный" }
+local REACH = { t90m = 21, m1a2 = 21, leo2 = 21, btr80 = 11.5, btr82 = 12.9, m1151 = 8.6, m1151t = 6.5 } -- ствол вперёд от оси башни на снимке
+local WHEELS = { btr80 = { -26, -10, 8, 24, 13.5 }, btr82 = { -26, -10, 8, 24, 13.5 }, m1151 = { -16, 16, 10.5 }, m1151t = { -16, 16, 10.5 } } -- места колёс вдоль, последнее число: вбок
+local GLYPH = { engine = { "m_engine", 32 }, fuel = { "m_fuel", 20 }, ammo = { "m_ammo", 23 }, rack = { "m_ammo", 19 }, breech = { "m_breech", 24 } }
 
 function Hud.start()
-	local gui = Ui.gui("Водитель", 6)
+	local gui = Ui.gui("Техника", 6)
 	-- прицел: точка взгляда и кольцо ствола
-	local aim = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(6, 6), BackgroundColor3 = C.white, BorderSizePixel = 0 })
-	Ui.new("UICorner", aim, { CornerRadius = UDim.new(1, 0) }) Ui.new("UIStroke", aim, { Thickness = 1.5, Color = C.line })
-	local ring = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Size = U(26, 26), BackgroundTransparency = 1 })
+	local aim = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(5, 5), BackgroundColor3 = C.bone, BorderSizePixel = 0 })
+	Ui.new("UICorner", aim, { CornerRadius = UDim.new(1, 0) }) Ui.new("UIStroke", aim, { Thickness = 1, Color = C.ink, Transparency = 0.3 })
+	local ring = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Size = U(24, 24), BackgroundTransparency = 1 })
 	Ui.new("UICorner", ring, { CornerRadius = UDim.new(1, 0) })
-	local rs = Ui.new("UIStroke", ring, { Thickness = 2.6, Color = C.white })
-	-- оптика: чёрные края и сетка дальности
+	local rs = Ui.new("UIStroke", ring, { Thickness = 2, Color = C.bone })
+	-- оптика: чёрные края, сетка, метры до цели
 	local opt = Ui.new("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 0 })
 	local eye = Ui.new("Frame", opt, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.25, 1.02), SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundTransparency = 1 })
 	Ui.new("UICorner", eye, { CornerRadius = UDim.new(0.24, 0) }) Ui.new("UIStroke", eye, { Thickness = 1400, Color = C3(5, 6, 6) })
-	local function ln(x, y, w, h) Ui.new("Frame", opt, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x, 0.5, y), Size = U(w, h), BackgroundColor3 = C3(18, 20, 18), BorderSizePixel = 0 }) end
+	local net = Ui.new("Frame", opt, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(10, 10), BackgroundTransparency = 1 })
+	Ui.fit(net)
+	local function ln(x, y, w, h) Ui.new("Frame", net, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x, 0.5, y), Size = U(w, h), BackgroundColor3 = C3(18, 20, 18), BorderSizePixel = 0 }) end
 	for _, s in { -1, 1 } do ln(s * 128, 0, 200, 2) for i = 1, 5 do ln(s * (28 + i * 40), 0, 2, i % 2 == 0 and 16 or 9) end end
 	ln(0, 118, 2, 190) for i = 1, 4 do ln(0, 28 + i * 40, i % 2 == 0 and 22 or 12, 2) end
+	local meter = Ui.text(net, "", 96, 22, 170, 28, { max = 24, left = true, low = true, color = C3(255, 196, 84) })
 
-	-- низ по центру: снаряды
-	local mid = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = U(560, 116), BackgroundTransparency = 1 })
-	Ui.fit(mid)
-	local slots, reload, setReload = {}, nil, nil
-	reload, setReload = Ui.bar(mid, 0, 0, 20, 16, C.yellow, { anchor = Vector2.new(0.5, 0), pos = UDim2.new(0.5, 0, 0, 0) })
-	-- низ слева: схема машины
-	local left = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 1, -14), Size = U(270, 236), BackgroundTransparency = 1 })
-	Ui.fit(left)
-	local plate, face = Ui.brick(left, 0, 0, 270, 236, C.sand, { stud = 26 })
-	local title = Ui.text(face, "", 10, 6, 250, 26, { title = true, max = 22 })
-	local speed = Ui.text(face, "", 134, 166, 126, 34, { title = true, max = 28 })
-	local fire = Ui.text(face, "Пожар!", 134, 200, 126, 24, { max = 20, color = C.yellow }) fire.Visible = false
-	local scheme = Ui.box(face, 12, 40, 112, 184)
-	local list = Ui.box(face, 134, 40, 126, 124)
-	local bits: { [string]: any } = {}
-	local shown = nil
-	local function tone(v, full) return v <= 0 and C.red or v < full * 0.5 and C.orange or v < full and C.yellow or nil end
-	local function buildScheme(m)
-		scheme:ClearAllChildren() list:ClearAllChildren() bits = {}
-		local tank = m.c.kind == "tank"
-		local W, H = tank and 74 or 58, 150
-		local x0 = (112 - W) / 2
-		if tank then
-			bits.trackL = Ui.brick(scheme, x0 - 14, 16, 16, H + 6, C.steel, { stud = 8, lip = 4, r = 4, line = 2 })
-			bits.trackR = Ui.brick(scheme, x0 + W - 2, 16, 16, H + 6, C.steel, { stud = 8, lip = 4, r = 4, line = 2 })
-		else
-			for i, id in { "trackL", "trackR" } do bits[id] = Ui.brick(scheme, i == 1 and x0 - 12 or x0 + W - 2, 30, 14, 30, C.steel, { stud = 7, lip = 4, r = 4, line = 2 }) Ui.brick(scheme, i == 1 and x0 - 12 or x0 + W - 2, 118, 14, 30, C.steel, { stud = 7, lip = 4, r = 4, line = 2 }) end
-		end
-		Ui.brick(scheme, x0, 20, W, H, C.olive, { stud = 12, z = 2, line = 2, lip = 5 })
-		local b = m.spec.parts[1].b
-		local function at(q, w, h) return 56 + q.at.X / b.nx * W * 0.86 - w / 2, 20 + H / 2 + q.at.Z / b.nz * H * 0.9 - h / 2 end
-		local turret = Ui.new("Frame", scheme, { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Size = U(10, 10), Position = U(56, 20 + H * (0.5 + (m.spec.parts[2].pivot.Z) / b.nz)), ZIndex = 3 })
-		Ui.brick(turret, 5 - 4, -70, 8, 60, C.olive, { stud = 0, z = 3, line = 2, lip = 2, r = 2 })
-		Ui.brick(turret, 5 - (tank and 23 or 15), tank and -24 or -16, tank and 46 or 30, tank and 54 or 32, C.olive, { stud = 11, z = 3, line = 2, lip = 4 })
-		bits.turret = turret
-		for _, q in m.c.mods do
-			if q.crew then continue end
-			local w, h = q.id == "engine" and 34 or 16, q.id == "engine" and 24 or 16
-			local x, y = at(q, w, h)
-			local z = q.part == "hull" and 4 or 5
-			bits[q.id] = Ui.brick(scheme, x, y, w, h, C.green, { stud = 8, z = z, line = 1.6, lip = 3, r = 3 })
-		end
-		-- экипаж человечками из двух деталей
+	-- низ по центру: снаряды, зарядка, строка с местом
+	local mid = Ui.dock(gui, 0.5, 1, 0, -14, 660, 176)
+	local rBar, setReload = Ui.bar(mid, 165, 48, 330, 24)
+	local slots = {}
+	local role = Ui.box(mid, 0, 12, 660, 28)
+	local roleT, roleAt = nil, 0
+	local function showRole(m)
+		role:ClearAllChildren()
+		Ui.new("UIListLayout", role, { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
 		local n = 0
+		local function word(s, color) n += 1 local t = Ui.text(role, s, 0, 0, 10, 26, { max = 19, color = color }) t.TextScaled = false t.TextSize = 19 t.AutomaticSize = Enum.AutomaticSize.X t.Size = U(0, 26) t.LayoutOrder = n end
+		local function key(s) n += 1 Ui.tag(role, s, 0, 0, 26, { LayoutOrder = n }) end
+		local busy = 0 for _, id in m.seats do if id ~= 0 then busy += 1 end end
+		word(Cat.seat(m.c, D.seat or 1), C.amber)
+		if not D.hold and D.seat ~= 1 then word("занято " .. busy .. " из " .. #m.seats, C.dim) end
+		key("F") word("пересесть") key("E") word("выйти")
+	end
+	-- слева: шильдик с именем и скоростью, под ним схема
+	local left = Ui.touch and Ui.dock(gui, 0, 0, 14, 62, 284, 298) or Ui.dock(gui, 0, 1, 14, -14, 284, 298)
+	local head = Ui.plate(left, "feed", 0, 0, 284, 62)
+	local title = Ui.text(head, "", 20, 17, 158, 28, { max = 22, left = true, z = 2 })
+	local speed = Ui.text(head, "", 180, 17, 84, 28, { max = 22, right = true, z = 2, low = true })
+	local plate = Ui.plate(left, "status", 0, 63, 284, 235)
+	local field = Ui.box(plate, 22, 22, 240, 191, { ZIndex = 2 })
+	local fire = Ui.text(plate, "Пожар", 176, 184, 84, 26, { max = 22, right = true, color = C.red, heavy = true, z = 9 }) fire.Visible = false
+	local bits: { [string]: any } = {}
+	local turret, shown = nil, nil
+	local function tone(v, full) return v <= 0 and C.red or v < full * 0.99 and C.amber or nil end
+	local function buildScheme(m)
+		field:ClearAllChildren() bits = {}
+		local id = m.c.id
+		local h, t = m.spec.parts[1].b, m.spec.parts[2].pivot.Z * S
+		local half = h.nz / 2 * S
+		local front = math.max(half, (REACH[id] or half) - t)
+		local kf = math.min(187 / (front + half), 9)
+		local cx, cy = 120, 95.5 + (front - half) / 2 * kf
+		local function at(p, name, x, z, w, hh, zi, pr) local q = pr or {} q.AnchorPoint = Vector2.new(0.5, 0.5) q.ZIndex = zi return Ui.img(p, name, x, z, w, hh, q) end
+		at(field, "h_" .. id, cx, cy, 34 * 300 / 512 * kf, 34 * kf, 2)
+		-- ходовая: подсветка сбитой гусеницы или колёс
+		for i, side in { "trackL", "trackR" } do
+			local sx = i == 1 and -1 or 1
+			local l = {}
+			if WHEELS[id] then
+				local W = WHEELS[id]
+				for j = 1, #W - 1 do local w = at(field, "m_wheel", cx + sx * W[#W] * S * kf, cy + W[j] * S * kf, 3.4 * S * kf, 11.5 * S * kf, 3, { ScaleType = Enum.ScaleType.Stretch }) table.insert(l, w) end
+			else
+				local w = Ui.new("Frame", field, { AnchorPoint = Vector2.new(0.5, 0.5), Position = U(cx + sx * (h.nx / 2 - 3) * S * kf, cy), Size = U(5.6 * S * kf, h.nz * 0.9 * S * kf), BorderSizePixel = 0, ZIndex = 3 })
+				Ui.new("UICorner", w, { CornerRadius = UDim.new(0, 4) })
+				at(w, "m_track", 0, 0, 0, 0, 4, { ScaleType = Enum.ScaleType.Stretch, ImageTransparency = 0.35 })
+				w.ImageLabel.Position = UDim2.fromScale(0.5, 0.5) w.ImageLabel.Size = UDim2.fromScale(0.8, 1)
+				table.insert(l, w)
+			end
+			bits[side] = l
+		end
+		turret = Ui.box(field, cx, cy + t * kf, 0, 0, { ZIndex = 5 })
+		at(turret, "t_" .. id, 0, 0, 42 * kf, 42 * kf, 5)
 		for _, q in m.c.mods do
-			if not q.crew then continue end
-			local x, y = (n % 2) * 64, math.floor(n / 2) * 62
-			local f = Ui.box(list, x, y, 60, 58)
-			local head = Ui.brick(f, 21, 0, 18, 17, C3(250, 206, 120), { stud = 0, lip = 3, line = 2, r = 5 })
-			local body = Ui.brick(f, 14, 17, 32, 21, C.green, { stud = 8, lip = 4, line = 2, r = 4 })
-			Ui.text(f, Cat.ModName[q.id], -2, 40, 64, 14, { max = 10, line = 1.8 })
-			bits[q.id] = body bits["h_" .. q.id] = head
-			n += 1
+			local g = q.crew and { "m_crew", 19 } or GLYPH[q.id]
+			if not g then continue end
+			local on = q.part ~= "hull"
+			local x, z = q.at.X * S * kf, q.at.Z * S * kf
+			if m.c.kind == "wheel" and q.crew and q.part == "hull" and #m.c.mods > 5 then x *= 1.15 end
+			local w = g[2] * (m.c.kind == "tank" and 1 or 1.1)
+			local f = Ui.new("Frame", on and turret or field, { AnchorPoint = Vector2.new(0.5, 0.5), Position = on and U(x, z - t * kf) or U(cx + x, cy + z), Size = U(w + 7, w + 7), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = on and 7 or 6 })
+			Ui.new("UICorner", f, { CornerRadius = UDim.new(1, 0) })
+			local ic = Ui.img(f, g[1], 0, 0, 0, 0, { ZIndex = 2, AnchorPoint = Vector2.new(0.5, 0.5) }) ic.Position = UDim2.fromScale(0.5, 0.5) ic.Size = U(w, w)
+			bits[q.id] = { f }
 		end
 	end
 	local function paint(m)
 		for _, q in m.c.mods do
-			local v = m.mods[q.id] or q.hp
-			if bits[q.id] then Ui.paint(bits[q.id], tone(v, q.hp) or C.green) end
-			if bits["h_" .. q.id] then Ui.paint(bits["h_" .. q.id], v <= 0 and C.grey or C3(250, 206, 120)) end
+			local b = bits[q.id]
+			if b then local c = tone(m.mods[q.id] or q.hp, q.hp) b[1].BackgroundTransparency = c and 0.12 or 1 if c then b[1].BackgroundColor3 = c end end
 		end
-		for _, id in { "trackL", "trackR" } do Ui.paint(bits[id], tone(m.mods[id], 100) or C.steel) end
+		for _, id in { "trackL", "trackR" } do
+			local c = tone(m.mods[id], 100)
+			for _, w in bits[id] do if w:IsA("Frame") then w.Visible = c ~= nil if c then w.BackgroundColor3 = c end else w.ImageColor3 = c or C3(92, 94, 90) end end
+		end
 	end
 	local function buildShells(m)
 		for _, s in slots do s.b:Destroy() end
 		slots = {}
 		local all = {}
-		for i, s in m.c.guns[1].shells do table.insert(all, { g = 1, s = i, sh = s, key = tostring(i) }) end
-		if m.c.guns[2] then table.insert(all, { g = 2, s = 1, sh = m.c.guns[2].shells[1], key = "Пробел", name = m.c.guns[2].name }) end
-		local w = 104
-		local x0 = 280 - (#all * (w + 8) - 8) / 2
+		local G = m.c.guns
+		if D.hold == "main" then
+			for i, s in G[1].shells do table.insert(all, { g = 1, s = i, sh = s, key = tostring(i), name = #G[1].shells == 1 and G[1].name or SHORT[s.name] or s.name, pic = G[1].mg and G[1].name:find("30") and "sh_auto" or ICON[s.kind] }) end
+			if G[2] then table.insert(all, { g = 2, s = 1, sh = G[2].shells[1], key = "Пробел", name = G[2].name, pic = "sh_mg" }) end
+		elseif D.hold == "mg" and G[3] then table.insert(all, { g = 3, s = 1, sh = G[3].shells[1], key = "ЛКМ", name = G[3].name, pic = "sh_mg" }) end
+		if #all == 1 then all[1].key = "ЛКМ" end
+		local w = 126
+		local x0 = 330 - (#all * (w + 6) - 6) / 2
 		for i, q in all do
-			local b, f = Ui.brick(mid, x0 + (i - 1) * (w + 8), 36, w, 78, C.olive, { stud = 20 })
-			Ui.icon(f, ICON[q.sh.kind], 6, 6, 34, 34)
-			q.count = Ui.text(f, "", 42, 8, w - 50, 30, { title = true, max = 24, right = true })
-			Ui.text(f, q.name or (m.c.guns[1].mg and #m.c.guns[1].shells == 1 and m.c.guns[1].name or q.sh.name), 6, 45, w - 12, 18, { max = 12, line = 2 })
-			local kb = Ui.brick(b, 0, 0, #q.key > 2 and 58 or 22, 20, C.white, { stud = 0, lip = 3, line = 2, r = 4, z = 6, anchor = Vector2.new(0.5, 0.5), pos = UDim2.new(0, #q.key > 2 and 30 or 11, 0, 0) })
-			Ui.text(kb, q.key, 2, 0, #q.key > 2 and 54 or 18, 17, { max = 13, line = 0, color = C.line, z = 7 })
-			q.b = b
+			q.b = Ui.plate(mid, "slot", x0 + (i - 1) * (w + 6), 80, w, 96, { button = true })
+			Ui.img(q.b, q.pic, 18, 25, 90, 44, { ZIndex = 2 })
+			q.count = Ui.text(q.b, "", 60, 11, 54, 21, { max = 19, right = true, z = 3, low = true })
+			Ui.text(q.b, q.name, 12, 66, w - 24, 19, { max = 15, z = 3, color = C.dim })
+			Ui.tag(q.b, q.key, 10, 10, 20, { ZIndex = 3 })
+			q.b.Activated:Connect(function() if q.g == 1 and #G[1].shells > 1 then D.pick(q.s) end end)
 			slots[i] = q
 		end
 	end
 
-	-- итог попадания: строки под прицелом
-	local feed = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 64), Size = U(420, 150), BackgroundTransparency = 1 })
+	-- итог попадания: строки под прицелом, новая снизу
+	local feed = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 46), Size = U(420, 170), BackgroundTransparency = 1 })
 	Ui.fit(feed)
-	Ui.new("UIListLayout", feed, { HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder })
-	local order = 0
-	local function say(text, color)
-		order -= 1
-		local w = 40 + utf8.len(text) * 12
-		local hold = Ui.new("Frame", feed, { Size = U(w, 36), BackgroundTransparency = 1, LayoutOrder = order })
-		local b, f = Ui.brick(hold, 0, 0, w, 34, color, { stud = 14, lip = 5, anchor = Vector2.new(0.5, 0.5), pos = UDim2.fromScale(0.5, 0.5) })
-		Ui.text(f, text, 8, 3, w - 16, 23, { title = true, max = 19 })
-		Ui.pop(b, 0.6)
-		task.delay(2.2, function() hold:Destroy() end)
+	Ui.new("UIListLayout", feed, { HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder })
+	local order, live = 0, {}
+	local function say(text, color, big)
+		order += 1
+		local t = Ui.text(feed, text, 0, 0, 420, big and 30 or 24, { max = big and 27 or 21, color = color, heavy = big }) t.LayoutOrder = order
+		table.insert(live, t)
+		if #live > 6 then table.remove(live, 1):Destroy() end
+		Ui.pop(t, 0.7)
+		task.delay(2.4, function() local i = table.find(live, t) if i then table.remove(live, i) t:Destroy() end end)
 	end
 	Hud.say = say
-	local WORD = { rico = { "Рикошет", C.steel }, no = { "Не пробил", C.steel }, era = { "Сработала защита", C.orange }, pen = { "Пробитие", C.green } }
+	local WORD = { rico = { "Рикошет", C.dim }, no = { "Не пробил", C.dim }, era = { "Сработала защита", C.amber }, pen = { "Пробитие", C.green } }
 	D.onResult = function(res, info, dead)
-		if WORD[res] then say(WORD[res][1], WORD[res][2]) end
-		for _, id in info or {} do
-			if Cat.ModName[id] then say(Cat.ModName[id] .. (id:find("track") and " сбита" or (id == "ammo" or id == "rack") and " горит" or id == "fuel" and " пробит" or " выбит"), C.yellow) end
+		if WORD[res] then say(WORD[res][1], WORD[res][2], true) end
+		if not dead or #(info or {}) < 5 then
+			for _, id in info or {} do
+				if Cat.ModName[id] then say(Cat.ModName[id] .. (id:find("track") and " сбита" or (id == "ammo" or id == "rack") and " горит" or id == "fuel" and " пробит" or " выбит"), C.amber) end
+			end
 		end
-		if dead then say("Уничтожен", C.red) end
+		if dead then say("Уничтожен", C.red, true) end
 	end
 
 	-- подсказка «сесть»
-	local hint = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -120), Size = U(300, 52), BackgroundTransparency = 1, Visible = false })
-	Ui.fit(hint)
-	local hb, hf = Ui.brick(hint, 0, 0, 300, 52, C.olive, { stud = 22 })
-	local kb = Ui.brick(hf, 9, 7, 32, 32, C.white, { stud = 0, lip = 4, line = 2, z = 3 })
-	Ui.text(kb, "E", 3, 2, 26, 24, { max = 22, line = 0, color = C.line, z = 4 })
-	local ht = Ui.text(hf, "", 50, 8, 240, 30, { title = true, max = 22, left = true })
+	local hint = Ui.dock(gui, 0.5, 1, 0, -92, 290, 63)
+	Ui.plate(hint, "feed", 0, 0, 290, 63)
+	Ui.tag(hint, "E", 24, 18, 27, { ZIndex = 2 })
+	local ht = Ui.text(hint, "", 68, 17, 200, 29, { max = 21, left = true, z = 2 })
+	hint.Visible = false
 	-- ремонт
-	local fix = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 74), Size = U(320, 70), BackgroundTransparency = 1, Visible = false })
-	Ui.fit(fix)
-	local ft = Ui.text(fix, "", 0, 0, 320, 26, { title = true, max = 21 })
-	local _, setFix = Ui.bar(fix, 0, 0, 16, 16, C.green, { anchor = Vector2.new(0.5, 0), pos = UDim2.new(0.5, 0, 0, 32) })
+	local fix = Ui.dock(gui, 0.5, 0, 0, 70, 320, 96)
+	Ui.plate(fix, "feed", 15, 0, 290, 63)
+	local ft = Ui.text(fix, "", 36, 17, 248, 29, { max = 21, z = 2 })
+	local _, setFix = Ui.bar(fix, 15, 68, 290, 21)
+	fix.Visible = false
 
+	local lastSeat = nil
 	local function refresh()
 		local m = D.mac
 		hint.Visible = not m and D.near ~= nil
-		if hint.Visible then ht.Text = "Сесть: " .. D.near.c.name end
-		mid.Visible, left.Visible, aim.Visible, ring.Visible = m ~= nil, m ~= nil, m ~= nil, m ~= nil
-		if not m then shown = nil return end
-		if shown ~= m then shown = m title.Text = m.c.name buildScheme(m) buildShells(m) end
+		if hint.Visible then ht.Text = Ui.up("Сесть: " .. D.near.c.name) end
+		mid.Visible, left.Visible = m ~= nil, m ~= nil
+		if not m then shown, lastSeat = nil, nil aim.Visible, ring.Visible = false, false return end
+		aim.Visible = D.hold ~= nil ring.Visible = D.hold ~= nil
+		if shown ~= m then shown = m title.Text = Ui.up(m.c.name) buildScheme(m) lastSeat = nil end
+		local seat = (D.seat or 0) .. (D.hold or "")
+		if lastSeat ~= seat then lastSeat = seat buildShells(m) showRole(m) roleAt = os.clock() end
 		for _, q in slots do
-			q.count.Text = tostring(m.ammo[q.g][q.s] or 0)
-			Ui.paint(q.b, (m.ammo[q.g][q.s] or 0) <= 0 and C.grey or q.g == 1 and q.s == D.shell and #m.c.guns[1].shells > 1 and C.yellow or C.olive)
+			local n = m.ammo[q.g][q.s] or 0
+			q.count.Text = tostring(n)
+			q.count.TextColor3 = n > 0 and C.bone or C.red
+			Ui.set(q.b, n > 0 and q.g == 1 and q.s == D.shell and #m.c.guns[1].shells > 1 and "slotOn" or "slot")
 		end
 	end
 	D.Changed:Connect(refresh)
@@ -166,25 +200,27 @@ function Hud.start()
 		opt.Visible = m ~= nil and D.sight
 		local fx = D.fixing
 		fix.Visible = fx ~= nil and os.clock() - fx.t < 1.4
-		if fix.Visible then ft.Text = "Чиним: " .. (Cat.ModName[fx.id] or "") setFix(fx.k) end
+		if fix.Visible then ft.Text = Ui.up("Чиним: " .. (Cat.ModName[fx.id] or "")) setFix(fx.k, C.green) end
 		if not m then return end
-		if D.gun then
+		if D.gun and D.hold then
 			local p, on = cam:WorldToViewportPoint(D.gun)
 			ring.Visible = on
 			ring.Position = U(p.X, p.Y)
 			local ready = not D.reload or os.clock() - D.reload.t >= D.reload.T
-			rs.Color = (D.off or 0) > 0.04 and C.orange or ready and C.white or C.grey
+			rs.Color = (D.off or 0) > 0.04 and C.amber or ready and C.bone or C.dim
 		end
 		acc += dt
 		if acc < 0.06 then return end
 		acc = 0
+		role.Visible = #live == 0 and (os.clock() - roleAt < 7 or not D.hold)
 		local w = m.c.guns[1]
-		reload.Visible = not w.mg
-		if not w.mg then local k = D.reload and math.clamp((os.clock() - D.reload.t) / D.reload.T, 0, 1) or 1 setReload(k, k >= 1 and C.green or C.yellow) end
+		rBar.Visible = D.hold == "main" and not w.mg
+		if rBar.Visible then local v = D.reload and math.clamp((os.clock() - D.reload.t) / D.reload.T, 0, 1) or 1 setReload(v, v >= 1 and C.green or C.amber) end
 		speed.Text = math.floor(math.abs(m.v) + 0.5) .. " км/ч"
-		if m.c.guns[1].mg or m.c.guns[2] then for _, q in slots do local n = tostring(m.ammo[q.g][q.s] or 0) if q.count.Text ~= n then q.count.Text = n end end end
-		if bits.turret then bits.turret.Rotation = -math.deg(m.yaw) end
-		fire.Visible = m.onFire == true
+		if opt.Visible then local d = D.aim and (D.aim - cam.CFrame.Position).Magnitude or 1e5 meter.Text = d < 4900 and math.floor(d / 3.57 + 0.5) .. " м" or "" end
+		for _, q in slots do if q.sh.kind == "mg" or w.mg then local n = tostring(m.ammo[q.g][q.s] or 0) if q.count.Text ~= n then q.count.Text = n end end end
+		if turret then turret.Rotation = -math.deg(m.yaw) end
+		fire.Visible = m.onFire == true and os.clock() % 0.8 < 0.55
 		paint(m)
 	end)
 end

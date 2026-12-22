@@ -26,6 +26,7 @@ function Dev.start()
 				end
 			end
 			return list
+		elseif cmd == "result" then D.onResult(a, b, false) D.onResult("pen", { "engine", "trackL", "ammo" }, true) D.fixing = { t = os.clock() + 1, id = "engine", k = 0.6 }
 		elseif cmd == "swap" then RS.Machine:FireServer("swap")
 		elseif cmd == "sight" then D.sight = a
 		elseif cmd == "fire" then D.fire(a)

@@ -145,8 +145,9 @@ def gun(gid):
     shot("g_" + gid, d, w, h, s, c)
 
 # ---------- техника по списку блоков из игры ----------
-def machine(gid):
-    sc = reset(); mats = {}; root = {}; P = []
+def load(gid, at=None, yaw=0):
+    """Модель из списка блоков (машина или дом). at: куда поставить в сцене, yaw: поворот башни в градусах."""
+    sc = bpy.context.scene; mats = {}; root = {}; P = []; at = at or M.Identity(4)
     for l in open(ROOT + "/art/icons/dump/%s.txt" % gid):
         q = l.split(); part, sh = q[0], q[1]; f = [float(x) for x in q[2:17]]; P.append((part, sh, f, q[17], q[18], float(q[19])))
     def material(hx, mt, clay):
@@ -174,7 +175,7 @@ def machine(gid):
     B = M(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))); B = M(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1))); O = []
     for part, sh, f, hx, mt, tr in P:
         if tr > .95: continue
-        x, y, z = f[3:6]; r = f[6:]; W_ = M(((r[0], r[1], r[2], x), (r[3], r[4], r[5], y), (r[6], r[7], r[8], z), (0, 0, 0, 1))) @ M.Diagonal((f[0], f[1], f[2], 1)); o = bpy.data.objects.new(part, mesh(sh)); o.matrix_world = B @ W_; sc.collection.objects.link(o)
+        x, y, z = f[3:6]; r = f[6:]; W_ = M(((r[0], r[1], r[2], x), (r[3], r[4], r[5], y), (r[6], r[7], r[8], z), (0, 0, 0, 1))) @ M.Diagonal((f[0], f[1], f[2], 1)); o = bpy.data.objects.new(part, mesh(sh)); tw = part in ("turret", "gun", "mg"); pv = V((0, PIV.get(gid, 0) * .357, 0)); o.matrix_world = at @ (M.Translation(pv) @ M.Rotation(math.radians(yaw), 4, "Z") @ M.Translation(-pv) if tw else M.Identity(4)) @ B @ W_; sc.collection.objects.link(o)
         o.material_slots[0].link = "OBJECT"; o["hx"], o["mt"] = hx, mt; O.append(o)
     bpy.context.view_layer.update()
     def bounds(L):
@@ -186,6 +187,9 @@ def machine(gid):
         return lo, hi
     def dress(clay):
         for o in O: o.material_slots[0].material = material(o["hx"], o["mt"], clay)
+    return O, dress, bounds
+def machine(gid):
+    sc = reset(); O, dress, bounds = load(gid)
     if "top" in A: studio(); dress(True); [setattr(o, "hide_render", o.name.split(".")[0] not in {"turret", "gun", "mg"}) for o in O]; shot("t_" + gid, (0, 0, 1), 512, 512, 42.0, (0, PIV.get(gid, 0) * .357, 0)); return
     studio(); dress(False); lo, hi = bounds(O); c = (lo + hi) / 2; L = hi - lo
     d = V((-1, -1.05, .5)).normalized(); s = (L.y + L.x) * .74; s = max(s, (L.z * .9 + (L.x + L.y) * .36) * 640 / 360); shot("v_" + gid, d, 640, 360, s * 1.02, c)

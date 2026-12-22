@@ -136,6 +136,13 @@ function D.fire(g)
 	changed:Fire()
 end
 
+-- сменить снаряд: заново зарядить быстрее, чем с нуля
+function D.pick(n)
+	local w = D.mac and D.hold == "main" and D.mac.c.guns[1]
+	if not w then return end
+	if w.shells[n] and D.shell ~= n then D.shell = n if not w.mg then nextMain = math.max(nextMain, os.clock() + w.reload * 0.6) D.reload = { t = os.clock(), T = w.reload * 0.6 } end changed:Fire() end
+end
+
 function D.start()
 	ev, pos = RS:WaitForChild("Machine"), RS:WaitForChild("MachinePos")
 	MW.onEvent = function(kind, a, b, c)
@@ -169,9 +176,7 @@ function D.start()
 		if i.UserInputType == Enum.UserInputType.MouseButton1 then D.trigger = true
 		elseif i.UserInputType == Enum.UserInputType.MouseButton2 then D.sight = D.hold ~= nil zoom = 1
 		elseif D.hold == "main" and k.Value >= 49 and k.Value <= 52 then
-			local n = k.Value - 48
-			local w = D.mac.c.guns[1]
-			if w.shells[n] and D.shell ~= n then D.shell = n if not w.mg then nextMain = math.max(nextMain, os.clock() + w.reload * 0.6) D.reload = { t = os.clock(), T = w.reload * 0.6 } end changed:Fire() end
+			D.pick(k.Value - 48)
 		end
 	end)
 	UIS.InputEnded:Connect(function(i)
