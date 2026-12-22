@@ -104,4 +104,103 @@ function Kit.done(k: Kit): Vox.Body
 	return k.b
 end
 
+-- ---------- общие цвета: у всех машин номера одинаковые ----------
+Kit.I = {
+	G = 1, D = 2, S = 3, T = 4, T2 = 5, W = 6, RB = 7, ST = 8, GL = 9, E = 10, E2 = 11, E3 = 12, GR = 13, LOG = 14,
+	LAMP = 15, SL = 16, RED = 17, BLK = 18, LB = 19, YEL = 20, WH = 21, ST2 = 22, OR = 23,
+}
+local C = Color3.fromRGB
+local function mix(a: Color3, k: number): Color3 return k < 0 and a:Lerp(C(18, 20, 16), -k) or a:Lerp(C(255, 250, 235), k) end
+-- main основной, dark и light пятна камуфляжа. Остальное считается от них
+function Kit.pal(main: Color3, dark: Color3, light: Color3, more: { [number]: Paint }?): { [number]: Paint }
+	local p: { [number]: Paint } = {
+		[1] = { c = main }, [2] = { c = dark }, [3] = { c = light }, [4] = { c = C(46, 44, 42) }, [5] = { c = C(66, 62, 57) },
+		[6] = { c = mix(main, -0.2) }, [7] = { c = C(32, 32, 35) }, [8] = { c = C(104, 106, 110) },
+		[9] = { c = C(70, 150, 176), m = Enum.Material.Glass, r = 0.25 },
+		[10] = { c = mix(main, 0.1) }, [11] = { c = mix(dark, 0.08) }, [12] = { c = mix(light, 0.08) },
+		[13] = { c = C(38, 40, 36) }, [14] = { c = C(128, 90, 56) }, [15] = { c = C(255, 238, 190), m = Enum.Material.Neon },
+		[16] = { c = mix(main, -0.12) }, [17] = { c = C(176, 40, 34) }, [18] = { c = C(18, 18, 20) }, [19] = { c = C(140, 104, 66) },
+		[20] = { c = C(226, 172, 44) }, [21] = { c = C(226, 226, 220) }, [22] = { c = C(66, 68, 72) }, [23] = { c = C(214, 110, 40) },
+		[63] = { c = C(74, 72, 68) },
+	}
+	for i, v in more or {} do p[i] = v end
+	return p
+end
+Kit.CAMO = { [1] = { 2, 3 }, [10] = { 11, 12 } }
+
+-- ---------- гусеницы ----------
+-- x0..x1 левая гусеница (правая зеркально); f и b: переднее и заднее колёса { z, y, r }; z0..z1 где лента лежит на земле
+export type Tracks = { x0: number, x1: number, f: { number }, b: { number }, z0: number, z1: number, wheels: { number }, wr: number, wy: number }
+function Kit.tracks(k: Kit, o: Tracks)
+	local I = Kit.I
+	local f, b = o.f, o.b
+	local P = {
+		{ o.z0, 0 }, { o.z1, 0 }, { b[1] + 0.9 * b[3], b[2] - 0.45 * b[3] }, { b[1], b[2] + b[3] },
+		{ f[1], f[2] + f[3] }, { f[1] - 0.9 * f[3], f[2] - 0.45 * f[3] },
+	}
+	local function inside(z: number, y: number): boolean
+		if (z - f[1]) ^ 2 + (y - f[2]) ^ 2 < f[3] ^ 2 or (z - b[1]) ^ 2 + (y - b[2]) ^ 2 < b[3] ^ 2 then return true end
+		for i = 1, 6 do
+			local p, q = P[i], P[i % 6 + 1]
+			if (q[1] - p[1]) * (y - p[2]) - (q[2] - p[2]) * (z - p[1]) < 0 then return false end
+		end
+		return true
+	end
+	local top = math.ceil(math.max(f[2] + f[3], b[2] + b[3]))
+	k:eachPair(o.x0, o.x1, 0, top, math.floor(f[1] - f[3]) - 1, math.ceil(b[1] + b[3]) + 1, function(x, y, z)
+		local cy, cz = y + 0.5, z + 0.5
+		if not inside(cz, cy) then return nil end
+		for i = 0, 7 do
+			local a = i * math.pi / 4
+			if not inside(cz + 1.3 * math.cos(a), cy + 1.3 * math.sin(a)) then
+				local s = (cz < f[1] or cz > b[1]) and y or z
+				return s % 3 == 0 and I.T2 or I.T
+			end
+		end
+		for _, w in o.wheels do
+			local r = math.sqrt((cz - w) ^ 2 + (cy - o.wy) ^ 2)
+			if r < o.wr then
+				if r < 1.3 then return I.ST end
+				if x == o.x0 then return nil end
+				if r > o.wr - 1 then return I.RB end
+				return (x == o.x0 + 1 and r < 2.1) and I.D or I.W
+			end
+		end
+		local a = math.sqrt((cz - f[1]) ^ 2 + (cy - f[2]) ^ 2)
+		local c = math.sqrt((cz - b[1]) ^ 2 + (cy - b[2]) ^ 2)
+		if x > o.x0 and (a < f[3] - 1.4 or c < b[3] - 1.4) then return (a < 1.2 or c < 1.2 or c < b[3] - 1.4 and (y + z) % 2 == 0) and I.ST or I.W end
+		return x == o.x1 and I.GR or nil
+	end)
+end
+
+-- колесо машины: резина с грунтозацепами, диск, ступица. x0 наружная сторона, x1 внутренняя (левая сторона, правая зеркально)
+function Kit.wheel(k: Kit, x0: number, x1: number, cy: number, cz: number, r: number)
+	local I = Kit.I
+	k:eachPair(x0, x1, math.floor(cy - r), math.ceil(cy + r), math.floor(cz - r), math.ceil(cz + r), function(x, y, z)
+		local dy, dz = y + 0.5 - cy, z + 0.5 - cz
+		local d = math.sqrt(dy * dy + dz * dz)
+		if d > r then return nil end
+		if d > r * 0.58 then
+			if d > r - 1 and (x == x0 or x == x1) and (y + z) % 3 == 0 then return I.T2 end
+			return I.RB
+		end
+		if x == x0 then return d < r * 0.22 and I.ST or nil end
+		if d < r * 0.3 then return I.ST end
+		return x == x0 + 1 and (d > r * 0.46 and I.D or I.W) or I.W
+	end)
+end
+
+-- оси и рёбра: коробка с прорезями (решётка моторного отсека). Ось z: чередование рядов
+function Kit.grille(k: Kit, x0: number, x1: number, y: number, z0: number, z1: number, a: number, b: number)
+	for z = z0, z1 do k:box(x0, x1, y, y, z, z, z % 2 == 0 and a or b) end
+end
+
+-- пулемёт на станке, смотрит вперёд: x середина, y ось ствола, z казённик
+function Kit.mg(k: Kit, x: number, y: number, z: number, len: number)
+	local I = Kit.I
+	k:box(x, x, y, y, z - len, z, I.ST2) k:box(x, x, y, y, z - len, z - len, I.BLK)
+	k:box(x - 1, x + 1, y - 1, y, z + 1, z + 5, I.ST2) k:box(x, x, y + 1, y + 1, z + 1, z + 3, I.ST)
+	k:box(x + 2, x + 3, y - 1, y, z + 1, z + 4, I.D) k:box(x, x, y - 3, y - 2, z + 2, z + 3, I.ST)
+end
+
 return Kit

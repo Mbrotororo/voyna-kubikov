@@ -20,7 +20,7 @@ S:Destroy()
 return tostring(r)
 L
 T=20 ./lua.sh _show.luau Edit | tail -3; sleep 0.8
-d=${D:-19}; a=$(python -c "d=$d;print(d*0.72,204.5+d*0.12,-d*0.85)"); b=$(python -c "d=$d;print(-d*0.8,206+d*0.2,d*0.8)")
+d=${D:-31}; a=$(python -c "d=$d;print(d*0.72,204.5+d*0.12,-d*0.85)"); b=$(python -c "d=$d;print(-d*0.8,206+d*0.2,d*0.8)")
 ./shot.sh ../../shots/m1.jpg $a 0 203.4 -1 >/dev/null; ./shot.sh ../../shots/m2.jpg $b 0 203 0 >/dev/null
 ./shot.sh ../../shots/m3.jpg -$d 204 0 0 203.6 0 >/dev/null; ./shot.sh ../../shots/m4.jpg 0.1 $(python -c "print(200+$d*1.25)") -1 0 200 0 >/dev/null
 python sheet.py ${2:-../../shots/m.jpg} ../../shots/m{1,2,3,4}.jpg
