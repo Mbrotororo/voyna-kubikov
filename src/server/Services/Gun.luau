@@ -6,6 +6,11 @@ local Guns = require(RS.Shared.Guns)
 local World = require(script.Parent.World)
 local Vox = require(RS.Shared.Vox)
 local Health = require(script.Parent.GunHealth)
+local Shop = require(script.Parent.Shop)
+local Score = require(script.Parent.GunScore)
+local STUDIO = game:GetService("RunService"):IsStudio()
+local Goods = require(RS.Shared.Goods)
+local Ups = require(RS.Shared.Ups)
 local Gun = { order = 50, ARMOR = 15 } -- ARMOR: силовую броню берёт только пробитие от 15 мм (снайперки) и взрыв
 local V = Vector3.new
 type State = { gun: string, ammo: { [string]: number }, spare: { [string]: number }, count: { [string]: number }, shots: { [number]: any }, next: number, busy: number }
@@ -15,14 +20,20 @@ local out = {} -- события за тик, уходят всем одной �
 local Fx, Ammo
 local mines = {}
 
+-- числа ствола с прокачкой хозяина
+local function def(m: Model, id: any): any return type(id) == "string" and Ups.gun(id, Ups.of(game.Players:GetPlayerFromCharacter(m), id)) or nil end
 local function push(...) table.insert(out, { ... }) end
 Gun.push = push
 local function root(m: Model): BasePart? return m:FindFirstChild("HumanoidRootPart") :: BasePart? end
 local function alive(m: Model): boolean local h = m and m:FindFirstChildOfClass("Humanoid") return h ~= nil and h.Health > 0 end
 
+-- бесплатные плюс купленные, но не больше, чем влезет в карман
+local function refill(p: Player, s: any) for id, max in Goods.CARRY do s.count[id] = math.min(s.free[id] + Shop.stock(p, id), max) end end
 function Gun.join(m: Model)
 	local s = { gun = "", ammo = {}, spare = {}, count = {}, shots = {}, next = 0, busy = 0 }
 	for _, g in Guns.List do s.ammo[g.id] = g.mag s.spare[g.id] = g.spare s.count[g.id] = g.count end
+	local p = game.Players:GetPlayerFromCharacter(m)
+	if p then s.free = {} for id in Goods.CARRY do s.free[id] = s.count[id] end refill(p, s) end
 	S[m] = s
 	m.Destroying:Once(function() S[m] = nil end)
 	return s
@@ -33,6 +44,11 @@ local function tell(m: Model)
 	if p and s then Ammo:FireClient(p, s.ammo, s.spare, s.count) end
 end
 Gun.tell = tell
+-- запас загрузился или докуплен в ангаре
+local function restock(p: Player)
+	for id in Goods.CARRY do p:GetAttributeChangedSignal("stock_" .. id):Connect(function() local c = p.Character local s = c and S[c] if s and s.free then refill(p, s) tell(c) end end) end
+end
+game.Players.PlayerAdded:Connect(restock) for _, p in game.Players:GetPlayers() do restock(p) end
 function Gun.take(m: Model, id: string)
 	local s = S[m]
 	if not s or not (Guns.By[id] or id == "") then return end
@@ -42,12 +58,20 @@ function Gun.take(m: Model, id: string)
 end
 
 -- урон бойцу. pen: пробитие пули, взрыв передаёт 999
-function Gun.man(m: Model, limb: string, dmg: number, pen: number, by: Model?, part: BasePart?, at: Vector3?, dir: Vector3?): number
+-- with: чем убили (id оружия или техники). Не сказано: машина, в которой сидит стрелявший, или оружие в его руках
+local function tool(by: Model?): string?
+	if not by then return nil end
+	local mc = by:GetAttribute("In") and Gun.machine and Gun.machine.All[by:GetAttribute("In")]
+	return mc and mc.kind or S[by] and S[by].gun ~= "" and S[by].gun or nil
+end
+Gun.tool = tool
+function Gun.man(m: Model, limb: string, dmg: number, pen: number, by: Model?, part: BasePart?, at: Vector3?, dir: Vector3?, with: string?): number
 	if not alive(m) then return 0 end
-	if m:GetAttribute("Armor") == "power" and pen < Gun.ARMOR then push("ping", part, at, dir) return 0 end
+	if m:GetAttribute("Armor") and pen < Gun.ARMOR then push("ping", part, at, dir) return 0 end
 	-- в голову: снайперка 100, автомат и пистолет 50-70
 	local d = pen >= 900 and dmg or limb == "head" and (dmg >= 80 and 100 or math.clamp(dmg * 2, 40, 70)) or dmg * (Guns.LimbK[limb] or 1)
 	if pen == 6 then d = dmg end -- молот: всегда 25
+	Score.mark(m, by, with or tool(by), limb == "head")
 	local n, dead = Health.hurt(m, limb, d, by and by.Name)
 	if pen == 6 and math.random() < 0.5 then -- молот отрывает или плющит
 		if limb == "body" then limb = ({ "larm", "rarm", "lleg", "rleg" })[math.random(1, 4)] end
@@ -57,10 +81,11 @@ function Gun.man(m: Model, limb: string, dmg: number, pen: number, by: Model?, p
 	if part and at then push("blood", part, part.CFrame:PointToObjectSpace(at), dir or V(0, 0, 1), math.floor(d)) end
 	local p = by and game.Players:GetPlayerFromCharacter(by)
 	if p and n > 0 then Fx:FireClient(p, { { "mark", limb == "head", dead } }) end
+	if p and dead and by ~= m and (not m:GetAttribute("Side") or m:GetAttribute("Side") ~= by:GetAttribute("Side")) then Shop.earn(p, limb == "head" and "head" or "man") end
 	return n
 end
 -- skip: машина, в которую уже попали напрямую
-function Gun.boom(pos: Vector3, r: number, dmg: number, burn: boolean, by: Model?, skip: any?)
+function Gun.boom(pos: Vector3, r: number, dmg: number, burn: boolean, by: Model?, skip: any?, with: string?)
 	push("boom", pos, r)
 	World.blast(pos, r, burn)
 	if Gun.machine then Gun.machine.wave(pos, r, by, skip) end
@@ -73,7 +98,7 @@ function Gun.boom(pos: Vector3, r: number, dmg: number, burn: boolean, by: Model
 				local k = 1 - d / R
 				local limb = k > 0.6 and "body" or ({ "lleg", "rleg", "larm", "rarm" })[math.random(1, 4)]
 				local part = m:FindFirstChild(Guns.Wrap[limb]) :: BasePart?
-				Gun.man(m, limb, dmg * k, 999, by, part or h, (part or h).Position, (h.Position - pos).Unit)
+				Gun.man(m, limb, dmg * k, 999, by, part or h, (part or h).Position, (h.Position - pos).Unit, with)
 			end
 		end
 	end
@@ -107,7 +132,7 @@ Gun.wall = wall
 
 -- выстрел: from откуда, dir куда, seed разброс дроби
 function Gun.shoot(m: Model, id: string, seq: number, from: Vector3, dir: Vector3, seed: number): boolean
-	local s, g = S[m], Guns.By[id]
+	local s, g = S[m], def(m, id)
 	if not s or not g or s.gun ~= id or not alive(m) or not g.mag then return false end
 	local t = os.clock()
 	local step = 60 / (g.rpm or 60)
@@ -139,7 +164,12 @@ function Gun.start()
 	local num = function(x) return type(x) == "number" and x == x end
 	local vec = function(x) return typeof(x) == "Vector3" and x == x end
 	local A = {}
-	function A.take(m, s, id) if type(id) == "string" then Gun.take(m, id) end end
+	function A.take(m, s, id)
+		if type(id) ~= "string" then return end
+		local p = game.Players:GetPlayerFromCharacter(m)
+		if id ~= "" and p and not STUDIO and not Shop.owns(p, id) then return end -- некупленное в руки не взять
+		Gun.take(m, id)
+	end
 	function A.shot(m, s, id, seq, from, dir, seed) if type(id) == "string" and num(seq) and vec(from) and vec(dir) and num(seed) then if not Gun.shoot(m, id, seq, from, dir, seed) then tell(m) end end end
 	-- попадание: man боец или nil, part имя части тела
 	function A.hit(m, s, seq, pos, man, part, mid, cell)
@@ -155,24 +185,25 @@ function Gun.start()
 		-- попал в технику: броню считает Machine
 		local mc = num(mid) and Gun.machine and Gun.machine.All[mid]
 		if mc and vec(cell) and type(part) == "string" and (mc.cf.Position - pos).Magnitude < 40 then
-			local far = d.Magnitude
+			local far, was = d.Magnitude, mc.dead
 			local res, info = Gun.machine.strike(mc, part, Vector3.new(cell.X // 1, cell.Y // 1, cell.Z // 1), far > 5 and d.Unit or q.dir, { kind = g.kind == "launch" and "heat" or "mg", pen = g.pen, far = g.kind == "launch" and 1 or 0.5, v = g.speed / Guns.M, dmg = g.kind == "launch" and g.dmg * 0.7 or g.dmg, r = 0 }, far, m)
 			local p = game.Players:GetPlayerFromCharacter(m)
 			if p and (g.kind == "launch" or res == "pen") then RS.Machine:FireClient(p, "result", res, info, mc.dead) end
-			if g.kind == "launch" then Gun.boom(pos, g.r, g.dmg, true, m, mc) end
+			if p and not was and mc.side ~= m:GetAttribute("Side") then if mc.dead then Shop.earn(p, "machine") else for _, w in info do if w ~= "era" then Shop.earn(p, "module") end end end end
+			if g.kind == "launch" then Gun.boom(pos, g.r, g.dmg, true, m, mc, g.id) end
 			return
 		end
-		if g.kind == "launch" then Gun.boom(pos, g.r, g.dmg, true, m) return end
+		if g.kind == "launch" then Gun.boom(pos, g.r, g.dmg, true, m, nil, g.id) return end
 		if typeof(man) == "Instance" and man:IsA("Model") and CS:HasTag(man, "Man") and type(part) == "string" and Guns.Limb[part] and man ~= m then
 			local p = man:FindFirstChild(part)
 			if p and p:IsA("BasePart") and (p.Position - pos).Magnitude < 9 then
 				local far = math.clamp(1 - (d.Magnitude / Guns.M - 60) / (g.pellets and 60 or 900), 0.35, 1)
-				Gun.man(man, Guns.Limb[part], g.dmg * far, g.pen, m, p, p.CFrame:PointToWorldSpace(p.CFrame:PointToObjectSpace(pos)), q.dir)
+				Gun.man(man, Guns.Limb[part], g.dmg * far, g.pen, m, p, p.CFrame:PointToWorldSpace(p.CFrame:PointToObjectSpace(pos)), q.dir, g.id)
 			end
 		elseif not man then wall(pos, g.wall or 30) end
 	end
 	function A.reload(m, s, id)
-		local g = Guns.By[id]
+		local g = def(m, id)
 		if not g or s.gun ~= id or not g.mag or s.ammo[id] >= g.mag or s.spare[id] <= 0 then return end
 		m:SetAttribute("Act", "reload") 
 		s.busy = os.clock() + g.reload * 0.75
@@ -186,7 +217,7 @@ function Gun.start()
 	end
 	-- бросок гранаты: полёт считает бросивший, взрыв подтверждает сервер
 	function A.throw(m, s, id, seq, from, dir)
-		local g = Guns.By[id]
+		local g = def(m, id)
 		local h = root(m)
 		if not g or g.kind ~= "throw" or s.gun ~= id or (s.count[id] or 0) <= 0 or not num(seq) or not vec(from) or not vec(dir) or not h or (h.Position - from).Magnitude > 14 then return end
 		if os.clock() < s.next then return end
@@ -201,7 +232,7 @@ function Gun.start()
 		if not q or not q.nade or not vec(pos) then return end
 		s.shots[seq] = nil
 		if (pos - q.from).Magnitude > 260 then return end
-		if q.g.id == "rgd5" then Gun.boom(pos, q.g.r, q.g.dmg, false, m)
+		if q.g.id == "rgd5" then Gun.boom(pos, q.g.r, q.g.dmg, false, m, nil, "rgd5")
 		elseif q.g.id == "m18" then push("smoke", pos, 24)
 		else
 			push("fire", pos, 11)
@@ -209,13 +240,13 @@ function Gun.start()
 			task.spawn(function()
 				for _ = 1, 22 do
 					task.wait(0.5)
-					for _, z in CS:GetTagged("Man") do local h = root(z) if h and ((h.Position - pos) * V(1, 0, 1)).Magnitude < 4.6 and math.abs(h.Position.Y - pos.Y) < 6 then Gun.man(z, "none", q.g.dmg / 2, 999, m) end end
+					for _, z in CS:GetTagged("Man") do local h = root(z) if h and ((h.Position - pos) * V(1, 0, 1)).Magnitude < 4.6 and math.abs(h.Position.Y - pos.Y) < 6 then Gun.man(z, "none", q.g.dmg / 2, 999, m, nil, nil, nil, q.g.id) end end
 				end
 			end)
 		end
 	end
 	function A.melee(m, s, id, pos, man, part)
-		local g = Guns.By[id]
+		local g = def(m, id)
 		local h = root(m)
 		if not g or g.kind ~= "melee" or s.gun ~= id or not vec(pos) or not h or (h.Position - pos).Magnitude > 15 or os.clock() < s.next then return end
 		s.next = os.clock() + g.use * 0.8
@@ -224,11 +255,11 @@ function Gun.start()
 		end
 		if typeof(man) == "Instance" and man:IsA("Model") and CS:HasTag(man, "Man") and Guns.Limb[part] then
 			local p = man:FindFirstChild(part)
-			if p and p:IsA("BasePart") and (p.Position - pos).Magnitude < 6 then Gun.man(man, Guns.Limb[part], g.dmg, id == "hammer" and 6 or 3, m, p, pos, (pos - h.Position).Unit) end
+			if p and p:IsA("BasePart") and (p.Position - pos).Magnitude < 6 then Gun.man(man, Guns.Limb[part], g.dmg, id == "hammer" and 6 or 3, m, p, pos, (pos - h.Position).Unit, id) end
 		elseif g.r then World.blast(pos, g.r, false) end
 	end
 	function A.heal(m, s, id, limb, who)
-		local g = Guns.By[id]
+		local g = def(m, id)
 		if not g or g.kind ~= "heal" or s.gun ~= id or (s.count[id] or 0) <= 0 then return end
 		local to = m
 		if typeof(who) == "Instance" and who:IsA("Model") and CS:HasTag(who, "Man") and root(who) and root(m) and (root(who).Position - root(m).Position).Magnitude < 9 then to = who end
@@ -239,7 +270,12 @@ function Gun.start()
 			m:SetAttribute("Act", nil)
 			local ok = true
 			if id == "bandage" then ok = Health.bandage(to, limb) else Health.medkit(to) end
-			if ok then s.count[id] -= 1 end
+			if ok then
+				s.count[id] -= 1
+				local p = game.Players:GetPlayerFromCharacter(m)
+				if p and s.free then if s.free[id] > 0 then s.free[id] -= 1 else Shop.spend(p, id) end end
+				if p and to ~= m then Shop.earn(p, "heal") end
+			end
 			tell(m)
 		end)
 	end

@@ -23,7 +23,16 @@ local function limb(name, size, color, mat)
 end
 -- рука: плечо, предплечье в рукаве и кисть одним бруском. Размеры деталей в стадах, пальцев нет
 local HAND = { hand = V(0.276, 0.44, 0.276), low = V(0.357, 0.964, 0.357), up = V(0.37, 1.071, 0.37) }
+View.look = { sleeve = Color3.fromRGB(84, 92, 66), pants = Color3.fromRGB(84, 88, 62), glove = nil, mat = Enum.Material.SmoothPlastic }
 local function piece(name, color)
+	local L = View.look
+	local u = L.art and L.art:FindFirstChild(name) -- рукав от костюма: GunSuit кладёт сюда модель и расцветку
+	if u then
+		local p = ghost(u:Clone())
+		local paint = L.art.Paint:FindFirstChild("fp_" .. (L.kind or ""))
+		if paint then paint:Clone().Parent = p end
+		return p
+	end
 	local t = art and art:FindFirstChild("hands") and art.hands:FindFirstChild(name)
 	local p = t and ghost(t:Clone()) or limb(name, HAND[name], color)
 	p.Color = color
@@ -39,7 +48,6 @@ local function skinOf(ch)
 	if h > 0.13 and h < 0.97 or sat < 0.08 or sat > 0.8 or v < 0.16 then return Color3.fromRGB(236, 180, 142) end
 	return c
 end
-View.look = { sleeve = Color3.fromRGB(84, 92, 66), pants = Color3.fromRGB(84, 88, 62), glove = nil, mat = Enum.Material.SmoothPlastic }
 function View.dress(ch)
 	if arms then arms.model:Destroy() end
 	local m = Instance.new("Model") m.Name = "Руки"

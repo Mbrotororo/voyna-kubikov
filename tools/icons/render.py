@@ -94,6 +94,24 @@ SHELLS = dict(ap=s_ap, heat=s_heat, he=s_he, atgm=s_atgm, mg=s_mg, auto=s_sabot3
 def shell(n):
     reset(); SHELLS[n](); full(); studio(); L = 1.5 if n in ("mg", "auto") else 1.0; at = (0, 0, 0); shot("sh_" + n, (-1, -.18, .42) if n not in ("mg", "auto") else (0, -.12, 1), 320, 200, 6.3 if n not in ("mg", "auto") else 5.4, at, "Y")
 
+# ---------- значки магазина: жетон (валюта игры), замок, звание ----------
+def k_dog():
+    def tag(ox, oy, oz, a):
+        R = M.Translation(V((ox, oy, oz))) @ M.Rotation(math.radians(a), 4, "Z"); had = set(PARTS.get("p", [])); n = 28; o = []
+        for i in range(n): t = 2 * pi * i / n; o.append((math.copysign(abs(math.cos(t)) ** .62, math.cos(t)) * .95, math.copysign(abs(math.sin(t)) ** .8, math.sin(t)) * 1.62))
+        bm = bmesh.new(); f = bm.faces.new([bm.verts.new((x, y, 0)) for x, y in o]); r = bmesh.ops.extrude_face_region(bm, geom=[f]); bmesh.ops.translate(bm, vec=(0, 0, .13), verts=[q for q in r["geom"] if isinstance(q, bmesh.types.BMVert)]); done(bm, "p", "bare", .05, 3, 40)
+        tube("p", "steel", [(x * .87, y * .9, .13) for x, y in o] + [(o[0][0] * .87, o[0][1] * .9, .13), (o[1][0] * .87, o[1][1] * .9, .13)], .045, 8); cyl("p", "gun", (0, 1.3, .1), (0, 1.3, .145), .14, n=20, bevel=.01)
+        for k, w in enumerate((.95, 1.05, .7, .9)): box("p", "gun", (-.55 + w / 2, .7 - k * .42, .135), (w, .16, .03), None, .008)
+        for q in PARTS["p"]:
+            if q not in had: q.data.transform(R)
+    tag(-.35, -.1, 0, 14); tag(.5, -.25, .2, -16); a = [(-.72, 1.15, .12), (-.8, 1.7, .3), (-.3, 2.15, .3), (.4, 2.1, .4), (.95, 1.6, .4), (.86, .98, .34)]; [ball("p", "steel", V(a[i]).lerp(V(a[i + 1]), t / 5), .085, 12) for i in range(5) for t in range(5)]
+def k_lock(): box("p", "bare", (0, -.45, 0), (2.1, 1.7, .7), None, .2, 3); tube("p", "steel", [(-.68, .2, 0), (-.68, 1.0, 0), (-.4, 1.55, 0), (0, 1.72, 0), (.4, 1.55, 0), (.68, 1.0, 0), (.68, .2, 0)], .2, 16); cyl("p", "gun", (0, -.35, .3), (0, -.35, .39), .24, n=24, bevel=.02); box("p", "gun", (0, -.72, .36), (.15, .55, .05), None, .02)
+def k_rank(): [prism_z("p", "brass", [(-1.3, z), (0, z + .85), (1.3, z), (1.3, z + .42), (0, z + 1.27), (-1.3, z + .42)]) for z in (-1.35, -.6, .15)]
+def prism_z(g, p, o):
+    bm = bmesh.new(); f = bm.faces.new([bm.verts.new((x, y, 0)) for x, y in o]); r = bmesh.ops.extrude_face_region(bm, geom=[f]); bmesh.ops.translate(bm, vec=(0, 0, .3), verts=[q for q in r["geom"] if isinstance(q, bmesh.types.BMVert)]); done(bm, g, p, .06, 3, 40)
+SIGNS = dict(dog=(k_dog, 4.7), lock=(k_lock, 3.7), rank=(k_rank, 3.4))
+def sign(n): reset(); SIGNS[n][0](); full(); studio(); shot("k_" + n, (0, -.25, 1), 200, 200, SIGNS[n][1], (0, .1, 0))
+
 # ---------- модули и экипаж (на схеме машины, вид сверху) ----------
 def m_crew(): ball("p", "helm", (0, 0, .5), .62, 32, (1, 1.08, .9)); [cyl("p", "gun", (s * .5, .05, .42), (s * .74, .05, .42), .24, n=24, bevel=.04) for s in (-1, 1)]; [tube("p", "gun", [(s * .14 * k, -.6 + .06 * k, .7 - .02 * k), (s * .14 * k, 0, 1.08 - .05 * k), (s * .14 * k, .6, .66)], .05) for s in (-1, 1) for k in (1, 2)]; box("p", "gun", (0, -.66, .5), (.5, .14, .2), None, .05, 2); box("p", "tarp", (0, .12, -.2), (1.9, .8, .5), None, .2, 4)
 def m_engine():
@@ -208,5 +226,6 @@ if __name__ == "__main__":
     if k == "shells": [shell(n) for n in (names or SHELLS)]
     if k == "mods": [mod(n) for n in (names or [*MODS, "track"])]
     if k == "man": man()
+    if k == "signs": [sign(n) for n in (names or SIGNS)]
     if k == "guns": [gun(n) for n in names]
     if k == "machines": [machine(n) for n in names if n != "top"]

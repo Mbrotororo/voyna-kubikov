@@ -115,6 +115,8 @@ function Fx.blood(limb, pos, dir, dmg)
 		b.Name = "Пятно" b.Anchored = false b.Massless = true
 		local l = limb.CFrame:PointToObjectSpace(pos)
 		local h = limb.Size / 2
+		local f = limb:FindFirstChild("Форма") -- поверх формы, а не под ней
+		if f then h = limb.Name:find("Torso") and h + V(0.05, 0, 0.13) or V(math.clamp(f.Size.X / 2, h.X, h.X * 1.3), h.Y, math.clamp(f.Size.Z / 2, h.Z, h.Z * 1.3)) end
 		local best, face = -9, V(0, 0, -1)
 		for _, a in { V(1, 0, 0), V(-1, 0, 0), V(0, 0, 1), V(0, 0, -1) } do local q = l:Dot(a) - h:Dot(V(math.abs(a.X), 0, math.abs(a.Z))) if q > best then best = q face = a end end
 		local k = h - V(0.15, 0.15, 0.15)

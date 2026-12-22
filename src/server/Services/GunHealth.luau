@@ -64,6 +64,7 @@ end
 
 function Health.fell(m: Model, d: number)
 	local dead = d > 22.5
+	if Health.mark then Health.mark(m, nil, "fall") end
 	Health.hurt(m, "none", dead and 999 or 80)
 	for _, l in { "lleg", "rleg" } do if (m:GetAttribute("w_" .. l) or 0) < 3 then m:SetAttribute("w_" .. l, 1) end end
 	if Health.onFall then Health.onFall(m, dead) end

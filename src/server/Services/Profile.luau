@@ -6,7 +6,7 @@ local Profile = { order = 5 }
 local data: { [Player]: any } = {}
 local good: { [Player]: boolean } = {}
 local ready = Instance.new("BindableEvent")
-Profile.Ready = ready.Event -- (игрок, профиль)
+Profile.Ready = ready.Event -- (игрок). Профиль брать через Profile.of: события Roblox отдают копию таблицы
 local store = nil
 
 function Profile.of(p: Player): any return data[p] end
@@ -30,7 +30,7 @@ local function load(p: Player)
 	d = type(d) == "table" and d or {}
 	d.own = d.own or {}
 	data[p] = d
-	ready:Fire(p, d)
+	ready:Fire(p)
 end
 function Profile.start()
 	local ok, s = pcall(function() return DS:GetDataStore("players_v1") end)

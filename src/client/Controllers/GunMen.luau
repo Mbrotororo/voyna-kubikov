@@ -111,6 +111,8 @@ local function wound(o, l)
 	if v == 2 and part and not o.wrap[l] then
 		local w = Instance.new("Model") w.Name = "Повязка"
 		local s = part.Size
+		local f = part:FindFirstChild("Форма") -- поверх рукава или штанины
+		if f and l ~= "head" and l ~= "body" then s = V(math.clamp(f.Size.X, s.X, s.X * 1.36), s.Y, math.clamp(f.Size.Z, s.Z, s.Z * 1.36)) end
 		local n = l == "head" and 2 or l == "body" and 4 or 3
 		local y0, len = l == "head" and s.Y * 0.1 or -s.Y * 0.36, l == "head" and s.Y * 0.28 or s.Y * 0.72
 		for i = 1, n do

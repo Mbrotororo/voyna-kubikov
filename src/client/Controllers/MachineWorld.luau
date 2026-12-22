@@ -2,6 +2,7 @@
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
 local Cat = require(RS.Shared.Catalog)
+local Ups = require(game:GetService("ReplicatedStorage").Shared.Ups)
 local Mech = require(RS.Shared.Mech)
 local Ground = require(RS.Shared.Ground)
 local View = require(script.Parent.MachineView)
@@ -25,7 +26,7 @@ local function own(spec) -- у каждой машины своя сетка к�
 end
 local function add(d)
 	if All[d.id] or not Cat.By[d.kind] then return end
-	local c = Cat.By[d.kind]
+	local c = Ups.machine(d.kind, d.up)
 	local spec = own(Cat.spec(d.kind))
 	local v = View.build(spec)
 	local m = { id = d.id, kind = d.kind, c = c, side = d.side, spec = spec, view = v, cf = d.cf, yaw = d.yaw, pitch = d.pitch, myaw = d.myaw, mpitch = d.mpitch, back = 0, v = 0, to = { cf = d.cf, yaw = d.yaw, pitch = d.pitch, myaw = d.myaw, mpitch = d.mpitch, t = os.clock() }, mods = d.mods, dead = nil, seats = d.seats, ammo = d.ammo, grids = {}, off = {}, dirty = true }

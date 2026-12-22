@@ -10,6 +10,9 @@ local Ground = require(RS.Shared.Ground)
 local Vox = require(RS.Shared.Vox)
 local World = require(script.Parent.World)
 local Gun = require(script.Parent.Gun)
+local Shop = require(script.Parent.Shop)
+local Score = require(script.Parent.GunScore)
+local Ups = require(RS.Shared.Ups)
 local Machine = { order = 60, All = {} }
 local V, M = Vector3.new, Cat.M
 local Limb = require(RS.Shared.Guns).Limb
@@ -21,12 +24,12 @@ local crush
 local function tell(...) Ev:FireAllClients(...) end
 local function pose(m) return { cf = m.cf, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch } end
 local function crewList(m) local l = {} for i = 1, m.c.seats do l[i] = m.seats[i] and m.seats[i].p.UserId or 0 end return l end
-local function brief(m) return { id = m.id, kind = m.kind, side = m.side, cf = m.cf, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch, mods = m.mods, marks = m.marks, dead = m.dead, seats = crewList(m), fire = m.fire, ammo = m.ammo, name = m.name } end
+local function brief(m) return { id = m.id, kind = m.kind, up = m.up, side = m.side, cf = m.cf, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch, mods = m.mods, marks = m.marks, dead = m.dead, seats = crewList(m), fire = m.fire, ammo = m.ammo, name = m.name } end
 
-function Machine.spawn(kind: string, cf: CFrame, side: string?)
-	local c = Cat.By[kind]
+function Machine.spawn(kind: string, cf: CFrame, side: string?, up: string?)
+	local c = Ups.machine(kind, up)
 	if not c then return nil end
-	local m = { id = nextId, kind = kind, c = c, spec = Cat.spec(kind), side = side or "red", cf = cf, yaw = 0, pitch = 0, myaw = 0, mpitch = 0, seats = {}, v = 0, mods = { trackL = 100, trackR = 100 }, marks = {}, era = {}, dead = nil, driver = nil, fire = false, ammo = {}, shots = {}, next = {}, seen = os.clock(), dirty = true }
+	local m = { id = nextId, kind = kind, up = up, c = c, spec = Cat.spec(kind), side = side or "red", cf = cf, yaw = 0, pitch = 0, myaw = 0, mpitch = 0, seats = {}, v = 0, mods = { trackL = 100, trackR = 100 }, marks = {}, era = {}, dead = nil, driver = nil, fire = false, ammo = {}, shots = {}, next = {}, seen = os.clock(), dirty = true }
 	nextId += 1
 	for _, q in c.mods do m.mods[q.id] = q.hp end
 	for i, g in c.guns do m.ammo[i] = table.clone(g.ammo) m.next[i] = 0 end
@@ -111,8 +114,9 @@ local function kill(m, how: string)
 	for i = 1, m.c.seats do if m.seats[i] then table.insert(in_, m.seats[i].ch) end end
 	Machine.empty(m)
 	tell("dead", m.id, how, math.random(1, 1e6))
-	for _, ch in in_ do if ch.Parent then Gun.man(ch, "body", how == "ammo" and 999 or 65, 999, m.last) end end
-	if how == "ammo" then Gun.boom(m.cf.Position + V(0, 6, 0), 5, 120, true, m.last) end
+	for _, ch in in_ do if ch.Parent then Gun.man(ch, "body", how == "ammo" and 999 or 65, 999, m.last, nil, nil, nil, m.with) end end
+	Score.machine(m.kind, m.c.name or m.kind, m.side, m.last, m.with or Gun.tool(m.last))
+	if how == "ammo" then Gun.boom(m.cf.Position + V(0, 6, 0), 5, 120, true, m.last, nil, m.with) end
 	task.delay(45, function() Machine.remove(m.id) end)
 	if Machine.onDead then Machine.onDead(m) end
 end
@@ -165,7 +169,7 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 	if m.dead then return "dead", info end
 	local pt for _, q in m.spec.parts do if q.name == part then pt = q end end
 	if not pt then return "no", info end
-	m.last = by
+	m.last = by m.with = nil
 	local base = Mech.bases(m.spec, pose(m))[part]
 	local b = pt.b
 	local mat = Vox.get(b, cell.X, cell.Y, cell.Z)
@@ -256,7 +260,7 @@ function Machine.wave(pos: Vector3, r: number, by: Model?, skip: any?)
 		if d > r * 1.5 then continue end
 		local k = 1 - d / (r * 1.5)
 		if math.abs(l.X) > 3 then track(m, l.X < 0, 150 * k * (r / 7), pos) end
-		if m.c.hull.side < 20 and r >= 4 then m.last = by for _, q in m.c.mods do harm(m, q.id, 55 * k * (r / 7) * (10 / m.c.hull.side)) end if crew(m) == 0 then kill(m, "crew") end end
+		if m.c.hull.side < 20 and r >= 4 then m.last = by m.with = nil for _, q in m.c.mods do harm(m, q.id, 55 * k * (r / 7) * (10 / m.c.hull.side)) end if crew(m) == 0 then kill(m, "crew") end end
 	end
 end
 -- наехал на человека: под танком смерть всегда, колёсная машина сбивает насмерть на скорости
@@ -268,7 +272,7 @@ function crush(m)
 		if not h or z:GetAttribute("In") then continue end
 		local q = m.cf:PointToObjectSpace(h.Position)
 		if math.abs(q.X) < w and math.abs(q.Z) < l and q.Y > -1 and q.Y < 4.6 and (m.c.mass > 30 or math.abs(m.v) >= 12) then
-			Gun.man(z, "body", 999, 999, m.by, h, h.Position, m.cf.LookVector * math.sign(m.v))
+			Gun.man(z, "body", 999, 999, m.by, h, h.Position, m.cf.LookVector * math.sign(m.v), m.kind)
 		end
 	end
 end
@@ -279,7 +283,7 @@ local function mines(m)
 		local l = m.cf:PointToObjectSpace(q.pos)
 		if math.abs(l.X) < 7 and math.abs(l.Z) < 13 and math.abs(l.Y) < 3 then
 			table.remove(Gun.mines, i) q.x:Destroy()
-			m.last = q.by
+			m.last = q.by m.with = "tm62"
 			Gun.push("boom", q.pos, 6) World.blast(q.pos, 5, false)
 			track(m, l.X < 0, 999, q.pos)
 			for _, z in m.c.mods do harm(m, z.id, (m.c.hull.low < 10 and 90 or 22) * math.random()) end
@@ -448,8 +452,12 @@ function Machine.start()
 		local to = num(mc) and All[mc] or nil
 		if to and (not vec(cell) or type(part) ~= "string" or (to.cf.Position - pos).Magnitude > 40) then to = nil end
 		if typeof(man) ~= "Instance" or not man:IsA("Model") or not CS:HasTag(man, "Man") or type(limb) ~= "string" then man = nil end
+		local was = not to or to.dead or to.side == p.Character:GetAttribute("Side")
 		local res, info = Machine.land(q, pos, p.Character, to, part, cell and V(cell.X // 1, cell.Y // 1, cell.Z // 1), man, limb)
-		if to then Ev:FireClient(p, "result", res, info, to.dead) end
+		if to then
+			Ev:FireClient(p, "result", res, info, to.dead)
+			if not was then if to.dead then Shop.earn(p, "machine") elseif info then for _, w in info do if w ~= "era" then Shop.earn(p, "module") end end end end
+		end
 	end
 	-- таран: ломаем то, во что упёрлись
 	function A.ram(p, m, pos, hard)
@@ -476,7 +484,7 @@ function Machine.start()
 	function A.fix(p, m)
 		if not m or math.abs(m.v) > 1.5 or os.clock() < (m.fix or 0) then return end
 		m.fix = os.clock() + 0.95
-		Machine.repair(m, 13)
+		Machine.repair(m, 13 * (m.c.fixK or 1))
 	end
 	Ev.OnServerEvent:Connect(function(p, kind, ...)
 		local ch = p.Character

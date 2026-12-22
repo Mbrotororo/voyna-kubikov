@@ -29,6 +29,8 @@ go(0.3)
 while not workspace:GetAttribute("ready") and os.clock() - t0 < 25 do task.wait(0.05) end
 -- все модели оружия сеткой перед камерой, под картинкой их не видно
 local art = RS:WaitForChild("GunArt", 8)
+-- форма и броня качаются следом, игру не держат
+task.spawn(function() local sa = RS:WaitForChild("SuitArt", 8) if sa then local l = {} for _, d in sa:GetDescendants() do if d:IsA("MeshPart") or d:IsA("SurfaceAppearance") then table.insert(l, d) end end pcall(CP.PreloadAsync, CP, l) end end)
 if art then
 	-- сначала скачать сами модели и картинки экрана
 	local want, n, ended = {}, 0, false
@@ -77,6 +79,8 @@ end
 go(1)
 task.wait(0.35)
 workspace:SetAttribute("loaded", true)
+-- ангар зажигает лампы ещё под этой картинкой
+if not RS:GetAttribute("NoHangar") then local t = os.clock() while not workspace:GetAttribute("hangar") and os.clock() - t < 9 do task.wait(0.05) end end
 local ti = TweenInfo.new(0.5)
 for _, o in back:GetDescendants() do
 	if o:IsA("ImageLabel") then Tween:Create(o, ti, { ImageTransparency = 1 }):Play() elseif o:IsA("TextLabel") then Tween:Create(o, ti, { TextTransparency = 1 }):Play() elseif o:IsA("UIStroke") then Tween:Create(o, ti, { Transparency = 1 }):Play() elseif o:IsA("Frame") then Tween:Create(o, ti, { BackgroundTransparency = 1 }):Play() end

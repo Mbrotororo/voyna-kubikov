@@ -22,3 +22,14 @@ art/guns/lift/*
 !art/guns/lift/ids.json
 tools/studio/a_*.json
 art/icons/all/*.png
+art/suits/*
+!art/suits/*.json
+!art/suits/lift
+art/suits/lift/*
+!art/suits/lift/ids.json
+art/hangar/*
+!art/hangar/*.json
+!art/hangar/up
+art/hangar/up/*
+!art/hangar/up/ids.json
+*.white

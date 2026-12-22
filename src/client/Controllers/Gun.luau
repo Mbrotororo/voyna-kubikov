@@ -4,6 +4,8 @@ local UIS = game:GetService("UserInputService")
 local Run = game:GetService("RunService")
 local me = game:GetService("Players").LocalPlayer
 local Guns = require(RS.Shared.Guns)
+local Goods = require(RS.Shared.Goods) :: any
+local Ups = require(RS.Shared.Ups)
 local View = require(script.Parent.GunView)
 local Anim = require(script.Parent.GunAnim)
 local Fx = require(script.Parent.GunFx)
@@ -17,7 +19,7 @@ local kickP, kickY, backP = 0, 0, 0
 local changed = Instance.new("BindableEvent")
 Gun.Changed = changed.Event -- для виджетов: сменилось оружие, патроны, прицел
 
-local function g() return Guns.By[Gun.id] end
+local function g() return Gun.id ~= "" and Ups.gun(Gun.id, Ups.of(me, Gun.id)) or nil end
 local function ch() return me.Character end
 local function alive() local h = ch() and ch():FindFirstChildOfClass("Humanoid") return h and h.Health > 0 end
 local function wound(l) local c = ch() return c and c:GetAttribute("w_" .. l) == 1 end
@@ -172,9 +174,12 @@ end
 local SLOT = {} for _, q in Guns.List do SLOT[q.slot] = SLOT[q.slot] or {} table.insert(SLOT[q.slot], q.id) end
 Gun.Slot = SLOT
 local lastIn = {}
+-- что есть у игрока: бесплатное и купленное; в Studio для проверки всё
+function Gun.has(id) return Run:IsStudio() or Goods.free(id) or me:GetAttribute("own_" .. id) == true end
 function Gun.slot(n)
-	local l = SLOT[n]
-	if not l then return end
+	local l = {}
+	for _, id in SLOT[n] or {} do if Gun.has(id) then table.insert(l, id) end end
+	if #l == 0 then return end
 	local i = table.find(l, Gun.id)
 	Gun.take(i and l[i % #l + 1] or lastIn[n] or l[1]) lastIn[n] = Gun.id
 end
@@ -200,7 +205,7 @@ function Gun.start()
 		task.wait(0.1)
 		cur = nil
 		task.spawn(function() if not me:HasAppearanceLoaded() then me.CharacterAppearanceLoaded:Wait() end task.wait(0.3) if ch() == c then View.dress(c) end end)
-		local id = Gun.id ~= "" and Gun.id or "ak12"
+		local id = Gun.id ~= "" and Gun.id or "ak74m"
 		Gun.id = "" for _, q in Guns.List do Gun.ammo[q.id] = q.mag Gun.spare[q.id] = q.spare Gun.count[q.id] = q.count end
 		Gun.take(id)
 		for _, l in { "larm", "rarm" } do c:GetAttributeChangedSignal("w_" .. l):Connect(function() if c == ch() and lost(l) then Gun.setAim(false) Gun.down = false cur = nil Gun.take("") end end) end
@@ -242,6 +247,7 @@ function Gun.start()
 		if hum then
 			local w = leg == 2 and 5 or leg == 1 and 7.5 or fast and 21 or Gun.aim and 8 or 13.5
 			if q and (q.id == "m82" or q.id == "pkm" or q.id == "javelin") then w *= 0.85 end
+			w *= c:GetAttribute("Speed") or 1
 			if crawl then w = 3.2 end
 			hum.WalkSpeed = w hum.JumpHeight = crawl and 0 or leg > 0 and 2.5 or 5.5
 		end

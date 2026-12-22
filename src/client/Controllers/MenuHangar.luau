@@ -1,0 +1,468 @@
+-- Ангар: главное меню и магазин. Вещь стоит на круге и медленно поворачивается, её можно крутить мышью и приближать колесом.
+-- Открывается при входе в игру и клавишей H. Зал строит MenuRoom, цены в Goods, покупки проверяет сервер (Shop, ShopGo).
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local MP = game:GetService("MarketplaceService")
+local Run = game:GetService("RunService")
+local CS = game:GetService("CollectionService")
+local SG = game:GetService("StarterGui")
+local CP = game:GetService("ContentProvider")
+local me = game:GetService("Players").LocalPlayer
+local Goods = require(RS.Shared.Goods) :: any
+local Cat = require(RS.Shared.Catalog)
+local Guns = require(RS.Shared.Guns)
+local Suits = require(RS.Shared.Suits)
+local Ups = require(RS.Shared.Ups)
+local Ui = require(script.Parent.Ui)
+local Gun = require(script.Parent.Gun)
+local MView = require(script.Parent.MachineView)
+local Room = require(script.Parent.MenuRoom)
+local Sight = require(script.Parent.MenuSight)
+local Prof = require(script.Parent.MenuProfile)
+local Menu = { order = 75, open = false, tab = "machine", id = "t90m" }
+local V, CF, C3, C = Vector3.new, CFrame.new, Color3.fromRGB, Ui.C
+local cam = workspace.CurrentCamera
+local FOV = 38
+local STUDIO = Run:IsStudio()
+local TABS = { { "profile", "Профиль" }, { "machine", "Техника" }, { "gun", "Оружие" }, { "suit", "Форма" }, { "supply", "Припасы" } }
+local TEXT = {
+	t90m = "Тяжёлая броня, пушка 125 мм и ракеты через ствол. Башня крутится кругом", m1a2 = "Самая толстая башня, боеукладка за вышибными панелями: взрыв уходит наружу", leo2 = "Самая сильная пушка из трёх танков и быстрый ход",
+	btr80 = "Везёт 13 человек. Пулемёт 14,5 мм против пехоты и лёгких машин", btr82 = "Везёт 13 человек. Автоматическая пушка 30 мм", m1151 = "Самая быстрая. Пулемёт 12,7 мм на крыше", m1151t = "Быстрая машина с ракетой: пробивает любой танк",
+	rpg7 = "Гранатомёт против техники и стен. Граната летит дугой", javelin = "Ракета с наведением, пробивает танк сверху", igla = "Ракета по самолётам и вертолётам, ловит тепло двигателя", stinger = "Ракета по самолётам и вертолётам, ловит тепло двигателя",
+	tm62 = "Кладётся на землю. Рвёт гусеницу и дно любой машины", rgd5 = "Осколочная граната: бросил и спрятался", m18 = "Дым закрывает обзор на полминуты", molotov = "Бутылка с огнём: поджигает землю и бойцов",
+	ak12 = "Новый автомат. Ровная отдача, бьёт в цель и на бегу", ak74m = "Надёжный автомат для любого боя", m4 = "Автомат с мягкой отдачей, удобен на средней дистанции", pkm = "Пулемёт с лентой на 100 патронов: прижимает врага к земле", m249 = "Лёгкий пулемёт, бегать с ним легче, чем с ПКМ", svd = "Снайперская винтовка с прицелом: стреляет быстро, прицел показывает метры", m82 = "Самая мощная винтовка. Пробивает силовую броню и лёгкую технику", pp19 = "Маленький и быстрый: лучший в домах и подъездах", shotgun = "Вблизи валит с одного выстрела, издалека почти не бьёт", pm = "Запасной пистолет, есть у каждого", m9 = "Пистолет на 15 патронов",
+	hammer = "Молот двумя руками: ломает стены и головы", saw = "Пилит двери, доски и врагов вблизи", wrench = "Чинит технику: подойди и держи кнопку", medkit = "Возвращает 70 здоровья себе или товарищу", bandage = "Останавливает кровь: перевязывает руку, ногу или голову",
+	bandage5 = "Пять бинтов в запас. В бою берутся после двух бесплатных", medkit2 = "Две аптечки в запас. В бою берутся после бесплатной",
+}
+local NAME = { bandage5 = "Бинты, 5 штук", medkit2 = "Аптечки, 2 штуки" }
+
+local function suit(id) return Suits.By[id:sub(6)] end
+local function nameOf(id) return NAME[id] or Cat.By[id] and Cat.By[id].name or Guns.By[id] and Guns.By[id].name or suit(id) and suit(id).name or id end
+local kindOf = {} -- костюм -> выбранная расцветка
+local function kind(id) local s = suit(id) return kindOf[id] or s.kinds[1].id end
+local function owned(id) return Goods.free(id) or me:GetAttribute("own_" .. id) == true end
+local function rank() return (Goods.rank(me:GetAttribute("xp") or 0)) end
+local function lists(tab)
+	local l = {}
+	if tab == "machine" then for _, c in Cat.List do table.insert(l, c.id) end
+	elseif tab == "gun" then for _, g in Guns.List do table.insert(l, g.id) end
+	elseif tab == "suit" then for _, s in Suits.List do table.insert(l, "suit_" .. s.id) end
+	else l = { "bandage5", "medkit2" } end
+	local at = {} for i, id in l do at[id] = i end
+	table.sort(l, function(a, b) local p, q = Goods.By[a], Goods.By[b] if p.rank ~= q.rank then return p.rank < q.rank end if p.price ~= q.price then return p.price < q.price end return at[a] < at[b] end)
+	return l
+end
+-- полоски в карточке: название, доля, число
+local function stats(id)
+	local c, g, s = Cat.By[id] and Ups.machine(id, Ups.of(me, id)), Ups.gun(id, Ups.of(me, id)), Goods.By[id].kind == "suit" and suit(id)
+	if c then
+		local arm, pen = math.max(c.hull.front, c.turret.front), 0
+		for _, q in c.guns do for _, sh in q.shells do pen = math.max(pen, sh.pen) end end
+		return { { "Броня", arm / 610, math.floor(arm + 0.5) .. " мм" }, { "Пробитие", pen / 990, math.floor(pen + 0.5) .. " мм" }, { "Скорость", c.vmax / 136, math.floor(c.vmax + 0.5) .. " км/ч" }, { "Мест", c.seats / 13, tostring(c.seats) } }
+	elseif g then
+		local r = {}
+		if g.dmg then local d = g.dmg * (g.pellets or 1) table.insert(r, { "Урон", d / 220, g.pellets and math.floor(g.dmg + 0.5) .. " x " .. g.pellets or tostring(math.floor(d + 0.5)) }) end
+		if g.pen then table.insert(r, { "Пробитие", math.sqrt(g.pen / 750), math.floor(g.pen + 0.5) .. " мм" }) end
+		if g.kind == "gun" then table.insert(r, { "Темп", g.rpm / 800, g.rpm .. " в мин" }) table.insert(r, { "Магазин", g.mag / 100, tostring(g.mag) }) end
+		if g.r and g.kind ~= "gun" then table.insert(r, { "Взрыв", g.r / 8, string.format("%.1f м", g.r / 3.57):gsub("%.", ",") }) end
+		if g.count then table.insert(r, { "На бой", g.count / 3, g.count .. " шт" }) end
+		if g.wall and g.kind == "melee" then table.insert(r, { "По стенам", g.wall / 900, "сильно" }) end
+		return r
+	elseif s then
+		local hold = s.armor == "power" and 0.9 or s.armor == "heavy" and 0.7 or 0.15
+		return { { "Защита", hold, s.armor == "power" and "высокая" or s.armor and "средняя" or "малая" }, { "Скорость", (s.speed or 1) / 1.14, math.floor((s.speed or 1) * 100 + 0.5) .. " %" } }
+	end
+	local n = me:GetAttribute("stock_" .. Goods.Supply[id]) or 0
+	return { { "В запасе", n / 20, n .. " шт" } }
+end
+
+-- ---------- вещь на круге ----------
+local stage -- { folder, place(угол), mid, size, tall }
+local angle, spinAt, lift, zoom, dist, mid = 0, 0, 0.16, 1, 40, V(0, 5, 0)
+local function ghost(p) p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false return p end
+local function clear() if stage then stage.folder:Destroy() stage = nil end end
+local top = CF(Room.at + V(0, Room.top, 0))
+local function stageMachine(id, f)
+	local m = MView.build(Cat.spec(id))
+	m.model.Parent = f
+	MView.place(m, CF(Room.at + V(0, Room.top, 0)))
+	local _, e = m.model:GetBoundingBox()
+	return { mid = V(0, Room.top + e.Y * 0.44, 0), size = math.sqrt(e.X ^ 2 + e.Z ^ 2) * 0.98, tall = e.Y, place = function(a) MView.place(m, top * CFrame.Angles(0, a, 0)) end }
+end
+local function post(f, h, r)
+	local list = {}
+	local function add(rad_, hh, y, col, mat) local p = ghost(Instance.new("Part")) p.Shape = Enum.PartType.Cylinder p.Size = V(hh, rad_ * 2, rad_ * 2) p.Color, p.Material = col, mat p.CFrame = CF(Room.at + V(0, y, 0)) * CFrame.Angles(0, 0, math.pi / 2) p.Parent = f table.insert(list, p) end
+	add(1.5, 0.3, Room.top + 0.15, C3(48, 51, 53), Enum.Material.Metal) add(0.34, h - 0.4, Room.top + h / 2, C3(86, 92, 92), Enum.Material.Metal) add(math.max(r, 0.5), 0.16, Room.top + h - 0.08, C3(58, 62, 62), Enum.Material.Metal) add(math.max(r, 0.5) + 0.05, 0.05, Room.top + h - 0.13, C3(150, 108, 24), Enum.Material.Metal)
+end
+local function stageGun(id, n, f)
+	local art = RS.GunArt:FindFirstChild(id)
+	if not art then return nil end
+	local lo, hi = V(1, 1, 1) * 1e3, V(1, 1, 1) * -1e3
+	for _, p in art:GetChildren() do if p:IsA("BasePart") then local h = p.Size / 2 for _, s in { V(1, 1, 1), V(-1, 1, 1), V(1, -1, 1), V(1, 1, -1), V(-1, -1, 1), V(-1, 1, -1), V(1, -1, -1), V(-1, -1, -1) } do local q = p.CFrame * (h * s) lo = lo:Min(q) hi = hi:Max(q) end end end
+	local e, c = hi - lo, (lo + hi) / 2
+	local long = math.max(e.Z, e.X * n, 0.3)
+	local H = 4.2
+	post(f, H, math.max(e.X * n, e.Z) * (e.Z > 1.2 and 0.24 or 0.62))
+	local up = e.Z > 1.2 and 0.2 or 0.01
+	local list = {}
+	for i = 1, n do
+		local dx = (i - (n + 1) / 2) * e.X * 1.12
+		for _, p in art:GetChildren() do if p:IsA("BasePart") then local q = ghost(p:Clone()) q.Parent = f table.insert(list, { q, CF(dx - c.X, up - lo.Y, -c.Z) * p.CFrame }) end end
+	end
+	if e.Z > 1.2 then local r = ghost(Instance.new("Part")) r.Size = V(0.05, up + e.Y * 0.5, 0.05) r.Color, r.Material = C3(40, 42, 43), Enum.Material.Metal r.Parent = f table.insert(list, { r, CF(0, (up + e.Y * 0.5) / 2, 0) }) end
+	local base = CF(Room.at + V(0, Room.top + H, 0))
+	return { mid = V(0, Room.top + H + up + e.Y / 2, 0), size = long, tall = e.Y, place = function(a) local t = base * CFrame.Angles(0, a + math.pi / 2, 0) for _, q in list do q[1].CFrame = t * q[2] end end }
+end
+local HELD = { suit_army = "ak74m", suit_sniper = "svd", suit_marine = "m4", suit_ohota = "ak12", suit_jugg = "m249", suit_power = "pkm", suit_titan = "m82" }
+local function mine() local s = tostring(me:GetAttribute("suit") or "") return Suits.By[s:match("^[^:]+") or ""] and s or "army:les" end -- что надето на самом игроке
+local function stageMan(id, f)
+	local own = id == "me" and Prof.avatar() -- в профиле стоит сам игрок: его лицо и кожа, поверх форма
+	local t = own or RS:WaitForChild("Body", 5)
+	if not t then return nil end
+	local m = t:Clone()
+	m:SetAttribute("Suit", id == "me" and mine() or suit(id).id .. ":" .. kind(id)) m:SetAttribute("Gun", id == "me" and Prof.gun() or HELD[id] or "ak74m") m:SetAttribute("Side", nil)
+	local root = m.HumanoidRootPart
+	root.Anchored = true
+	local at = CF(Room.at + V(0, Room.top + 3.2, 0))
+	root.CFrame = at
+	m.Parent = f
+	CS:AddTag(m, "Man")
+	return { man = m, mid = V(0, Room.top + 3, 0), size = 5.4, tall = 6.4, place = function(a) root.CFrame = at * CFrame.Angles(0, a + math.pi, 0) end }
+end
+local token = 0
+local warm = {} -- уже скачано
+function Menu.busy(_: boolean) end
+local function put(id)
+	token += 1
+	local n = token
+	local g = id == "me" and { kind = "me" } or Goods.By[id]
+	Room.key(({ machine = 0.45, suit = 0.62, me = 0.62, gun = 0.6, supply = 0.4 })[g.kind])
+	-- та же форма другого цвета: просто переодеть
+	if stage and stage.id == id and stage.man and id ~= "me" then stage.man:SetAttribute("Suit", suit(id).id .. ":" .. kind(id)) return end
+	-- краска и модель сначала докачиваются, белым никто ничего не увидит
+	local src = g.kind == "gun" and { RS.GunArt:FindFirstChild(id) } or g.kind == "supply" and { RS.GunArt:FindFirstChild(Goods.Supply[id]) } or id == "me" and { RS.SuitArt:FindFirstChild(mine():match("^[^:]+")), RS.GunArt:FindFirstChild(Prof.gun()) } or g.kind == "suit" and { RS.SuitArt:FindFirstChild(suit(id).id), RS.GunArt:FindFirstChild(HELD[id] or "ak74m") } or {}
+	if #src > 0 and not warm[id] then
+		local l = {}
+		for _, m in src do for _, d in m:GetDescendants() do if d:IsA("MeshPart") or d:IsA("SurfaceAppearance") then table.insert(l, d) end end end
+		local done = false
+		task.spawn(function() pcall(CP.PreloadAsync, CP, l) done = true end)
+		local t = os.clock()
+		while not done and os.clock() - t < 8 do
+			if os.clock() - t > 0.2 and n == token then clear() Menu.busy(true) end
+			task.wait(0.05)
+		end
+		if n ~= token then return end
+		warm[id] = true
+	end
+	Menu.busy(false)
+	local f = Instance.new("Folder") f.Name = "Вещь"
+	f.Parent = workspace
+	local s = g.kind == "machine" and stageMachine(id, f) or g.kind == "gun" and stageGun(id, 1, f) or (g.kind == "suit" or id == "me") and stageMan(id, f) or g.kind == "supply" and stageGun(Goods.Supply[id], g.n, f)
+	if n ~= token or not s then f:Destroy() return end
+	clear()
+	s.folder, s.id = f, id stage = s
+	zoom = 1 angle = g.kind == "machine" and 0.7 or (g.kind == "suit" or id == "me") and -0.35 or 0.45
+	s.dx = id == "me" and -97 or 75
+	s.place(angle)
+end
+
+function Menu.start()
+	local ev = RS:WaitForChild("Shop")
+	local gui = Ui.gui("Ангар", 15) gui.Enabled = false
+	-- прозрачный лист на весь экран: крутить вещь; Modal отпускает мышь
+	local sheet = Ui.new("TextButton", gui, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Modal = true })
+	-- звание
+	local rk = Ui.dock(gui, 0, 0, 14, 58, 330, 72) Ui.plate(rk, "feed", 0, 0, 330, 72)
+	Ui.img(rk, "k_rank", 20, 16, 40, 40, { ZIndex = 2 })
+	local rkName = Ui.text(rk, "", 70, 15, 240, 24, { max = 21, left = true, heavy = true, z = 2 })
+	local _, rkBar = Ui.bar(rk, 70, 42, 150, 14, { ZIndex = 2 })
+	local rkNum = Ui.text(rk, "", 226, 40, 84, 17, { max = 14, right = true, color = C.dim, z = 2 })
+	-- жетоны
+	local tk = Ui.dock(gui, 1, 0, -14, 14, 250, 57) Ui.plate(tk, "feed", 0, 0, 250, 57)
+	Ui.img(tk, "k_dog", 20, 12, 33, 33, { ZIndex = 2 })
+	local coins = Ui.text(tk, "", 60, 13, 172, 31, { max = 27, right = true, heavy = true, color = C.amber, z = 2 })
+	-- в бой
+	local go = Ui.dock(gui, 0.5, 0, 0, 14, 300, 68)
+	Ui.button(go, "В бой", 0, 0, 300, 68, function() Menu.show(false) end, true)
+	-- пока вещь везут со склада
+	local wt = Ui.dock(gui, 0.5, 0.5, -60, 0, 300, 65) Ui.plate(wt, "feed", 0, 0, 300, 65) wt.Visible = false
+	Ui.text(wt, "Везут со склада", 24, 15, 252, 34, { max = 24, z = 2 })
+	function Menu.busy(v) wt.Visible = v end
+	-- разделы
+	local side = Ui.dock(gui, 0, 0.5, 14, -20, 214, 334)
+	local tabSet = {}
+	for i, t in TABS do local _, _, set = Ui.button(side, t[2], 0, (i - 1) * 56, 214, 48.7, function() Menu.pick(t[1]) end) tabSet[t[1]] = set end
+	Ui.button(side, "Свой прицел", 0, #TABS * 56, 214, 48.7, function() Sight.show(true) end)
+	Prof.build(gui)
+	-- карточка вещи
+	local card = Ui.dock(gui, 1, 0.5, -14, -8, 372, 474) Ui.plate(card, "card", 0, 0, 372, 474, { button = true })
+	local info = Ui.box(card, 0, 0, 372, 474)
+	local title = Ui.text(info, "", 48, 47, 276, 32, { max = 30, left = true, heavy = true, z = 2 })
+	local about = Ui.text(info, "", 48, 82, 276, 52, { max = 17, left = true, low = true, color = C.dim, z = 2 }) about.TextWrapped = true about.TextYAlignment = Enum.TextYAlignment.Top
+	local rows = {}
+	for i = 1, 4 do
+		local y = 140 + (i - 1) * 28
+		local a = Ui.text(info, "", 48, y, 90, 22, { max = 17, left = true, z = 2 })
+		local b, set = Ui.bar(info, 140, y + 3, 94, 16, { ZIndex = 2 })
+		local n = Ui.text(info, "", 238, y, 86, 22, { max = 17, right = true, z = 2 })
+		rows[i] = { a, b, n, set }
+	end
+	local swatch = Ui.box(info, 48, 202, 276, 46)
+	local swName = Ui.text(info, "", 48, 250, 276, 20, { max = 16, left = true, color = C.dim, z = 2 })
+	local coin = Ui.img(info, "k_dog", 48, 282, 32, 32, { ZIndex = 2 })
+	local price = Ui.text(info, "", 84, 282, 104, 32, { max = 28, left = true, heavy = true, color = C.amber, z = 2 })
+	local lock = Ui.img(info, "k_lock", 190, 285, 26, 26, { ZIndex = 2 })
+	local need = Ui.text(info, "", 218, 286, 106, 24, { max = 16, right = true, z = 2 })
+	local wearOn = false
+	local buyB, buyT, buySet = Ui.button(info, "", 44, 322, 284, 49, function() Menu.main() end, true)
+	local rbB, rbT = Ui.button(info, "", 44, 375, 284, 47, function() Menu.robux() end)
+	-- прокачка: те же рамки, другой лист
+	local list = Ui.box(card, 0, 0, 372, 474) list.Visible = false
+	local mode, pickUp = "info", 1
+	local uTitle = Ui.text(list, "", 48, 47, 276, 30, { max = 26, left = true, heavy = true, z = 2 })
+	local uXp = Ui.text(list, "", 48, 78, 276, 20, { max = 17, left = true, color = C.amber, z = 2 })
+	local uRow = {}
+	for i = 1, 6 do
+		local y = 104 + (i - 1) * 30
+		local b = Ui.new("TextButton", list, { Position = UDim2.fromOffset(44, y), Size = UDim2.fromOffset(284, 28), BackgroundColor3 = C.amber, BackgroundTransparency = 1, BorderSizePixel = 0, Text = "", AutoButtonColor = false, ZIndex = 2 })
+		local n = Ui.text(b, "", 6, 3, 128, 22, { max = 17, left = true, z = 3 })
+		local pip = {}
+		for k = 1, 4 do pip[k] = Ui.box(b, 140 + (k - 1) * 19, 8, 15, 12, { ZIndex = 3, BackgroundTransparency = 0 }) Ui.new("UIStroke", pip[k], { Thickness = 1, Color = C.ink }) end
+		local v = Ui.text(b, "", 222, 3, 56, 22, { max = 17, right = true, z = 3 })
+		b.Activated:Connect(function() pickUp = i Menu.fresh() end)
+		uRow[i] = { b = b, n = n, pip = pip, v = v }
+	end
+	local uText = Ui.text(list, "", 48, 287, 276, 20, { max = 16, left = true, low = true, color = C.dim, z = 2 })
+	local uCost = Ui.text(list, "", 48, 303, 276, 19, { max = 16, left = true, low = true, z = 2 })
+	local uB, uT, uSet = Ui.button(list, "", 44, 324, 284, 48, function() if Menu.can then ev:FireServer("up", Menu.id, pickUp) end end, true)
+	local urB, urT = Ui.button(list, "", 44, 375, 284, 47, function() ev:FireServer("boost", Menu.id, pickUp) end)
+	local tabs = Ui.box(card, 0, -49, 372, 46)
+	local _, _, t1 = Ui.button(tabs, "Описание", 0, 0, 182, 44, function() mode = "info" Menu.fresh() end, true)
+	local _, t2T, t2 = Ui.button(tabs, "Прокачка", 190, 0, 182, 44, function() mode = "ups" Menu.fresh() end)
+	local function freshUps(id, own)
+		local l = Ups.list(id)
+		local s = Ups.of(me, id)
+		tabs.Visible = #l > 0
+		if #l == 0 then mode = "info" end
+		t1(mode == "info") t2(mode == "ups")
+		t2T.Text = Ui.up("Прокачка ") .. math.floor(Ups.done(id, s) * 100 + 0.5) .. " %"
+		info.Visible, list.Visible = mode == "info", mode == "ups"
+		if mode == "info" then return end
+		pickUp = math.min(pickUp, #l)
+		local have = me:GetAttribute("ix_" .. id) or 0
+		uTitle.Text = Ui.up(nameOf(id))
+		uXp.Text = Ui.up("Опыт " .. (Cat.By[id] and "машины " or "оружия ")) .. Goods.num(have)
+		for i, r in uRow do
+			local u = l[i]
+			r.b.Visible = u ~= nil
+			if not u then continue end
+			local lv = Ups.level(s, i)
+			local on = i == pickUp
+			r.b.BackgroundTransparency = on and 0.05 or 1
+			r.n.Text = Ui.up(u.name) r.n.TextColor3 = on and C.ink or C.bone r.v.TextColor3 = on and C.ink or lv > 0 and C.green or C.dim
+			for _, t in { r.n, r.v } do local st = t:FindFirstChildOfClass("UIStroke") if st then st.Enabled = not on end end
+			r.v.Text = lv > 0 and (u.k > 0 and "+" or "-") .. math.abs(u.k * lv) .. " %" or "0 %"
+			for k, z in r.pip do z.BackgroundColor3 = k <= lv and (on and C3(56, 104, 38) or C3(142, 190, 84)) or on and C3(176, 122, 34) or C3(38, 42, 38) end
+		end
+		local u, lv = l[pickUp], Ups.level(s, pickUp) + 1
+		uText.Text = "Ступень " .. math.min(lv, Ups.MAX) .. ": " .. u.text .. " " .. (u.k > 0 and "+" or "-") .. math.abs(u.k) .. " %"
+		if lv > Ups.MAX then uText.Text = "Улучшено полностью" uCost.Text = "" uT.Text = Ui.up("Готово") uSet(false) urB.Visible = false Menu.can = false return end
+		local xp, coin, rb = Ups.cost(id, lv)
+		local cash = me:GetAttribute("coin") or 0
+		uCost.Text = "Нужно: " .. Goods.num(xp) .. " опыта и " .. Goods.num(coin) .. " жетонов"
+		uCost.TextColor3 = have >= xp and cash >= coin and C.green or C.red
+		Menu.can = own and have >= xp and cash >= coin
+		uT.Text = Ui.up(not own and "Сначала открой" or have < xp and "Ещё " .. Goods.num(xp - have) .. " опыта" or cash < coin and "Не хватает жетонов" or "Улучшить")
+		uSet(Menu.can)
+		urB.Visible = own and (Goods.Boost[rb] > 0 or STUDIO)
+		urT.Text = Ui.up("Сразу за ") .. rb .. " " .. utf8.char(0xE002)
+	end
+	-- лента вещей внизу
+	local belt = Ui.dock(gui, 0.5, 1, 0, -10, 1252, 126)
+	local roll = Ui.new("ScrollingFrame", belt, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5, ScrollBarImageColor3 = C.amber, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.new(), ElasticBehavior = Enum.ElasticBehavior.Never })
+	local cells = {}
+
+	local function money(id) local g = Goods.By[id] return g.price > 0 and Goods.num(g.price) or "" end
+	local function cellState(id, q)
+		local own = Goods.By[id].kind ~= "supply" and owned(id)
+		local far = not own and rank() < Goods.By[id].rank
+		q.lock.Visible = far
+		q.cost.Text = own and "" or money(id) q.coin.Visible = not own
+		q.name.Position = UDim2.fromOffset(16, own and 72 or 63)
+		q.pic.ImageColor3 = own and C.white or far and C3(120, 122, 118) or C3(205, 205, 200)
+		Ui.set(q.f, id == Menu.id and "slotwOn" or "slotw")
+	end
+	local note, noteT = nil, 0
+	local function fresh()
+		local id = Menu.id
+		local g = Goods.By[id]
+		local n, k = Goods.rank(me:GetAttribute("xp") or 0)
+		rkName.Text = Ui.up(Goods.Ranks[n][2]) rkBar(k, C.amber)
+		rkNum.Text = Goods.Ranks[n + 1] and Goods.num(me:GetAttribute("xp") or 0) .. " / " .. Goods.num(Goods.Ranks[n + 1][1]) or ""
+		coins.Text = Goods.num(me:GetAttribute("coin") or 0)
+		title.Text = Ui.up(nameOf(id))
+		about.Text = TEXT[id] or g.kind == "suit" and suit(id).text or ""
+		local st = stats(id)
+		about.Size = UDim2.fromOffset(276, #st == 0 and 120 or 52)
+		for i, r in rows do
+			local q = st[i]
+			r[1].Visible, r[2].Visible, r[3].Visible = q ~= nil, q ~= nil, q ~= nil
+			if q then r[1].Text, r[3].Text = Ui.up(q[1]), Ui.up(q[3]) r[4](q[2], C.bone) end
+		end
+		-- расцветки
+		for _, c in swatch:GetChildren() do c:Destroy() end
+		swName.Text = ""
+		if g.kind == "suit" then
+			for i, q in suit(id).kinds do
+				local on = q.id == kind(id)
+				local b = Ui.new("TextButton", swatch, { Position = UDim2.fromOffset((i - 1) * 54 + 2, 2), Size = UDim2.fromOffset(44, 40), BackgroundColor3 = q.tone, BorderSizePixel = 0, Text = "", AutoButtonColor = false, ZIndex = 2 })
+				Ui.new("UIStroke", b, { Thickness = on and 3 or 1.5, Color = on and C.amber or C.ink, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+				b.Activated:Connect(function() kindOf[id] = q.id put(id) fresh() end)
+				if on then swName.Text = Ui.up("Расцветка: " .. q.name) end
+			end
+		end
+		local own = g.kind ~= "supply" and owned(id)
+		local far = rank() < g.rank
+		coin.Visible, price.Visible = not own, not own
+		price.Text = money(id)
+		lock.Visible = not own and far
+		need.Text = own and Ui.up("Есть у тебя") or far and Ui.up(Goods.Ranks[g.rank][2]) or ""
+		need.TextColor3 = own and C.green or C.red
+		local main = ""
+		if own then
+			if g.kind == "machine" then main = "Выехать"
+			elseif g.kind == "suit" then local w = me:GetAttribute("suit") == suit(id).id .. ":" .. kind(id) main = w and "Надето" or "Надеть" wearOn = w
+			else main = "Клавиша " .. Guns.By[id].slot end
+		else main = far and "Нужно звание" or (me:GetAttribute("coin") or 0) < g.price and "Не хватает " .. Goods.num(g.price - (me:GetAttribute("coin") or 0)) or "Купить" end
+		if note and os.clock() < noteT then main = note end
+		buyT.Text = Ui.up(main)
+		local can = own and (g.kind == "machine" or g.kind == "suit" and not wearOn) or not own and main == "Купить"
+		buySet(can)
+		rbB.Visible = not own and g.rb > 0 and (g.product > 0 or STUDIO)
+		rbT.Text = Ui.up("Сразу за ") .. g.rb .. " " .. utf8.char(0xE002)
+		for i, q in cells do cellState(i, q) end
+		freshUps(id, own)
+	end
+	Menu.fresh = fresh
+	local function say(s) note, noteT = s, os.clock() + 1.6 fresh() task.delay(1.65, function() if Menu.open and os.clock() >= noteT then note = nil fresh() end end) end
+	function Menu.main()
+		local id, g = Menu.id, Goods.By[Menu.id]
+		if g.kind ~= "supply" and owned(id) then
+			if g.kind == "machine" then ev:FireServer("go", id)
+			elseif g.kind == "suit" then RS.Suit:FireServer(suit(id).id .. ":" .. kind(id)) end
+		elseif rank() >= g.rank and (me:GetAttribute("coin") or 0) >= g.price then ev:FireServer("buy", id) end
+	end
+	function Menu.robux()
+		local g = Goods.By[Menu.id]
+		if g.product > 0 then MP:PromptProductPurchase(me, g.product) elseif STUDIO then ev:FireServer("try", Menu.id) end
+	end
+	function Menu.choose(id) Menu.id = id fresh() task.spawn(put, id) end
+	function Menu.pick(tab, id)
+		Menu.tab = tab
+		for t, set in tabSet do set(t == tab) end
+		local who = tab == "profile"
+		Prof.show(who) card.Visible, belt.Visible, rk.Visible = not who, not who, not who
+		if who then task.spawn(put, "me") return end
+		roll:ClearAllChildren() table.clear(cells)
+		local l = lists(tab)
+		local w = 196
+		local x0 = math.max(0, (1252 - #l * w) / 2)
+		for i, q in l do
+			local f = Ui.plate(roll, "slotw", x0 + (i - 1) * w + 3, 0, 190, 113, { button = true, ZIndex = 2 })
+			local g = Goods.By[q]
+			local art = g.kind == "machine" and "v_" .. q or g.kind == "gun" and "g_" .. q or g.kind == "supply" and "g_" .. Goods.Supply[q] or "u_" .. suit(q).id .. "_" .. kind(q)
+			local pic = Ui.img(f, art, 20, 15, 150, 48, { ZIndex = 3 })
+			if g.kind == "suit" then pic.ImageRectOffset, pic.ImageRectSize = Vector2.new(20, 40), Vector2.new(360, 235) end
+			cells[q] = { f = f, pic = pic, name = Ui.text(f, nameOf(q), 16, 63, 158, 17, { max = 15, z = 3 }), lock = Ui.img(f, "k_lock", 154, 15, 20, 20, { ZIndex = 4 }), coin = Ui.img(f, "k_dog", 56, 81, 15, 15, { ZIndex = 3 }), cost = Ui.text(f, "", 75, 81, 80, 15, { max = 14, left = true, color = C.amber, z = 3 }) }
+			f.Activated:Connect(function() if Menu.id ~= q then Menu.choose(q) end end)
+		end
+		roll.CanvasSize = UDim2.fromOffset(#l * w > 1252 and #l * w or 0, 0) local n = table.find(l, id or l[1]) or 1
+		task.defer(function() roll.CanvasPosition = Vector2.new(math.max(0, (n - 3.7) * w) * roll.AbsoluteSize.X / math.max(roll.Size.X.Offset, 1252), 0) end)
+		Menu.choose(id or l[1])
+	end
+	ev.OnClientEvent:Connect(function(what, r, id)
+		if what ~= "buy" or not Menu.open then return end
+		if r == "ok" then say("Куплено") Ui.pop(card, 0.96) elseif r == "up" then fresh() Ui.pop(card, 0.96) elseif r == "coin" then say("Не хватает жетонов") elseif r == "rank" then say("Нужно звание") elseif r == "wait" then say("Подожди немного") elseif r == "no" then say("Сейчас нельзя") end
+	end)
+	me.AttributeChanged:Connect(function() if Menu.open and Menu.tab ~= "profile" then fresh() end end)
+
+	-- ---------- камера ----------
+	local drag, last = false, nil
+	sheet.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then drag = true last = i.Position end end)
+	UIS.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then drag = false end end)
+	UIS.InputChanged:Connect(function(i)
+		if not Menu.open or Sight.open then return end
+		if drag and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+			local d = i.Position - last last = i.Position
+			angle += d.X * 0.008 lift = math.clamp(lift + d.Y * 0.004, 0.02, 0.62) spinAt = os.clock() + 1.6
+		end
+	end)
+	sheet.InputChanged:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseWheel then zoom = math.clamp(zoom * (i.Position.Z > 0 and 0.9 or 1.11), 0.55, 1.35) end end)
+	local function frame(dt)
+		if not stage then return end
+		if os.clock() > spinAt and not drag then angle += dt * math.pi * 2 / 26 end
+		stage.place(angle) Room.turn(angle)
+		local v = cam.ViewportSize
+		local k = math.min(v.X / 1280, v.Y / 760)
+		local f = v.Y / (2 * math.tan(math.rad(FOV / 2))) / k -- точек экрана на единицу
+		local want = math.max(f * stage.size / 640, f * stage.tall / 400) * zoom
+		if stage.fresh ~= true then stage.fresh = true dist, mid = want * 1.12, stage.mid end
+		dist += (want - dist) * math.min(dt * 7, 1)
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.FieldOfView = FOV
+		cam.CFrame = CF(Room.at + mid) * CFrame.Angles(-lift, 0, 0) * CF(stage.dx / f * dist, -14 / f * dist, dist)
+		cam.Focus = CF(Room.at + mid)
+		Room.focus(dist, stage.size * 0.7 + 1)
+	end
+	local first = true
+	function Menu.show(on, quiet)
+		if on == Menu.open then return end
+		local c = me.Character
+		if on and c and c:GetAttribute("In") then return end
+		Menu.open = on
+		gui.Enabled = on
+		if on then
+			Sight.show(false)
+			Gun.setOff(true)
+			Room.light(true)
+			ev:FireServer("hangar", true)
+			for _, g in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat } do pcall(SG.SetCoreGuiEnabled, SG, g, false) end
+			if first then first = false Menu.pick(Menu.tab, Menu.id) elseif Menu.tab == "profile" then Menu.pick("profile") else Menu.choose(Menu.id) end
+			if not workspace:GetAttribute("hangar") then task.delay(2.6, function() workspace:SetAttribute("hangar", true) end) end
+			Run:BindToRenderStep("hangar", Enum.RenderPriority.Camera.Value + 5, frame)
+		else
+			Run:UnbindFromRenderStep("hangar")
+			token += 1 clear()
+			Room.light(false)
+			for _, g in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat } do pcall(SG.SetCoreGuiEnabled, SG, g, true) end
+			cam.CameraType = Enum.CameraType.Custom cam.FieldOfView = 70
+			if not quiet then ev:FireServer("hangar", false) end
+			if not (me.Character and me.Character:GetAttribute("In")) then Gun.setOff(false) end
+		end
+	end
+	-- выехал на машине или погиб: ангар закрывается сам
+	local function watch(ch) ch:GetAttributeChangedSignal("In"):Connect(function() if ch:GetAttribute("In") and Menu.open then Menu.show(false, true) Gun.setOff(true) cam.CameraType = Enum.CameraType.Scriptable end end) end
+	me.CharacterAdded:Connect(function(ch) watch(ch) if Menu.open then ch:WaitForChild("HumanoidRootPart", 8) task.wait(0.6) ev:FireServer("hangar", true) Gun.setOff(true) end end)
+	if me.Character then watch(me.Character) end
+	UIS.InputBegan:Connect(function(i, gp)
+		if i.KeyCode ~= Enum.KeyCode.H or gp or Sight.open then return end
+		if Menu.open then Menu.show(false) elseif not Gun.off then Menu.show(true) end
+	end)
+	-- кнопка на экране бойца
+	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка ангара", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
+	local ob = Ui.dock(open, 1, 0, -14, 112, 196, 44.6)
+	local b = Ui.button(ob, "Ангар", 0, 0, 196, 44.6, function() Menu.show(true) end)
+	b:FindFirstChildOfClass("TextLabel").Size = UDim2.fromOffset(120, 30) b:FindFirstChildOfClass("TextLabel").Position = UDim2.fromOffset(56, 7)
+	Ui.tag(b, "H", 24, 11, 22, { ZIndex = 2 })
+	Run.Heartbeat:Connect(function() open.Enabled = not Menu.open and not Gun.off and not Sight.open end)
+	if STUDIO then
+		local t = Instance.new("BindableFunction") t.Name = "MenuTest" t.Parent = RS
+		t.OnInvoke = function(cmd, a, b2) if cmd == "show" then Menu.show(a) elseif cmd == "pick" then Menu.pick(a, b2) elseif cmd == "kind" then kindOf[a] = b2 put(a) fresh() elseif cmd == "ups" then mode = a pickUp = b2 or 1 fresh() elseif cmd == "main" then Menu.main() elseif cmd == "robux" then Menu.robux() elseif cmd == "look" then angle, lift, spinAt = a, b2, os.clock() + 1e6 end return Menu.id, gui.Enabled end
+	end
+	-- при входе в игру сразу ангар (в Studio для проверок отключается признаком NoHangar)
+	task.spawn(function()
+		while not workspace:GetAttribute("loaded") or not me:GetAttribute("shop") or not me.Character do task.wait(0.1) end
+		if not RS:GetAttribute("NoHangar") then Menu.show(true) end
+	end)
+end
+return Menu

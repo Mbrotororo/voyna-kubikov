@@ -12,6 +12,7 @@ for _, d in s:GetChildren() do d:Destroy() end
 L:ClearAllChildren()
 L.ClockTime = 14.3 L.GeographicLatitude = -40 L.Brightness = 3.1 L.EnvironmentDiffuseScale = 0.45 L.EnvironmentSpecularScale = 1 L.GlobalShadows = true
 L.Ambient = Color3.fromRGB(92, 88, 82) L.OutdoorAmbient = Color3.fromRGB(140, 134, 126) L.ColorShift_Top = Color3.fromRGB(38, 28, 12) L.ShadowSoftness = 0.15 L.ExposureCompensation = 0.1
+pcall(function() L.LightingStyle = Enum.LightingStyle.Realistic L.PrioritizeLightingQuality = true end) -- настоящие тени и отражения
 local a = Instance.new("Atmosphere") a.Density = 0.26 a.Offset = 0.15 a.Color = Color3.fromRGB(214, 210, 200) a.Decay = Color3.fromRGB(150, 138, 122) a.Glare = 0.2 a.Haze = 1.6 a.Parent = L
 local sk = Instance.new("Sky") sk.Parent = L
 local c = Instance.new("ColorCorrectionEffect") c.Contrast = 0.08 c.Saturation = 0.08 c.Parent = L

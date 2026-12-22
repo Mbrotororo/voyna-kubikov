@@ -1,0 +1,77 @@
+-- Ангар и выезд: пока игрок в ангаре, его боец ждёт в стороне от боя; «В бой» возвращает к точке появления, «Выехать» ставит машину и сажает за руль.
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local Run = game:GetService("RunService")
+local Cat = require(RS.Shared.Catalog)
+local Goods = require(RS.Shared.Goods) :: any
+local Map = require(RS.Shared.Map)
+local Ground = require(RS.Shared.Ground)
+local Shop = require(script.Parent.Shop)
+local Machine = require(script.Parent.Machine)
+local Go = { order = 65 }
+local V = Vector3.new
+local mine: { [Player]: { id: number, t: number } } = {}
+
+local function man(p: Player) local c = p.Character local h = c and c:FindFirstChildOfClass("Humanoid") local r = c and c:FindFirstChild("HumanoidRootPart") return h and h.Health > 0 and r and c or nil, r, h end
+-- свободное место вдоль дороги у точки появления
+local function free(): CFrame
+	for i = 1, 24 do
+		local x = Map.Spawn.X + (i % 2 == 0 and -1 or 1) * (6 + math.ceil(i / 2) * 15)
+		local at = V(x, 0, Map.Spawn.Z - 6)
+		local ok = true
+		for _, m in Machine.All do if (m.cf.Position - at).Magnitude < 24 then ok = false end end
+		for _, p in Players:GetPlayers() do local _, r = man(p) if r and (r.Position - at).Magnitude < 9 then ok = false end end
+		if ok then return CFrame.new(x, Ground.height(at.X, at.Z), at.Z) * CFrame.Angles(0, x > Map.Spawn.X and -math.pi / 2 or math.pi / 2, 0) end
+	end
+	return CFrame.new(Map.Spawn)
+end
+-- уйти в ангар или выйти из него
+function Go.hangar(p: Player, on: boolean): boolean
+	local c, r, h = man(p)
+	if not c then return false end
+	if on then
+		if c:GetAttribute("In") or c:GetAttribute("Hangar") then return false end
+		if h.Health < h.MaxHealth and not Run:IsStudio() then return false end -- раненым из боя не уйти
+		c:SetAttribute("Hangar", true)
+		r.Anchored = true
+		c:PivotTo(CFrame.new(p.UserId % 997 * 12, 3600, 0))
+	elseif c:GetAttribute("Hangar") then
+		c:PivotTo(CFrame.new(Map.Spawn + V(math.random(-9, 9), 1, math.random(-5, 5))))
+		r.Anchored = false
+		c:SetAttribute("Hangar", nil)
+	end
+	return true
+end
+function Go.start()
+	Shop.hangar = Go.hangar
+	-- на чём игрок сейчас воюет: туда и идёт опыт прокачки
+	Shop.using = function(p: Player): string?
+		local c = p.Character
+		local m = c and c:GetAttribute("In") and Machine.All[c:GetAttribute("In")]
+		return m and m.kind or c and c:GetAttribute("Gun")
+	end
+	Shop.go = function(p: Player, kind: any)
+		local g = type(kind) == "string" and Goods.By[kind]
+		if not g or g.kind ~= "machine" or not Cat.By[kind] or not Shop.owns(p, kind) then return "no" end
+		local was = mine[p]
+		if was and os.clock() - was.t < (Run:IsStudio() and 1 or 25) then return "wait" end
+		local c = man(p)
+		if not c or c:GetAttribute("In") then return "no" end
+		-- у каждого одна машина: прежняя пустая уезжает
+		if was and Machine.All[was.id] and not next(Machine.All[was.id].seats) then Machine.remove(was.id) end
+		local cf = free()
+		local id = Machine.spawn(kind, cf, c:GetAttribute("Side") or "red", p:GetAttribute("up_" .. kind))
+		if not id then return "no" end
+		mine[p] = { id = id, t = os.clock() }
+		Go.hangar(p, false)
+		c:PivotTo(cf * CFrame.new(-10, 4, 0))
+		task.wait(0.1)
+		Machine.enter(p, id)
+		return "ok"
+	end
+	Players.PlayerRemoving:Connect(function(p)
+		local w = mine[p] mine[p] = nil
+		if w and Machine.All[w.id] then task.delay(60, function() local m = Machine.All[w.id] if m and not next(m.seats) then Machine.remove(w.id) end end) end
+	end)
+end
+return Go
