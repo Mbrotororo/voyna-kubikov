@@ -1,2 +1,3 @@
 #!/bin/bash
-cd "$(dirname "$0")"; ./st.sh get_console_output '{}' | sed 's/\\n/\n/g' | grep -iE "attempt|error|Script '|not a valid|Line|warn|nil|Infinite" | grep -v ContentId | tail -10 | cut -c1-240
+# ошибки из игры без шума про картинки
+cd "$(dirname "$0")"; echo 'local r=game.ReplicatedStorage:FindFirstChild("Журнал") return r and r.Value or "нет журнала"' > _e.luau; ./lua.sh _e.luau Client | tail -40 | cut -c1-400

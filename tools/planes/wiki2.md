@@ -1,0 +1,96 @@
+## mig23 (Mikoyan-Gurevich MiG-23)
+- crew: 1 sat on a Mikoyan KM-1M ejection seat
+- length m: 16.7
+- span m: 13.965
+- height m: 4.82
+- max speed mach: | cruise speed kmh =
+- hardpoints: 2 × fuselage, 2 × wing glove and 2 × wing pylons
+- hardpoint missiles: ***[[Air-to-air missile]]s: ****8 × [[R-60 (missile)|R-60]] or 4 x [[R-73 (missile)|R-73]] ****2 × [[R-23 (missile)|R-23 or R-24/24M]] ****2 × [[K-13 (missile)|R-13M or R-13M1]] ****4 × [[K-13 (missile)|R-3S]] ***[[Air-to-surface missile]]s: ****[[Kh-23 Grom]]
+- hardpoint bombs: Up to 500&nbsp;kg (1,100 lb) bombs per hardpoint
+- hardpoint rockets: *** [[S-5 rocket|S-5]] *** [[S-8 rocket|S-8M]] *** [[S-24 rocket|S-24B]]
+- картинки: Flag_of_Angola.svg, Flag_of_Ethiopia.svg, Flag_of_Libya.svg, Flag_of_North_Korea_(2026–present).svg, Flag_of_Sudan.svg, Flag_of_Afghanistan_(1980-1987).svg, Flag_of_Afghanistan_(1980–1987).svg, Flag_of_Algeria.svg, Flag_of_Belarus.svg, Flag_of_Bulgaria.svg, Flag_of_Côte_d'Ivoire.svg, Flag_of_Cuba.svg
+## mig25 (Mikoyan-Gurevich MiG-25)
+- crew: 1
+- length m: 23.82
+- span m: 14.01
+- height m: 6.1
+- max speed kmh: 3000
+- missiles: ** 4 × [[R-40 (missile)|R-40]]R [[air-to-air missile]]s with 15 g launch overload ** 2 × [[R-40 (missile)|R-40]]T [[air-to-air missile]]s with 15 g launch overload, only on inboard pylon ** 4 × [[R-40 (missile)|R-40]]RD [[air-to-air missile]]s with 15 g launch overload and improved range (MiG-25PD) ** 2 × [[R-40 (missile)|R-40]]TD [[air-to-air missile]]s with 15 g launch overload and improved range, only on inboard pylon (MiG-25PD) ** 4 × [[R-60 (missile)|R-60/R-60M]] dogfight air-to-air missiles (MiG-25PD){{citation needed|date=December 2025}} ** 4 × [[R-60 (missile)|R-60/R-60M]] dogfight air-to-air missiles + 2 x [[R-40 (missile)|R-40]]RD [[air-to-air missile]]s (MiG-25PD){{citation needed|date=December 2025}} | avionics = *Smerch-A2 radar based on vacuum tube electronics, for early and late MiG-25P, with up to 120 km of radar scanning distance (40 / 80 / 120 km) (50–70 km tracking fig
+- картинки: Mikoyan-Gurevich_Ye-152_and_Ye-152M_top-view_silhouette_comparison.jpg, Edit-clear.svg, Flag_of_Algeria.svg, Flag_of_Armenia.svg, Flag_of_Bulgaria.svg, Flag_of_Belarus.svg, Flag_of_India.svg, Flag_of_Iraq_(1963-1991).svg, Flag_of_Iraq_(1963–1991).svg, Flag_of_Kazakhstan.svg, Flag_of_Libya_(1977–2011).svg, Flag_of_Russia.svg
+## mig27 (Mikoyan MiG-27)
+- crew: 1
+- length m: 17.08
+- span m: 13.97
+- height m: 5
+- max speed kmh: 1885
+- max speed mach: 
+- guns: **1 × [[30 mm caliber|30 mm]] [[Gryazev-Shipunov GSh-6-30]] [[rotary cannon]], 300 rounds, or, can be modified in a workshop to: **1 × [[23×115mm|23 mm]] [[Gryazev-Shipunov GSh-23]] [[autocannon]], 200 rounds. **Alternatively, a basic maintenance kit can be carried in place of a gun pod.
+- hardpoints: 1 × centerline, 4 × fuselage and 2 × wing glove pylons
+- hardpoint missiles: ***[[Air-to-air missiles]]: ****[[R-60 (missile)|R-60]]M ***[[Air-to-surface missile]]s: ****[[Kh-23 Grom|Kh-23]]M ****[[Kh-25]]ML ****[[Kh-29]]L/ML/T/D ***[[Anti-radiation missile]]s: ****[[Kh-25#Variants|Kh-27]]PS ****[[Kh-31]]P (MiG-27K, evaluation only)
+- hardpoint bombs: ***[[Unguided bomb|Dumb bombs]] ****[[FAB-100]] ****[[FAB-250]] ****[[FAB-500]] ***Fragmentation / HE bombs ****[[OFAB-100-120]] ****[[OFAB-250-270]] ***[[Incendiary device|Incendiary Bombs]] ****[[ZAB-100-175]] ****[[ZAB-250-200]] ***Flare bombs ****[[SAB-100]] ****[[SAB-250-200]] ***[[Television guidance|TV-guided bombs]] ****[[KAB-500Kr]] ***[[Laser-guided bombs]] ****[[KAB-500L]] ***[[Fuel-air bomb]]s ****[[FAB-500#Variants|ODAB-500S]] ****[[FAB-500#Variants|ODAB-500P]] ****[[KAB-500-OD]]
+- hardpoint rockets: ***[[S-5 rocket|S-5]] ***[[S-8 rocket|S-8]] ***[[S-25 (rocket)|S-25]] ***[[S-24 rocket|S-24]]
+- картинки: Question_book-new.svg, Flag_of_Afghanistan_(1987–1992).svg, Flag_of_Belarus.svg, Flag_of_India.svg, Flag_of_Kazakhstan.svg, Flag_of_Russia.svg, Flag_of_Sri_Lanka.svg, Flag_of_Ukraine.svg, Flag_of_the_Soviet_Union.svg, Mikoyan_MiG-27_3-view.svg, Commons-logo.svg
+## mig29 (Mikoyan MiG-29)
+- crew: 1
+- length m: 17.32
+- span m: 11.36
+- height m: 4.73
+- max speed mach: 2.3+
+- guns: 1 × [[30 mm caliber|30 mm]] [[Gryazev-Shipunov GSh-30-1]] [[autocannon]]. Originally held 150 rounds, reduced to 100 on later variants.
+- hardpoints: 7 × hardpoints (6 × underwing, 1 × fuselage)
+- hardpoint missiles: *** 2-4 × [[R-27 (air-to-air missile)|R-27]]R/ER/T/ET/P/EP [[air-to-air missile]]s *** 6 × [[R-60 (missile)|R-60]]/[[R-60 (missile)|R-60M]] AAMs *** 6 × [[R-73 (missile)|R-73]] AAMs (later variants also carry the R-73M, R-74 and R-74M) *** 4 × [[Astra (missile)|Astra]] ([[Indian Air Force]]) *** [[Rampage (missile)|Rampage]] ([[Indian Air Force]]) *** [[AGM-88 HARM]] (Integration by [[Ukrainian Air Force]] during the [[2022 Russian invasion of Ukraine]]) *** 2 × [[Kh-29]]T/TE (MiG-29SMT, MiG-29M/M2, MiG-29K/KR and MiG-35 only) *** 6 × [[R-77 (missile)|R-77]] (MiG-29S, MiG-29M/M2 & MiG-29K only) *** 2 × [[CM-400]] ([[Serbian Air Force and Air Defence|Serbian Air Force]] MiG-29SM)
+- hardpoint bombs: *** 6 × 665 kg bombs *** 4 × [[FAB-500]]-M62 500kg general purpose bomb *** 4 × [[FAB-250]]-M62 250kg general purpose bomb *** 4 × [[BETAB-500]] 500kg concrete piercing bomb *** 4 × [[KMGU]]-AO2/PTAB munitions dispenser *** 4 × [[RBK-500]]-PTAB/255-PTAB 500kg cluster bomb *** 4 × [[RBK-250]]-PTAB/275-AO 250kg cluster bomb *** 4 x [[LS PGB|LS-6]] precision-guided bomb kit ([[Serbian Air Force and Air Defence|Serbian Air Force]] MiG-29SM) *** [[Smart Anti-Airfield Weapon]] (Indian MiG-29s)
+- hardpoint rockets: *** [[S-5 rocket|S-5]] *** [[S-8 rocket|S-8]] *** [[S-24 rocket|S-24]]
+- картинки: Pugachev_Cobra.svg, Romanian_Mig_29_Fulcrums,_lined_up_on_the_taxiway_of_MK_Airfield.jpg, Flag_of_Algeria.svg, Flag_of_Azerbaijan.svg, Flag_of_Bangladesh.svg, Flag_of_Belarus.svg, Flag_of_Bulgaria.svg, Flag_of_Egypt.svg, Flag_of_India.svg, Flag_of_Libya.svg, Flag_of_Mongolia.svg, Flag_of_Myanmar.svg
+## mig31 (Mikoyan MiG-31)
+- crew: 2 (pilot and weapons systems officer)
+- length m: 22.62
+- span m: 13.456
+- height m: 6.456
+- max speed kmh: 3000
+- max speed mach: | cruise speed kmh = 2500
+- guns: 1 × [[23×115mm|23 mm]] [[Gryazev-Shipunov GSh-6-23]]M [[rotary cannon]] with 260 rounds.
+- hardpoints: 4 × semi-recessed under the fuselage and 4 × underwing pylons with capacity of up to 9,000 kg (20,000 lb) of ordnance{{citation needed|date=October 2022}}
+- hardpoint missiles: [[Air-to-air missile]]s: ** 4 × [[R-33 (missile)|R-33]] ** 2 × [[R-40 (missile)|R-40]]RD/TD ** 4 × [[R-60 (missile)|R-60]]MK ** 4 × [[R-73 (missile)|R-73]] ** 4 × [[R-77 (missile)|R-77]] ** 4 × [[R-37 (missile)|R-37]]M (MiG-31BM only) ** 4 × [[R-77 (missile)|R-77]]M (MiG-31BM only) * [[Air-to-surface missile]]s: ** 4 × [[Kh-58]]UShKE [[anti-radiation missile]] ** 1 × [[Kh-47M2 Kinzhal]] hypersonic [[air-launched ballistic missile]]
+- картинки: Flag_of_Russia.svg, Flag_of_the_Soviet_Union.svg, Flag_of_Kazakhstan.svg, Mikoyan_MiG-31_3-view.svg, Commons-logo.svg, OOjs_UI_icon_edit-ltr-progressive.svg
+## mig35 (Mikoyan MiG-35)
+- crew: 1 or 2
+- length m: 17.3
+- span m: 12
+- height m: 4.7
+- max speed mach: 2.25
+- guns: 1 × [[30 mm caliber|30 mm]] [[Gryazev-Shipunov GSh-30-1]] [[autocannon]] with 100 rounds
+- hardpoints: 9 hardpoints
+- hardpoint missiles: ***[[Air-to-air missile]]s: ****[[R-73 (missile)|R-73]] ****[[R-77]] ***[[Air-to-surface missile]]s: ****[[Kh-25|Kh-25 MAE]] ****[[Kh-29#Variants|Kh-29L/TE]] ****[[Kh-38|Kh-38ME]] **** [[Kh-38#Variants|Kh-38 Grom-E1]] ***[[Anti-radiation missile]]s: ****4 × [[Kh-31]]PD ***[[Anti-ship missile]]s: ****4 × [[Kh-31]]AD
+- hardpoint bombs: ***[[KAB-500KR]] TV-guided bomb ***[[KAB-500L]] [[laser-guided bomb]] ***[[KAB-500L#KAB-500S-E|KAB-500S-E]] [[GLONASS]] [[guided bomb]]
+- hardpoint rockets: ***[[S-8 rocket|S-8]] ***[[S-13 rocket|S-13]] ***[[S-25 (rocket)|S-25]]L (LD) laser-guided variant ***[[S-25 (rocket)|S-25]]-O with fragmentation warhead and radio proximity fuze ***[[S-24 rocket|S-24]]
+- картинки: Flag_of_Russia.svg, Commons-logo.svg
+## f4 (McDonnell Douglas F-4 Phantom II)
+- crew: 2
+- length m: 19.2
+- span m: 11.7
+- height m: 5
+- max speed kmh: 2370
+- max speed mach: 2.23
+- картинки: Cscr-featured.svg, McDonnell_Douglas_F-4E_Phantom_II_3-view.svg, McDonnell_Douglas_F-4K_Phantom_3-line_drawing.png, McDonnell_F-4C_Phantom_II_3-view_line_drawing.png, McDonnell_Douglas_F-4E_Phantom_II_3-view_line_drawing_(manual).png, Information_icon4.svg, Flag_of_Greece.svg, Flag_of_Iran.svg, Flag_of_Turkey.svg, Flag_of_Australia_(converted).svg, Flag_of_Egypt.svg, Flag_of_Germany.svg
+## b2 (Northrop B-2 Spirit)
+- crew: 2: pilot (left seat) and mission commander (right seat)
+- length m: 21.0
+- length ft: 69
+- length in: | length note =
+- span m: 52.4
+- span ft: 172
+- span in: | span note =
+- height m: 5.18
+- height ft: 17
+- height in: | height note =
+- max speed kmh: 1,010
+- картинки: Extended-protection-shackle.svg, B2_silhouette.JPG, Northrop_B-2_3-view_line_drawing.png, Commons-logo.svg, OOjs_UI_icon_edit-ltr-progressive.svg
+## tu160 (Tupolev Tu-160)
+- crew: 4 (pilot, co-pilot, bombardier, defensive systems officer)
+- length m: 54.1
+- span m: 55.7
+- height m: 13.1
+- max speed kmh: 2220
+- max speed mach: 2.05
+- картинки: Extended-protection-shackle.svg, Flag_of_Russia.svg, Flag_of_the_Soviet_Union.svg, Flag_of_Ukraine.svg, Ту-160_3-view_graphic.svg, Tupolev_Tu-160_3-view_graphic.svg, Commons-logo.svg, OOjs_UI_icon_edit-ltr-progressive.svg

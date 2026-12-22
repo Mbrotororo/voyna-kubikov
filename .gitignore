@@ -1,7 +1,7 @@
 shots/
 place/*
 !place/start.rbxlx
-tools/studio/_*.luau
+tools/studio/_*
 tools/studio/args_*.json
 tools/studio/studio.id
 tools/studio/sync_cache.json
@@ -12,3 +12,12 @@ tools/studio/shot_*.jpg
 tools/guns/ref/
 *.blend
 *.blend1
+art/guns/*
+!art/guns/*.json
+!art/guns/tex
+art/guns/tex/*
+!art/guns/tex/ids.json
+!art/guns/lift
+art/guns/lift/*
+!art/guns/lift/ids.json
+tools/studio/a_*.json

@@ -71,3 +71,49 @@ def fase(o, w, seg=2, sharp=40):
     e = [q for q in bm.edges if q.is_manifold and q.calc_face_angle(0) > math.radians(sharp)]; bmesh.ops.bevel(bm, geom=e, offset=w, offset_type="OFFSET", segments=seg, profile=.5, affect="EDGES", clamp_overlap=True)
     for f in bm.faces: f.smooth = True
     bm.to_mesh(o.data); bm.free(); o.data.set_sharp_from_angle(angle=math.radians(32)); return o
+
+
+def crv(P, closed=True, sharp=58, n=4):
+    """Плавная кривая через точки: пологие повороты скругляются, острые углы остаются."""
+    P = [V(p) for p in P]; N_ = len(P); D = []
+    for i in range(N_):
+        a, b = (P[i] - P[i - 1]) if closed or i else None, (P[(i + 1) % N_] - P[i]) if closed or i < N_ - 1 else None
+        D.append((a.normalized() if a else None, b.normalized() if b else None))
+    ok = [d[0] is not None and d[1] is not None and d[0].angle(d[1], 0) < math.radians(sharp) for d in D]; o = []
+    for i in range(N_ if closed else N_ - 1):
+        j = (i + 1) % N_; p, q = P[i], P[j]; L = (q - p).length; u = (q - p).normalized()
+        a = (D[i][0] + D[i][1]).normalized() if ok[i] else u; b = (D[j][0] + D[j][1]).normalized() if ok[j] else u; o.append(p)
+        if max(a.angle(u, 0), b.angle(u, 0)) < math.radians(3): continue
+        for k in range(1, n): t = k / n; o.append(p * (2 * t ** 3 - 3 * t * t + 1) + q * (3 * t * t - 2 * t ** 3) + a * L * (t ** 3 - 2 * t * t + t) + b * L * (t ** 3 - t * t))
+    return [tuple(q) for q in (o if closed else o + [P[-1]])]
+
+
+_prism, _tube = prism, tube
+def prism(g, p, pts, hw, x0=0.0, bevel=.03, seg=2, taper=None, smooth=None):
+    if smooth or smooth is None and (p in ("polyd", "plum", "wood", "rubber", "chk", "chkp") and bevel >= .045 or p == "hole" and len(pts) >= 8): pts = crv(pts)
+    return _prism(g, p, pts, hw, x0, bevel, seg, taper)
+def tube(g, p, pts, r, n=12):
+    if len(pts) >= 4 and not isinstance(r, (list, tuple)): pts = crv(pts, False, 100, 4)
+    elif len(pts) >= 4 and isinstance(r, (list, tuple)): q = crv([(*V(a), b) for a, b in zip(pts, r)], False, 100, 3) if False else None
+    return _tube(g, p, pts, r, n)
+
+
+def loop(g, p, x, y0, y1, z0, z1, r=.05, t=.012, n=4):
+    """Выдавленная рамка на боку: скруглённый прямоугольник из тонкого валика."""
+    a = rr((y1 - y0) / 2, z0, z1, r, n, (y0 + y1) / 2); return _tube(g, p, [(x, *q) for q in a] + [(x, *a[0]), (x, *a[1])], t, 6)
+
+
+def patron(g, x, y, z, r, L, c, up=None):
+    """Патрон вдоль ствола: y донышко, L гильза, c пуля."""
+    lathe(g, "brass", [(y, r * .92), (y - .006, r), (y - .012, r), (y - .016, r * .86), (y - .026, r * .96), (y - L * .76, r * .9), (y - L * .88, r * .66), (y - L, r * .64)], z, x, 14); lathe(g, "copper", [(y - L + .01, r * .6), (y - L - c * .4, r * .58), (y - L - c * .8, r * .34), (y - L - c, r * .08)], z, x, 12)
+
+
+def belt(g, path, y, r, L, c, n):
+    """Лента патронов по пути (x, z) со звеньями."""
+    Q = [V((a, b)) for a, b in crv(path, False, 100, 6)]; S_ = [0]
+    for a, b in zip(Q, Q[1:]): S_.append(S_[-1] + (b - a).length)
+    for i in range(n):
+        s = S_[-1] * i / (n - 1); k = next(j for j in range(1, len(S_)) if S_[j] >= s - 1e-6); q = Q[k - 1].lerp(Q[k], (s - S_[k - 1]) / max(1e-6, S_[k] - S_[k - 1])); patron(g, q.x, y, q.y, r, L, c)
+        for f in (.3, .52): lathe(g, "gun", [(y - L * f, r * 1.0), (y - L * f - .01, r * 1.12), (y - L * f - .07, r * 1.12), (y - L * f - .08, r)], q.y, q.x, 14)
+        if i: box(g, "gun", ((q.x + w.x) / 2, y - L * .45, (q.y + w.y) / 2), (.03, .12, .03), None, 0)
+        w = q

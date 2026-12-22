@@ -9,12 +9,13 @@ for d in (OUT, TEX, PREV, GLB): os.makedirs(d, exist_ok=True)
 pi = math.pi
 # имя: цвет, шероховатость, металл, цвет потёртости, сила потёртости
 PAL = {
- "steel": ((44, 45, 48), .4, .9, (150, 152, 158), .7), "gun": ((26, 27, 29), .48, .8, (120, 122, 128), .8), "bolt": ((150, 152, 156), .28, 1, (226, 228, 232), .5),
- "poly": ((23, 24, 25), .62, 0, (66, 68, 70), .5), "polyd": ((17, 18, 19), .74, 0, (50, 52, 54), .4), "plum": ((44, 26, 28), .5, 0, (92, 62, 62), .5),
- "rubber": ((16, 16, 17), .92, 0, (40, 40, 42), .4), "hole": ((5, 5, 6), .9, 0, (5, 5, 6), 0), "brass": ((190, 138, 58), .28, 1, (246, 214, 140), .5), "copper": ((172, 92, 52), .3, 1, (236, 170, 120), .5),
+ "steel": ((84, 86, 90), .36, .85, (176, 178, 184), .7), "gun": ((52, 54, 58), .44, .6, (138, 140, 146), .7), "bolt": ((150, 152, 156), .28, 1, (226, 228, 232), .5),
+ "poly": ((42, 43, 45), .6, 0, (80, 82, 84), .45), "polyd": ((33, 34, 36), .7, 0, (66, 68, 70), .4), "plum": ((76, 27, 22), .34, 0, (140, 70, 56), .4), "chk": ((36, 37, 39), .66, 0, (76, 78, 80), .4), "chkp": ((72, 26, 21), .4, 0, (136, 66, 52), .4), "boxg": ((44, 66, 48), .52, 0, (98, 120, 98), .5), "tin": ((74, 80, 52), .55, .25, (158, 158, 148), .8),
+ "rubber": ((28, 28, 29), .92, 0, (40, 40, 42), .4), "hole": ((5, 5, 6), .9, 0, (5, 5, 6), 0), "brass": ((190, 138, 58), .28, 1, (246, 214, 140), .5), "copper": ((172, 92, 52), .3, 1, (236, 170, 120), .5),
  "mark": ((206, 208, 200), .7, 0, (206, 208, 200), 0), "red": ((160, 26, 24), .5, 0, (200, 90, 80), .3),
  "olive": ((70, 76, 46), .66, .1, (128, 132, 92), .6), "olived": ((50, 56, 34), .7, .1, (104, 108, 74), .5), "tan": ((166, 138, 96), .66, 0, (210, 184, 142), .6),
- "wood": ((118, 62, 28), .46, 0, (178, 118, 66), .5), "woodl": ((156, 104, 58), .56, 0, (200, 150, 100), .5), "lens": ((26, 58, 96), .04, .2, (26, 58, 96), 0),
+ "wood": ((128, 58, 22), .36, 0, (182, 112, 58), .4), "woodl": ((156, 104, 58), .56, 0, (200, 150, 100), .5), "lens": ((26, 58, 96), .04, .2, (26, 58, 96), 0),
+ "glove": ((74, 68, 54), .92, 0, (112, 104, 84), .35), "gloved": ((34, 33, 32), .72, 0, (70, 68, 64), .4), "sleeve": ((92, 96, 68), .95, 0, (126, 130, 98), .25), "sleeved": ((74, 78, 54), .95, 0, (110, 114, 84), .3),
  "glass": ((72, 96, 60), .1, 0, (120, 150, 110), .2), "cloth": ((176, 164, 138), .95, 0, (200, 190, 168), .2), "orange": ((206, 92, 24), .5, .1, (240, 160, 100), .5), "yellow": ((206, 160, 32), .5, .1, (240, 210, 120), .5), "white": ((214, 214, 208), .6, 0, (190, 190, 186), .3),
 }
 MATS = {}; PARTS = {}
@@ -154,7 +155,15 @@ def nodes():
         occ = math_("ADD", math_("MULTIPLY", math_("POWER", ao.outputs["AO"], 1.5), .68), .32); cc = N.new("ShaderNodeCombineColor"); [L.new(occ, cc.inputs[i]) for i in range(3)]; c = mix(1.0, c, cc.outputs[0], "MULTIPLY")
         r = math_("ADD", math_("SUBTRACT", rg, math_("MULTIPLY", edge, .14)), math_("MULTIPLY", math_("SUBTRACT", n1.outputs["Fac"], .5), .22), True)
         mt = math_("ADD", me, math_("MULTIPLY", edge, .8 if me > .3 else 0), True)
-        L.new(bev.outputs[0], pr.inputs["Normal"]); m["o"] = 1
+        # фактура: насечка, волокна дерева, мелкая зернистость пластика и краски
+        sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0]); hgt, force = n2.outputs["Fac"], .05 if n.startswith(("poly", "boxg", "tin", "olive", "rubber")) else .018
+        if n.startswith("chk"):
+            wv = lambda sg: math_("ABSOLUTE", math_("SINE", math_("MULTIPLY", math_("ADD", sep.outputs["Y"], math_("MULTIPLY", sep.outputs["Z"], sg)), 96), 0), 0)
+            hgt = math_("MINIMUM", wv(.62), wv(-.62)); force = .3; c = mix(math_("MULTIPLY", math_("SUBTRACT", 1, hgt), .55, True), c, lin([x * .45 for x in col]))
+        if n.startswith("wood"):
+            mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (9, .55, 9); L.new(tc.outputs["Object"], mp.inputs["Vector"]); g1 = N.new("ShaderNodeTexNoise"); g1.inputs["Scale"].default_value = 3.2; g1.inputs["Detail"].default_value = 9; g1.inputs["Distortion"].default_value = 1.1; L.new(mp.outputs[0], g1.inputs["Vector"])
+            gr = math_("MULTIPLY", math_("SUBTRACT", g1.outputs["Fac"], .4), 4.2, True); c = mix(math_("MULTIPLY", math_("SUBTRACT", 1, gr), .6, True), c, lin([x * .42 for x in col])); hgt, force = gr, .04
+        bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = min(1, force * 2); bp.inputs["Distance"].default_value = .012; L.new(hgt, bp.inputs["Height"]); L.new(bev.outputs[0], bp.inputs["Normal"]); L.new(bp.outputs[0], pr.inputs["Normal"]); m["o"] = 1
         NET[n] = dict(t=t, out=out, em=em, pr=pr, img=img, col=c, rgh=r, met=mt)
 
 
@@ -181,6 +190,7 @@ def finish(gid, args, px=1024):
         o = bpy.context.view_layer.objects.active; o.name = o.data.name = gid + "_" + g; O[g] = o
     lo = [min(v.co[i] for o in O.values() for v in o.data.vertices) for i in range(3)]; hi = [max(v.co[i] for o in O.values() for v in o.data.vertices) for i in range(3)]
     print("GUN", gid, "длина %.0f высота %.0f ширина %.0f мм" % ((hi[1] - lo[1]) * 100, (hi[2] - lo[2]) * 100, (hi[0] - lo[0]) * 100), {g: sum(len(p.vertices) - 2 for p in o.data.polygons) for g, o in O.items()})
+    import json; json.dump({"parts": {g: [[(min(v.co[i] for v in o.data.vertices) + max(v.co[i] for v in o.data.vertices)) / 2 for i in range(3)], [max(v.co[i] for v in o.data.vertices) - min(v.co[i] for v in o.data.vertices) for i in range(3)]] for g, o in O.items()}, "lo": lo, "hi": hi}, open("%s/%s.json" % (GLB, gid), "w"))
     nodes()
     if "quick" in args:
         for n, q in NET.items(): col, rg, me = PAL[n][:3]; b = q["pr"]; b.inputs["Base Color"].default_value = [(x / 255) ** 2.2 for x in col] + [1]; b.inputs["Roughness"].default_value = rg; b.inputs["Metallic"].default_value = me; q["t"].links.new(b.outputs[0], q["out"].inputs[0])
@@ -209,10 +219,10 @@ def finish(gid, args, px=1024):
     # кадры: правый бок точно сбоку (сверять с фото), три четверти справа и слева
     sc.render.engine = "BLENDER_EEVEE_NEXT"; sc.eevee.taa_render_samples = 20; sc.view_settings.view_transform = "Standard"
     if not sc.world: sc.world = bpy.data.worlds.new("w")
-    sc.world.use_nodes = True; bg = sc.world.node_tree.nodes["Background"]; bg.inputs[0].default_value = (.8, .85, .92, 1); bg.inputs[1].default_value = 1.1
+    sc.world.use_nodes = True; bg = sc.world.node_tree.nodes["Background"]; bg.inputs[0].default_value = (.66, .7, .76, 1); bg.inputs[1].default_value = 1.0
     for e, en, an in (((40, 0, -60), 4.5, 6), ((55, 0, 130), 2.4, 20), ((120, 0, -90), 1.2, 30)): l = bpy.data.lights.new("s", "SUN"); l.energy = en; l.angle = math.radians(an); q = bpy.data.objects.new("s", l); q.rotation_euler = [math.radians(x) for x in e]; sc.collection.objects.link(q)
     cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.objects.link(cam); sc.camera = cam
-    c = V([(a + b) / 2 for a, b in zip(lo, hi)]); L = max(hi[1] - lo[1], (hi[2] - lo[2]) * 2.2)
+    c = V([(a + b) / 2 for a, b in zip(lo, hi)]); L = max(hi[1] - lo[1], (hi[2] - lo[2]) * 2.2, (hi[0] - lo[0]) * 1.7)
     def shot(n, d, w, h, ortho=None, at=c):
         sc.render.resolution_x, sc.render.resolution_y = w, h; cam.data.type = "ORTHO" if ortho else "PERSP"
         if ortho: cam.data.ortho_scale = ortho

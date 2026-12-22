@@ -1,0 +1,254 @@
+-- Оружие на сервере: патроны, темп стрельбы, проверка попаданий, взрывы, гранаты, лечение.
+-- Игрок сам считает полёт пули и сообщает, куда попал, сервер проверяет и решает. Для ботов: Gun.join(модель), Gun.take, Gun.shoot, Gun.man.
+local RS = game:GetService("ReplicatedStorage")
+local CS = game:GetService("CollectionService")
+local Guns = require(RS.Shared.Guns)
+local World = require(script.Parent.World)
+local Vox = require(RS.Shared.Vox)
+local Health = require(script.Parent.GunHealth)
+local Gun = { order = 50, ARMOR = 15 } -- ARMOR: силовую броню берёт только пробитие от 15 мм (снайперки) и взрыв
+local V = Vector3.new
+type State = { gun: string, ammo: { [string]: number }, spare: { [string]: number }, count: { [string]: number }, shots: { [number]: any }, next: number, busy: number }
+local S: { [Model]: State } = {}
+Gun.S = S
+local out = {} -- события за тик, уходят всем одной пачкой
+local Fx, Ammo
+local mines = {}
+
+local function push(...) table.insert(out, { ... }) end
+Gun.push = push
+local function root(m: Model): BasePart? return m:FindFirstChild("HumanoidRootPart") :: BasePart? end
+local function alive(m: Model): boolean local h = m and m:FindFirstChildOfClass("Humanoid") return h ~= nil and h.Health > 0 end
+
+function Gun.join(m: Model)
+	local s = { gun = "", ammo = {}, spare = {}, count = {}, shots = {}, next = 0, busy = 0 }
+	for _, g in Guns.List do s.ammo[g.id] = g.mag s.spare[g.id] = g.spare s.count[g.id] = g.count end
+	S[m] = s
+	m.Destroying:Once(function() S[m] = nil end)
+	return s
+end
+local function tell(m: Model)
+	local p = game.Players:GetPlayerFromCharacter(m)
+	local s = S[m]
+	if p and s then Ammo:FireClient(p, s.ammo, s.spare, s.count) end
+end
+Gun.tell = tell
+function Gun.take(m: Model, id: string)
+	local s = S[m]
+	if not s or not (Guns.By[id] or id == "") then return end
+	s.gun = id s.busy = 0
+	m:SetAttribute("Gun", id) m:SetAttribute("Act", nil)
+end
+
+-- урон бойцу. pen: пробитие пули, взрыв передаёт 999
+function Gun.man(m: Model, limb: string, dmg: number, pen: number, by: Model?, part: BasePart?, at: Vector3?, dir: Vector3?): number
+	if not alive(m) then return 0 end
+	if m:GetAttribute("Armor") == "power" and pen < Gun.ARMOR then push("ping", part, at, dir) return 0 end
+	local d = dmg * (pen < 900 and Guns.LimbK[limb] or 1)
+	local n, dead = Health.hurt(m, limb, d, by and by.Name)
+	if part and at then push("blood", part, part.CFrame:PointToObjectSpace(at), dir or V(0, 0, 1), math.floor(d)) end
+	local p = by and game.Players:GetPlayerFromCharacter(by)
+	if p and n > 0 then Fx:FireClient(p, { { "mark", limb == "head", dead } }) end
+	return n
+end
+function Gun.boom(pos: Vector3, r: number, dmg: number, burn: boolean, by: Model?)
+	push("boom", pos, r)
+	World.blast(pos, r, burn)
+	for _, m in CS:GetTagged("Man") do
+		local h = root(m)
+		if h and alive(m) then
+			local d = (h.Position - pos).Magnitude
+			local R = r * 2.6
+			if d < R then
+				local k = 1 - d / R
+				local limb = k > 0.6 and "body" or ({ "lleg", "rleg", "larm", "rarm" })[math.random(1, 4)]
+				local part = m:FindFirstChild(Guns.Wrap[limb]) :: BasePart?
+				Gun.man(m, limb, dmg * k, 999, by, part or h, (part or h).Position, (h.Position - pos).Unit)
+			end
+		end
+	end
+end
+
+-- стены от пуль: каждый кубик копит урон и вылетает
+local HARD = { 200, 200, 280, 130, 90, 150, 12, 420, 260, 80, 100, 280 }
+local wear, wearN = {}, 0
+local function wall(pos: Vector3, dmg: number)
+	for id, o in World.Objs do
+		local l = pos - o.at
+		if l.X > -1 and l.Y > -1 and l.Z > -1 and l.X < o.b.nx + 1 and l.Y < o.b.ny + 1 and l.Z < o.b.nz + 1 then
+			local x, y, z = l.X // 1, l.Y // 1, l.Z // 1
+			local mat = Vox.get(o.b, x, y, z)
+			if mat == 0 then continue end
+			local key = id .. ":" .. x .. ":" .. y .. ":" .. z
+			local w = (wear[key] or 0) + dmg
+			if w >= (HARD[mat % 64] or 200) then
+				wear[key] = nil
+				World.blast(V(o.at.X + x + 0.5, o.at.Y + y + 0.5, o.at.Z + z + 0.5), dmg >= 400 and 1.3 or 0.7, false)
+			else
+				if not wear[key] then wearN += 1 end
+				wear[key] = w
+				if wearN > 4000 then wear = {} wearN = 0 end
+			end
+			return
+		end
+	end
+end
+Gun.wall = wall
+
+-- выстрел: from откуда, dir куда, seed разброс дроби
+function Gun.shoot(m: Model, id: string, seq: number, from: Vector3, dir: Vector3, seed: number): boolean
+	local s, g = S[m], Guns.By[id]
+	if not s or not g or s.gun ~= id or not alive(m) or not g.mag then return false end
+	local t = os.clock()
+	local step = 60 / (g.rpm or 60)
+	if t < s.next - math.min(step * 0.5, 0.12) or t < s.busy or (s.ammo[id] or 0) <= 0 then return false end
+	local h = root(m)
+	if not h or (h.Position - from).Magnitude > 14 or dir ~= dir or math.abs(dir.Magnitude - 1) > 0.02 then return false end
+	s.next = math.max(s.next, t - step) + step
+	s.ammo[id] -= 1
+	s.shots[seq] = { t = t, g = g, from = from, dir = dir, left = g.pellets or 1 }
+	push("shot", m, id, from, dir, seed)
+	return true
+end
+
+function Gun.start()
+	Fx = Instance.new("RemoteEvent") Fx.Name = "GunFx" Fx.Parent = RS
+	Ammo = Instance.new("RemoteEvent") Ammo.Name = "GunAmmo" Ammo.Parent = RS
+	local act = Instance.new("RemoteEvent") act.Name = "GunAct" act.Parent = RS
+	local look = Instance.new("UnreliableRemoteEvent") look.Name = "GunLook" look.Parent = RS
+	local function add(p: Player)
+		local function on(ch) Gun.join(ch) task.defer(tell, ch) end
+		p.CharacterAdded:Connect(on)
+		if p.Character then on(p.Character) end
+	end
+	game.Players.PlayerAdded:Connect(add)
+	for _, p in game.Players:GetPlayers() do add(p) end
+
+	local num = function(x) return type(x) == "number" and x == x end
+	local vec = function(x) return typeof(x) == "Vector3" and x == x end
+	local A = {}
+	function A.take(m, s, id) if type(id) == "string" then Gun.take(m, id) end end
+	function A.shot(m, s, id, seq, from, dir, seed) if type(id) == "string" and num(seq) and vec(from) and vec(dir) and num(seed) then if not Gun.shoot(m, id, seq, from, dir, seed) then tell(m) end end end
+	-- попадание: man боец или nil, part имя части тела
+	function A.hit(m, s, seq, pos, man, part)
+		local q = num(seq) and s.shots[seq]
+		if not q or not vec(pos) then return end
+		local g = q.g
+		local t = os.clock() - q.t
+		if q.left <= 0 or t > (g.kind == "launch" and 9 or 4) then s.shots[seq] = nil return end
+		q.left -= 1
+		local d = pos - q.from
+		if d.Magnitude > 6 and d.Unit:Dot(q.dir) < (g.pellets and 0.97 or g.kind == "launch" and 0.8 or 0.985) then return end
+		if d.Magnitude > g.speed * (t + 0.35) * 1.1 + 20 then return end
+		if g.kind == "launch" then Gun.boom(pos, g.r, g.dmg, true, m) return end
+		if typeof(man) == "Instance" and man:IsA("Model") and CS:HasTag(man, "Man") and type(part) == "string" and Guns.Limb[part] and man ~= m then
+			local p = man:FindFirstChild(part)
+			if p and p:IsA("BasePart") and (p.Position - pos).Magnitude < 9 then
+				local far = math.clamp(1 - (d.Magnitude / Guns.M - 60) / (g.pellets and 60 or 900), 0.35, 1)
+				Gun.man(man, Guns.Limb[part], g.dmg * far, g.pen, m, p, p.CFrame:PointToWorldSpace(p.CFrame:PointToObjectSpace(pos)), q.dir)
+			end
+		elseif not man then wall(pos, g.wall or 30) end
+	end
+	function A.reload(m, s, id)
+		local g = Guns.By[id]
+		if not g or s.gun ~= id or not g.mag or s.ammo[id] >= g.mag or s.spare[id] <= 0 then return end
+		m:SetAttribute("Act", "reload") 
+		s.busy = os.clock() + g.reload * 0.75
+		task.delay(g.reload * 0.75, function()
+			if S[m] ~= s or s.gun ~= id or not alive(m) then return end
+			local n = math.min(g.style == "pump" and 1 or g.mag - s.ammo[id], s.spare[id])
+			s.ammo[id] += n s.spare[id] -= n
+			m:SetAttribute("Act", nil)
+			tell(m)
+		end)
+	end
+	-- бросок гранаты: полёт считает бросивший, взрыв подтверждает сервер
+	function A.throw(m, s, id, seq, from, dir)
+		local g = Guns.By[id]
+		local h = root(m)
+		if not g or g.kind ~= "throw" or s.gun ~= id or (s.count[id] or 0) <= 0 or not num(seq) or not vec(from) or not vec(dir) or not h or (h.Position - from).Magnitude > 14 then return end
+		if os.clock() < s.next then return end
+		s.next = os.clock() + 0.6
+		s.count[id] -= 1
+		s.shots[seq] = { t = os.clock(), g = g, from = from, dir = dir, left = 1, nade = true }
+		push("shot", m, id, from, dir.Unit, 0)
+		tell(m)
+	end
+	function A.land(m, s, seq, pos)
+		local q = num(seq) and s.shots[seq]
+		if not q or not q.nade or not vec(pos) then return end
+		s.shots[seq] = nil
+		if (pos - q.from).Magnitude > 260 then return end
+		if q.g.id == "rgd5" then Gun.boom(pos, q.g.r, q.g.dmg, false, m)
+		elseif q.g.id == "m18" then push("smoke", pos, 24)
+		else
+			push("fire", pos, 11)
+			World.blast(pos, q.g.r, true)
+			task.spawn(function()
+				for _ = 1, 22 do
+					task.wait(0.5)
+					for _, z in CS:GetTagged("Man") do local h = root(z) if h and ((h.Position - pos) * V(1, 0, 1)).Magnitude < 4.6 and math.abs(h.Position.Y - pos.Y) < 6 then Gun.man(z, "none", q.g.dmg / 2, 999, m) end end
+				end
+			end)
+		end
+	end
+	function A.melee(m, s, id, pos, man, part)
+		local g = Guns.By[id]
+		local h = root(m)
+		if not g or g.kind ~= "melee" or s.gun ~= id or not vec(pos) or not h or (h.Position - pos).Magnitude > 15 or os.clock() < s.next then return end
+		s.next = os.clock() + g.use * 0.8
+		if typeof(man) == "Instance" and man:IsA("Model") and CS:HasTag(man, "Man") and Guns.Limb[part] then
+			local p = man:FindFirstChild(part)
+			if p and p:IsA("BasePart") and (p.Position - pos).Magnitude < 6 then Gun.man(man, Guns.Limb[part], g.dmg, id == "hammer" and 6 or 3, m, p, pos, (pos - h.Position).Unit) end
+		elseif g.r then World.blast(pos, g.r, false) end
+	end
+	function A.heal(m, s, id, limb, who)
+		local g = Guns.By[id]
+		if not g or g.kind ~= "heal" or s.gun ~= id or (s.count[id] or 0) <= 0 then return end
+		local to = m
+		if typeof(who) == "Instance" and who:IsA("Model") and CS:HasTag(who, "Man") and root(who) and root(m) and (root(who).Position - root(m).Position).Magnitude < 9 then to = who end
+		m:SetAttribute("Act", id)
+		s.busy = os.clock() + g.use * 0.9
+		task.delay(g.use * 0.88, function()
+			if S[m] ~= s or s.gun ~= id or not alive(m) or m:GetAttribute("Act") ~= id then return end
+			m:SetAttribute("Act", nil)
+			local ok = true
+			if id == "bandage" then ok = Health.bandage(to, limb) else Health.medkit(to) end
+			if ok then s.count[id] -= 1 end
+			tell(m)
+		end)
+	end
+	function A.stop(m, s) m:SetAttribute("Act", nil) end
+	function A.mine(m, s, pos, n)
+		local g = Guns.By.tm62
+		local h = root(m)
+		if s.gun ~= "tm62" or (s.count.tm62 or 0) <= 0 or not vec(pos) or not vec(n) or not h or (h.Position - pos).Magnitude > 12 then return end
+		s.count.tm62 -= 1
+		local art = RS:FindFirstChild("GunArt")
+		if art then
+			local x = art.tm62:Clone() x.Name = "Мина"
+			x.WorldPivot = CFrame.new() x:PivotTo(CFrame.new(pos + n * 0.1) * CFrame.Angles(0, math.random() * 6, 0)) x.Parent = workspace
+			table.insert(mines, { x = x, pos = pos, by = m })
+		end
+		tell(m)
+	end
+	function A.aim(m, s, on) m:SetAttribute("Aim", on == true or nil) end
+	Gun.mines = mines
+
+	act.OnServerEvent:Connect(function(p, kind, ...)
+		local m = p.Character
+		local s = m and S[m]
+		local f = type(kind) == "string" and A[kind]
+		if f and s and alive(m) then f(m, s, ...) end
+	end)
+	look.OnServerEvent:Connect(function(p, a) local m = p.Character if m and num(a) then m:SetAttribute("Pitch", math.clamp(math.round(a * 20) / 20, -1.5, 1.5)) end end)
+	task.spawn(function()
+		while true do
+			task.wait(0.06)
+			if #out > 0 then local l = out out = {} Fx:FireAllClients(l) end
+			local t = os.clock()
+			for _, s in S do for k, q in s.shots do if t - q.t > 12 then s.shots[k] = nil end end end
+		end
+	end)
+end
+return Gun
