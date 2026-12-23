@@ -50,8 +50,8 @@ function Feed.start()
 	RS:WaitForChild("Feed").OnClientEvent:Connect(row)
 	Feed.row = row
 	-- в ангаре ленту не показываем
-	local function see() gui.Enabled = not me:GetAttribute("Hangar") and not (me.Character and me.Character:GetAttribute("Hangar")) end
-	local function hook(c) c:GetAttributeChangedSignal("Hangar"):Connect(see) see() end
+	local function see() gui.Enabled = not me:GetAttribute("Hangar") and not (me.Character and (me.Character:GetAttribute("Hangar") or me.Character:GetAttribute("Hall"))) end
+	local function hook(c) c:GetAttributeChangedSignal("Hangar"):Connect(see) c:GetAttributeChangedSignal("Hall"):Connect(see) see() end
 	me.CharacterAdded:Connect(hook) if me.Character then hook(me.Character) end
 end
 return Feed

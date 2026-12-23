@@ -6,7 +6,7 @@ local L = game:GetService("Lighting")
 local Flags = require(script.Parent.Flags)
 local World = { at = Vector3.new(9000, 60, 0), pad = Vector3.new(0, 0, -226) } -- pad: где стоит круг для самолётов
 local V, CF, C3, rad = Vector3.new, CFrame.new, Color3.fromRGB, math.rad
-local home: Folder
+local home: Model
 local floor: Part, seams: Folder
 local steps = {}
 local near = {} -- что убирать, если на круге большая машина: { деталь, расстояние до круга }
@@ -31,7 +31,8 @@ local function put(name, x, z, yaw, y, s)
 end
 local function flag(x, z, side)
 	put("pole", x, z)
-	table.insert(steps, (Flags.new(home, at * CF(x, 0, z), side)))
+	local step = Flags.new(home, at * CF(x, 0, z), side)
+	table.insert(steps, function(t) step(t, at * CF(x, 0, z)) end)
 end
 -- красный огонёк на высоком: вспыхивает раз в полторы секунды
 local lamps = 0
@@ -87,7 +88,7 @@ local function birds()
 end
 function World.build()
 	if home then return home end
-	home = Instance.new("Folder") home.Name = "Аэродром"
+	home = Instance.new("Model") home.Name = "Аэродром" home.WorldPivot = at
 	art, plan = RS:WaitForChild("BaseArt", 20), require(RS.Shared.BasePlan) :: any
 	-- бетон одним куском: на отдельных плитах свет ложится полосами
 	floor = part(V(2048, 2, 2048), CF(0, -1, 0), C3(116, 108, 105), Enum.Material.Concrete)
@@ -104,13 +105,13 @@ function World.build()
 	-- трава за стеной до холмов
 	for i = -1, 1 do part(V(1400, 2, 900), CF(i * 1400, -1.4, -486 - 450), C3(50, 56, 28), Enum.Material.Grass) end
 	-- постройки
-	for _, z in { -196, -272 } do put("shelter", -196, z, -90) end
-	for _, x in { -168, -88 } do put("shelter", x, -432, 180) end
-	put("shelter", 208, -300, 90)
+	for _, z in { -196, -272 } do for _, n in { "shelter", "sgate" } do put(n, -196, z, -90) end end
+	for _, x in { -168, -88 } do for _, n in { "shelter", "sgate" } do put(n, x, -432, 180) end end
+	for _, n in { "shelter", "sgate" } do put(n, 208, -300, 90) end
 	put("tower", 96, -432, 0, 0, 1.15) put("hut", 186, -432, 90) put("hut", 204, -226, 90) put("tanks", 214, -150, 20)
 	put("radar", 14, -434, 20)
 	local top, tc, base = put("radartop", 14, -434, 40, 11.5)
-	if top then local o = base:ToObjectSpace(tc) table.insert(steps, function(t) top.CFrame = base * CFrame.Angles(0, t * 0.55, 0) * o end) end
+	if top then local o, rel = base:ToObjectSpace(tc), at:ToObjectSpace(base) table.insert(steps, function(t) top.CFrame = at * rel * CFrame.Angles(0, t * 0.55, 0) * o end) end
 	for _, q in { { "truck", 60, -424, 200 }, { "truck", 146, -416, 78 }, { "crates", -34, -420, 10 }, { "crates", 128, -170, 40 }, { "crates", -132, -236, -20 }, { "socket", -132, -304, 70 }, { "bags", -40, -404, 0 }, { "bags", 44, -404, 0 } } do put(q[1], q[2], q[3], q[4]) end
 	for _, q in { { -118, -150 }, { 132, -140 }, { -118, -322 }, { 118, -322 }, { -236, -420 }, { 246, -420 } } do put("mast", q[1], q[2], q[1] < 0 and 0 or 180) beacon(q[1], 53, q[2]) end
 	beacon(96, 80, -432)
@@ -137,9 +138,13 @@ function World.clear(r: number)
 	for _, q in near do q[1].Parent = q[2] > r + 34 and home or nil end
 end
 local keep, clouds
-function World.show(on: boolean, field: boolean?)
+-- to: где начало аэродрома. Ангар и поле стоят в World.at, начальная комната в другом месте, туда всё переезжает целиком
+function World.show(on: boolean, field: boolean?, to: Vector3?)
 	World.build()
 	if on then
+		if not field then World.clear(0) World.r = nil end
+		local want = CF(to or World.at)
+		if want ~= at then home:PivotTo(want) at = want end
 		floor.CFrame = at * CF(0, -1, field and 0 or -87 - 1024)
 		seams.Parent = field and home or nil
 		if not keep then
@@ -151,8 +156,8 @@ function World.show(on: boolean, field: boolean?)
 		end
 		L.Ambient, L.OutdoorAmbient, L.Brightness, L.ExposureCompensation, L.EnvironmentDiffuseScale, L.ColorShift_Top = C3(120, 112, 116), C3(138, 128, 132), 2.6, 0.02, 0.4, C3(60, 34, 8)
 		L.ClockTime, L.GeographicLatitude = World.sun[1], World.sun[2]
-		if keep.air then local a = keep.air[1] a.Density, a.Offset, a.Glare, a.Haze, a.Color, a.Decay = 0.12, 0, 0.25, 1.8, C3(226, 180, 156), C3(250, 140, 78) end
-		if keep.sr then keep.sr[1].Intensity, keep.sr[1].Spread = 0.055, 0.45 end -- лучи видны, но машину не засвечивают
+		if keep.air then local a = keep.air[1] a.Density, a.Offset, a.Glare, a.Haze, a.Color, a.Decay = 0.12, 0, 0.1, 1.6, C3(226, 180, 156), C3(250, 140, 78) end
+		if keep.sr then keep.sr[1].Intensity, keep.sr[1].Spread = 0.03, 0.4 end -- лучи видны, но машину не засвечивают
 		clouds.Cover, clouds.Density, clouds.Color = 0.5, 0.12, C3(255, 214, 186) clouds.Parent = workspace.Terrain
 		home.Parent = workspace
 	elseif keep then

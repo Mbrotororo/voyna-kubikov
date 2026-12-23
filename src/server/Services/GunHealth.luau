@@ -21,7 +21,7 @@ end
 -- урон в часть тела; возвращает нанесённое и убит ли
 function Health.hurt(m: Model, limb: string, dmg: number, by: any?): (number, boolean)
 	local h = m:FindFirstChildOfClass("Humanoid")
-	if not h or h.Health <= 0 then return 0, false end
+	if not h or h.Health <= 0 or m:GetAttribute("Hall") then return 0, false end
 	h.Health = math.max(0, h.Health - dmg)
 	local was = limb ~= "none" and m:GetAttribute("w_" .. limb) or 0
 	if was < 3 and limb ~= "none" then

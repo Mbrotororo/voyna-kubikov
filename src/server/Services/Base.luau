@@ -98,12 +98,13 @@ function Base.spot(side: string): CFrame?
 	return nil
 end
 local function join(p: Player)
-	if not p:GetAttribute("Side") then
+	if not p:GetAttribute("Side") and not Base.hall then
 		local n = { red = 0, blue = 0 }
 		for _, o in Players:GetPlayers() do local s = o:GetAttribute("Side") if s then n[s] += 1 end end
 		p:SetAttribute("Side", n.blue < n.red and "blue" or "red")
 	end
 	local function add(c: Model)
+		if Base.hall and not p:GetAttribute("Side") then Base.hall(p, c) return end -- сторона не выбрана: в начальную комнату (Lobby)
 		c:SetAttribute("Side", Base.side(p))
 		if not Base.On then return end
 		local r = c:WaitForChild("HumanoidRootPart", 5)

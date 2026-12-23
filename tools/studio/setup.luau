@@ -13,10 +13,10 @@ L:ClearAllChildren()
 L.ClockTime = 16.1 L.GeographicLatitude = -40 L.Brightness = 3.1 L.EnvironmentDiffuseScale = 0.45 L.EnvironmentSpecularScale = 1 L.GlobalShadows = true
 L.Ambient = Color3.fromRGB(92, 88, 82) L.OutdoorAmbient = Color3.fromRGB(140, 134, 126) L.ColorShift_Top = Color3.fromRGB(38, 28, 12) L.ShadowSoftness = 0.15 L.ExposureCompensation = 0.1
 pcall(function() L.LightingStyle = Enum.LightingStyle.Realistic L.PrioritizeLightingQuality = true end) -- настоящие тени и отражения
-local a = Instance.new("Atmosphere") a.Density = 0.26 a.Offset = 0.15 a.Color = Color3.fromRGB(214, 210, 200) a.Decay = Color3.fromRGB(212, 146, 98) a.Glare = 0.7 a.Haze = 1.9 a.Parent = L
-local sk = Instance.new("Sky") sk.Parent = L
+local a = Instance.new("Atmosphere") a.Density = 0.26 a.Offset = 0.15 a.Color = Color3.fromRGB(214, 210, 200) a.Decay = Color3.fromRGB(212, 146, 98) a.Glare = 0.3 a.Haze = 1.9 a.Parent = L
+local sk = Instance.new("Sky") sk.SunAngularSize = 11 sk.Parent = L
 local c = Instance.new("ColorCorrectionEffect") c.Contrast = 0.12 c.Saturation = 0.14 c.TintColor = Color3.fromRGB(255, 246, 234) c.Parent = L
 local b = Instance.new("BloomEffect") b.Intensity = 0.55 b.Size = 26 b.Threshold = 1.35 b.Parent = L
-local r = Instance.new("SunRaysEffect") r.Intensity = 0.16 r.Spread = 0.7 r.Parent = L
+local r = Instance.new("SunRaysEffect") r.Intensity = 0.06 r.Spread = 0.5 r.Parent = L
 workspace.StreamingEnabled = false
 return "ok"

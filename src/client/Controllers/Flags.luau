@@ -25,9 +25,9 @@ function Flags.new(parent: Instance, base: CFrame, side: string)
 	end
 	f.Parent = parent
 	local seed = base.X * 0.13 + base.Z * 0.07
-	return function(t: number)
+	return function(t: number, to: CFrame?)
 		t += seed
-		local c = base * CF(0.35, TOP - H / 2, 0) * CFrame.Angles(0, math.sin(t * 0.43) * 0.14, 0)
+		local c = (to or base) * CF(0.35, TOP - H / 2, 0) * CFrame.Angles(0, math.sin(t * 0.43) * 0.14, 0)
 		local gust = 0.75 + 0.25 * math.sin(t * 0.37) + 0.12 * math.sin(t * 1.1)
 		for i, p in all do
 			local k = i / N

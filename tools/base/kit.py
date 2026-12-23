@@ -108,9 +108,44 @@ def shelter():
     g = "shelter"; rx, ry = 34, 30; q = At(g, 0, 0); vault(g, "corr", rx, ry, -34, 34, .8, 26, .34, 34)
     for z in (-34.2, -17, 0, 17, 34): vault(g, "conc" if abs(z) > 30 else "beam", rx + (.9 if abs(z) > 30 else -.7), ry + (.9 if abs(z) > 30 else -.7), z - .7, z + .7, 2.2 if abs(z) > 30 else .9, 26)
     cap(g, "corr2", rx - .6, ry - .6, 33.2, .5, 26); [q.b("beam", x, 13, 32.9, .5, 26 - abs(x) * .34, .5, 0, .04) for x in (-18, -9, 0, 9, 18)]; [q.b("beam", 0, y, 32.8, 58 - y * .9, .5, .5, 0, .04) for y in (8, 17)]
-    for s in (-1, 1): q.b("conc2", s * 34, 1.6, 0, 3, 3.2, 70, 0, .2); q.b("green", s * 28, 9.4, -36, 13, 18.6, .7, 0, .08); [q.b("green", s * (22.2 + i * 2.9), 9.4, -36.5, .5, 18.6, .5, 0, .05) for i in range(5)]; [q.b("green", s * 28, y, -36.5, 13, .6, .5, 0, .05) for y in (.8, 9.4, 18.4)]; [q.b(("yel", "blk")[i % 2], s * (22.4 + i * 1.6), 1.4, -36.8, 1.6, 2, .12, 0, 0) for i in range(8)]; q.w("steel", [(s * 31, 11, -32), (s * 31, 11, 32)], .4, 0, 8); q.w("red", [(s * 31.8, 8.6, -32), (s * 31.8, 8.6, 32)], .22, 0, 8)
-    [(q.b("dark", x, 27.2 - abs(x) * .28, z, .9, .5, 9, 0, .05), q.b("lampw", x, 26.9 - abs(x) * .28, z, .7, .2, 8.6, 0, 0)) for x in (-10, 10) for z in (-22, 0, 22)]; q.b("dark", 0, .1, -36.4, 70, .2, 1.4, 0, .02)
+    for s in (-1, 1): q.b("conc2", s * 34, 1.6, 0, 3, 3.2, 70, 0, .2); q.w("steel", [(s * 31, 11, -32), (s * 31, 11, 32)], .4, 0, 8); q.w("red", [(s * 31.8, 8.6, -32), (s * 31.8, 8.6, 32)], .22, 0, 8)
+    [(q.b("dark", x, 27.2 - abs(x) * .28, z, .9, .5, 9, 0, .05), q.b("lampw", x, 26.9 - abs(x) * .28, z, .7, .2, 8.6, 0, 0)) for x in (-10, 10) for z in (-22, 0, 22)]
     o = At(g, -24, 25, 0); [o.b("red", 0, 1.1 + j * 1.05, 0, 6, 1, 3, 0, .06) for j in range(4)]; o.b("dark", 0, 4.9, 0, 6.2, .2, 3.2, 0, .04); [o.b("steel", 0, 1.2 + j * 1.05, -1.56, 3.4, .14, .14, 0, .02) for j in range(4)]; crate(q, 23, 0, 26, 6, 4, 5, 8); crate(q, 24, 4, 26, 4.6, 2.6, 4, -10); crate(q, 25, 0, 18, 5, 3.4, 5, -4); [q.c("red", (-28.6 + i * 1.2, 0, 14), (-28.6 + i * 1.2, 3, 14), .46, n=14, bev=.1) for i in range(3)]
+def sgate():
+    """Ворота укрытия: стальная рама с балкой, три раздвижные створки с каждой стороны на рельсах, открыты."""
+    g = "sgate"; q = At(g, 0, 0); X, H = 37, 22.4; bm = bmesh.new()
+    for z in (-34.9, -34.4):                    # стенка между сводом и рамой
+        xs = [-X + i * 2 * X / 74 for i in range(75)]; lo = [30 * math.sqrt(max(0, 1 - (x / 34) ** 2)) if abs(x) < 34 else 0 for x in xs]; row = [(bm.verts.new(B(x, min(y, 26.6), z)), bm.verts.new(B(x, 26.6, z))) for x, y in zip(xs, lo)]
+        for i in range(74):
+            if lo[i] < 26.6 or lo[i + 1] < 26.6:
+                try: bm.faces.new((row[i][0], row[i + 1][0], row[i + 1][1], row[i][1]))
+                except ValueError: pass
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.001); bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=.001); done(bm, g, "corr2", 0, 1)
+    for s in (-1, 1):
+        q.b("conc2", s * X, .7, -38.4, 2.6, 1.4, 9, 0, .15); q.b("corr2", s * (X + .1), 13.5, -38.4, .4, 25.6, 7.6, 0, .03); [q.b("corr2", s * (X + .35), 13.5, -42 + i * .9, .3, 25.4, .45, 0, .05) for i in range(9)]
+        for z in (-42, -35.2): q.b("beam", s * (X - .3), 13.4, z, 1.5, 26, 1.1, 0, .08)
+        q.b("yel", s * (X - .3), 3.4, -42.6, 1.54, 4, .1, 0, 0); [q.b("blk", s * (X - .3), 1.9 + i * 1.15, -42.64, 1.5, .55, .1, 0, 0, 0, 24 * s) for i in range(4)]
+        for k in range(3):                      # створки уходят одна за другую
+            x, z = s * (31.6 - k * .75), -36.4 - k * 1.75; w_, h = 10.2, H - .5; q.b("green", x, h / 2 + .35, z, w_, h, .35, 0, .03)
+            for u in (-w_ / 2 + .35, w_ / 2 - .35): q.b("green", x + u, h / 2 + .35, z - .1, .7, h, .8, 0, .06)
+            for y in (.75, 7.6, 14.4, h): q.b("green", x, y, z - .1, w_, .75, .8, 0, .06)
+            [q.b("green", x - w_ / 2 + 1.35 + i * .94, 9.7, z - .28, .34, 10.8, .3, 0, .05) for i in range(9)]
+            [(q.b("dark", x + u, 17.9, z - .3, 2.7, 4.2, .16, 0, .03), q.b("win", x + u, 17.9, z - .4, 2.2, 3.7, .06, 0, 0), q.b("green", x + u, 17.9, z - .45, .16, 3.7, .08, 0, 0), q.b("green", x + u, 17.9, z - .45, 2.2, .16, .08, 0, 0)) for u in (-3, 0, 3)]
+            q.b("yel", x, 2.5, z - .34, w_ - 1.4, 2.6, .12, 0, 0); [q.b("blk", x - w_ / 2 + 1.7 + i * 1.75, 2.5, z - .42, .8, 2.62, .06, 0, 0, 0, 28) for i in range(5)]
+            [(q.c("dark", (x + u, .42, z - .25), (x + u, .42, z + .25), .5, n=16), q.b("steel", x + u, .85, z - .52, 1.6, .5, .12, 0, .03), q.b("dark", x + u, h + .55, z, 1.5, .5, .9, 0, .05), q.c("steel", (x + u, h + .95, z - .3), (x + u, h + .95, z + .3), .4, n=14)) for u in (-3.4, 3.4)]
+            q.w("steel", [(x - s * 4.2, 8.6, z - .55), (x - s * 4.2, 8.6, z - 1), (x - s * 4.2, 11.4, z - 1), (x - s * 4.2, 11.4, z - .55)], .12, 0, 6)
+        # калитка в передней створке, пульт и лампа на стойке
+        x, z = s * 31.2, -40.5; q.b("dark", x, 6.6, z - .1, 3.6, 7.4, .3, 0, .04); q.b("green", x, 6.6, z - .24, 3.2, 7, .2, 0, .05); q.b("steel", x + s * 1.1, 6.4, z - .42, .2, 1, .2, 0, .04)
+        q.b("yel", s * (X - .3), 7.4, -42.9, 1.3, 2, .6, 0, .08); q.c("red", (s * (X - .3), 7.8, -43.2), (s * (X - .3), 7.8, -43.4), .28, n=12); q.c("scr", (s * (X - .3), 7, -43.2), (s * (X - .3), 7, -43.4), .22, n=12); q.w("cable", [(s * (X - .3), 8.4, -42.8), (s * (X - .3), 22.6, -42.8)], .13, 0, 6)
+        lampb(q, s * 21, 27.6, -43.4, 3.4, 1.8, -30)
+    for k in range(3): q.b("steel", 0, .1, -36.4 - k * 1.75, 2 * X - 2, .22, .35, 0, .02); q.b("steel", 0, H + 1.5, -36.4 - k * 1.75, 2 * X - 2, .4, .5, 0, .03)
+    q.b("conc2", 0, .04, -38.2, 2 * X, .1, 7.6, 0, .02)
+    # балка над воротами: пояса, раскосы, обшивка, козырёк
+    q.b("green", 0, 24.6, -42, 2 * X + .6, 3.6, .5, 0, .05); [q.b("green", 0, y, -42.3, 2 * X + .8, .7, 1, 0, .08) for y in (22.9, 26.5)]; [q.b("green", -X + 1 + i * 4.5, 24.6, -42.4, .5, 3, .6, 0, .05) for i in range(17)]
+    q.b("yel", 0, 22.75, -42.85, 2 * X - 3, .55, .14, 0, 0); [q.b("blk", -X + 3 + i * 2.35, 22.75, -42.9, 1, .56, .14, 0, 0, 0, 30) for i in range(30)]
+    q.b("roofd", 0, 27.1, -38.6, 2 * X + 1.2, .4, 8.8, 0, .05); [q.b("corr", -X + .4 + i * 1.85, 27.4, -38.6, .8, .4, 8.8, 0, .08) for i in range(40)]
+    q.b("dark", 0, 28.2, -42.4, 1.3, 1.6, 1.3, 0, .1); q.c("red", (0, 29, -42.4), (0, 30.3, -42.4), .55, .4, 16)
+    [q.b("dark", x, 21.9, -41.2, 5, .4, .8, 0, .05) for x in (-12, 0, 12)]; [q.b("lampw", x, 21.66, -41.2, 4.6, .14, .6, 0, 0) for x in (-12, 0, 12)]
 def canopy():
     g = "canopy"; q = At(g, 0, 0); W_ = 27.6
     for s in (-1, 1):
@@ -154,7 +189,7 @@ def radar():
     f_ = lambda x: -1.6 - 1.9 * (x / 11) ** 2; [q.w("dark", [(x, 3, f_(x) + .7), (x, 7.5, f_(x) + .1), (x, 12, f_(x) + .7)], .16, 4, 6) for x in (-10.8, -7.2, -3.6, 0, 3.6, 7.2, 10.8)]; [q.w("dark", [(x, y, f_(x) + (.5 if y != 7.5 else .1)) for x in (-10.8, -7.2, -3.6, 0, 3.6, 7.2, 10.8)], .14, 4, 6) for y in (3.2, 7.5, 11.8)]; [q.w("dark", [(s * 2.6, 3, .4), (s * 3.6, 9, f_(3.6) + .4)], .2, 0, 6) for s in (-1, 1)]; q.w("dark", [(0, 2.6, -.4), (0, 3.4, -6), (0, 6.8, -8)], .2, 4, 8); q.b("grey", 0, 7.2, -8, 1.8, 1.2, 1, 0, .1)
 def fueltruck():
     s_ = SRC[SRC.index("def truck():"):SRC.index("def shop_():")].replace('g = "fuel"; q = At(g, 25, -63, 24)', 'g = "truck"; q = At(g, 0, 0, 180)').replace("math.radians(24)", "math.radians(180)"); i = s_.index('; txt(g, "stl"'); s_ = s_[:i] + "\n"; exec(s_, globals()); truck()
-ALL = dict(wall=wall, watch=watch, gate=gate, small=small, shelter=shelter, canopy=canopy, tower=tower, hut=hut, fuelp=fuelp, radar=radar, fueltruck=fueltruck); PICK = [a for a in A if a in ALL] or list(ALL); [ALL[k]() for k in PICK]
+ALL = dict(wall=wall, watch=watch, gate=gate, small=small, shelter=shelter, sgate=sgate, canopy=canopy, tower=tower, hut=hut, fuelp=fuelp, radar=radar, fueltruck=fueltruck); PICK = [a for a in A if a in ALL] or list(ALL); SUF = "" if len(PICK) == len(ALL) else "_new"; [ALL[k]() for k in PICK]
 exec(compile(SRC[SRC.index("def nodes_room():"):SRC.index("O = {}\nfor g, objs")], "room.py", "exec"), globals())
 O = {}
 for g, objs in PARTS.items():
@@ -173,6 +208,6 @@ if "shot" in A:
 if "export" in A:
     import json
     for g, o in O.items(): bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.0014, area_weight=0); bpy.ops.object.mode_set(mode="OBJECT")
-    bpy.ops.wm.save_as_mainfile(filepath=OUT + "/kit.blend", compress=True); json.dump({g: [[(a + d) / 2 for a, d in box_(o)], [d - a for a, d in box_(o)]] for g, o in O.items()}, open(OUT + "/parts.json", "w"), indent=0)
-    bpy.ops.object.select_all(action="DESELECT"); [o.select_set(True) for o in O.values()]; [o.data.materials.clear() for o in O.values()]; bpy.ops.export_scene.gltf(filepath=OUT + "/kit.glb", export_format="GLB", use_selection=True, export_apply=True, export_yup=True, export_materials="NONE")
+    bpy.ops.wm.save_as_mainfile(filepath=OUT + "/kit%s.blend" % SUF, compress=True); P0 = json.load(open(OUT + "/parts.json")) if SUF else {}; json.dump({**P0, **{g: [[(a + d) / 2 for a, d in box_(o)], [d - a for a, d in box_(o)]] for g, o in O.items()}}, open(OUT + "/parts.json", "w"), indent=0)
+    bpy.ops.object.select_all(action="DESELECT"); [o.select_set(True) for o in O.values()]; [o.data.materials.clear() for o in O.values()]; bpy.ops.export_scene.gltf(filepath=OUT + "/kit%s.glb" % SUF, export_format="GLB", use_selection=True, export_apply=True, export_yup=True, export_materials="NONE")
 print("OK")

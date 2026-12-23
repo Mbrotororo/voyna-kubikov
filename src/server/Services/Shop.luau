@@ -171,6 +171,7 @@ function Shop.start()
 		elseif what == "boost" then boost(p, d, a, b)
 		elseif what == "try" and STUDIO and type(a) == "string" and (a == "sight" or Goods.By[a]) then give(p, a) ev:FireClient(p, "buy", "ok", a) -- только проверка в Studio
 		elseif what == "go" and Shop.go then local r = Shop.go(p, a) if r ~= "ok" then ev:FireClient(p, "buy", r, a) end
+		elseif what == "ride" and Shop.ride then Shop.ride(p, a)
 		elseif what == "hangar" and Shop.hangar then Shop.hangar(p, a == true)
 		elseif what == "sight" then
 			if a == nil then d.sight = nil p:SetAttribute("sight", nil) return end -- вернуть обычный

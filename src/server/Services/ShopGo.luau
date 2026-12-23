@@ -11,6 +11,8 @@ local Machine = require(script.Parent.Machine)
 local Base = require(script.Parent.Base)
 local Go = { order = 65 }
 local V = Vector3.new
+local from: { [Player]: CFrame? } = {}
+local Hall = require(RS.Shared.HallPlan)
 local mine: { [Player]: { id: number, t: number } } = {}
 
 local function man(p: Player) local c = p.Character local h = c and c:FindFirstChildOfClass("Humanoid") local r = c and c:FindFirstChild("HumanoidRootPart") return h and h.Health > 0 and r and c or nil, r, h end
@@ -36,10 +38,11 @@ function Go.hangar(p: Player, on: boolean): boolean
 		if c:GetAttribute("In") or c:GetAttribute("Hangar") then return false end
 		if h.Health < h.MaxHealth and not Run:IsStudio() then return false end -- раненым из боя не уйти
 		c:SetAttribute("Hangar", true)
+		from[p] = c:GetAttribute("Hall") and r.CFrame or nil
 		r.Anchored = true
 		c:PivotTo(CFrame.new(p.UserId % 997 * 12, 3600, 0))
 	elseif c:GetAttribute("Hangar") then
-		c:PivotTo(Base.point(Base.side(p)))
+		c:PivotTo(c:GetAttribute("Hall") and (from[p] or CFrame.new(Hall.at + V(0, 3.1, 33))) or Base.point(Base.side(p))) -- пришёл из начальной комнаты, туда и вернётся
 		r.Anchored = false
 		c:SetAttribute("Hangar", nil)
 	end
@@ -59,7 +62,7 @@ function Go.start()
 		local was = mine[p]
 		if was and os.clock() - was.t < (Run:IsStudio() and 1 or 25) then return "wait" end
 		local c = man(p)
-		if not c or c:GetAttribute("In") then return "no" end
+		if not c or c:GetAttribute("In") or c:GetAttribute("Hall") then return "no" end
 		-- у каждого одна машина: прежняя пустая уезжает
 		if was and Machine.All[was.id] and not next(Machine.All[was.id].seats) then Machine.remove(was.id) end
 		local side = Base.side(p)
@@ -74,7 +77,7 @@ function Go.start()
 		return "ok"
 	end
 	Players.PlayerRemoving:Connect(function(p)
-		local w = mine[p] mine[p] = nil
+		local w = mine[p] mine[p] = nil from[p] = nil
 		if w and Machine.All[w.id] then task.delay(60, function() local m = Machine.All[w.id] if m and not next(m.seats) then Machine.remove(w.id) end end) end
 	end)
 end

@@ -50,3 +50,13 @@ tools/studio/_*.jpg
 art/machines/
 art/icons/battle.png
 art/icons/battle_raw.npz
+
+# тяжёлые промежуточные картинки и модели: собираются скриптами
+art/_hills1/
+art/hills/*
+!art/hills/*.json
+art/hall/*
+!art/hall/*.json
+!art/hall/up/
+art/hall/up/*
+!art/hall/up/ids.json

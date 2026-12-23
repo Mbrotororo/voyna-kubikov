@@ -196,11 +196,13 @@ function Menu.start()
 	Ui.text(wt, "Везут со склада", 24, 15, 252, 34, { max = 24, z = 2 })
 	function Menu.busy(v) wt.Visible = v end
 	-- разделы
-	local side = Ui.dock(gui, 0, 0.5, 14, -14, 214, 446)
+	local side = Ui.dock(gui, 0, 0, 14, 138, 214, 410)
 	local tabSet = {}
-	for i, t in TABS do local _, _, set = Ui.button(side, t[2], 0, (i - 1) * 54, 214, 48.7, function() Menu.pick(t[1]) end) tabSet[t[1]] = set end
-	Ui.button(side, "Свой прицел", 0, #TABS * 54, 214, 48.7, function() Sight.show(true) end)
-	Ui.button(side, "Назад", 0, #TABS * 54 + 70, 214, 48.7, function() Menu.show(false) end)
+	for i, t in TABS do local _, _, set = Ui.button(side, t[2], 0, (i - 1) * 49, 214, 45, function() Menu.pick(t[1]) end) tabSet[t[1]] = set end
+	Ui.button(side, "Свой прицел", 0, #TABS * 49, 214, 45, function() Sight.show(true) end)
+	local out = Ui.button(side, "Сменить сторону", 0, #TABS * 49 + 63, 214, 45, function() RS.Hall:FireServer("out") end) -- из боя обратно в начальную комнату
+	local home = Ui.button(side, "Назад", 0, #TABS * 49 + 112, 214, 45, function() Menu.show(false) end)
+	local function inHall() return me.Character ~= nil and me.Character:GetAttribute("Hall") == true end
 	Prof.build(gui)
 	-- карточка вещи
 	local card = Ui.dock(gui, 1, 0.5, -14, -16, 372, 474) Ui.plate(card, "card", 0, 0, 372, 474, { button = true })
@@ -341,13 +343,13 @@ function Menu.start()
 		need.TextColor3 = own and C.green or C.red
 		local main = ""
 		if own then
-			if g.kind == "machine" then main = "Выехать"
+			if g.kind == "machine" then main = not inHall() and "Выехать" or me:GetAttribute("ride") == id and "Взято в бой" or "Взять в бой"
 			elseif g.kind == "suit" then local w = me:GetAttribute("suit") == suit(id).id .. ":" .. kind(id) main = w and "Надето" or "Надеть" wearOn = w
 			else main = "Клавиша " .. Guns.By[id].slot end
 		else main = far and "Нужно звание" or (me:GetAttribute("coin") or 0) < g.price and "Не хватает " .. Goods.num(g.price - (me:GetAttribute("coin") or 0)) or "Купить" end
 		if note and os.clock() < noteT then main = note end
 		buyT.Text = Ui.up(main)
-		local can = own and (g.kind == "machine" or g.kind == "suit" and not wearOn) or not own and main == "Купить"
+		local can = own and (g.kind == "machine" and main ~= "Взято в бой" or g.kind == "suit" and not wearOn) or not own and main == "Купить"
 		buySet(can)
 		rbB.Visible = not own and g.rb > 0 and (g.product > 0 or STUDIO)
 		rbT.Text = Ui.up("Сразу за ") .. g.rb .. " " .. utf8.char(0xE002)
@@ -359,7 +361,7 @@ function Menu.start()
 	function Menu.main()
 		local id, g = Menu.id, Goods.By[Menu.id]
 		if g.kind ~= "supply" and owned(id) then
-			if g.kind == "machine" then ev:FireServer("go", id)
+			if g.kind == "machine" then if inHall() then ev:FireServer("ride", me:GetAttribute("ride") ~= id and id or nil) else ev:FireServer("go", id) end
 			elseif g.kind == "suit" then RS.Suit:FireServer(suit(id).id .. ":" .. kind(id)) end
 		elseif rank() >= g.rank and (me:GetAttribute("coin") or 0) >= g.price then ev:FireServer("buy", id) end
 	end
@@ -444,7 +446,7 @@ function Menu.start()
 		Room.focus(dist, stage.size * 0.7 + 1)
 	end
 	local first = true
-	function Menu.show(on, quiet)
+	function Menu.show(on, quiet, tab)
 		if on == Menu.open then return end
 		local c = me.Character
 		if on and c and c:GetAttribute("In") then return end
@@ -456,7 +458,9 @@ function Menu.start()
 			Area.light(true)
 			ev:FireServer("hangar", true)
 			for _, g in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat } do pcall(SG.SetCoreGuiEnabled, SG, g, false) end
-			if first then first = false Menu.pick(Menu.tab, Menu.id) elseif Menu.tab == "profile" then Menu.pick("profile") else Menu.choose(Menu.id) end
+			out.Visible = RS:FindFirstChild("HallArt") ~= nil and not RS:GetAttribute("NoHangar") and not inHall()
+			home.Position = UDim2.fromOffset(0, #TABS * 49 + (out.Visible and 112 or 63))
+			if tab then first = false Menu.pick(tab, tab == Menu.tab and Menu.id or nil) elseif first then first = false Menu.pick(Menu.tab, Menu.id) elseif Menu.tab == "profile" then Menu.pick("profile") else Menu.choose(Menu.id) end
 			if not workspace:GetAttribute("hangar") then task.delay(2.6, function() workspace:SetAttribute("hangar", true) end) end
 			Run:BindToRenderStep("hangar", Enum.RenderPriority.Camera.Value + 5, frame)
 		else
@@ -475,7 +479,7 @@ function Menu.start()
 	if me.Character then watch(me.Character) end
 	UIS.InputBegan:Connect(function(i, gp)
 		if i.KeyCode ~= Enum.KeyCode.H or gp or Sight.open then return end
-		if Menu.open then Menu.show(false) elseif not Gun.off then Menu.show(true) end
+		if Menu.open then Menu.show(false) elseif not Gun.off or inHall() then Menu.show(true) end
 	end)
 	-- кнопка на экране бойца
 	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка ангара", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
@@ -491,7 +495,7 @@ function Menu.start()
 	-- при входе в игру сразу ангар (в Studio для проверок отключается признаком NoHangar)
 	task.spawn(function()
 		while not workspace:GetAttribute("loaded") or not me:GetAttribute("shop") or not me.Character do task.wait(0.1) end
-		if not RS:GetAttribute("NoHangar") then Menu.show(true) end
+		if not RS:GetAttribute("NoHangar") and not RS:FindFirstChild("HallArt") then Menu.show(true) end -- есть начальная комната: сначала туда (MenuHall)
 	end)
 end
 return Menu
