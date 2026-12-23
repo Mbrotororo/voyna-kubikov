@@ -177,6 +177,7 @@ function MFx.wreck(m, how, seed, quiet, fly)
 	if how == "ammo" and not m.c.air then
 		local r = Random.new(seed)
 		local b = Mech.bases(m.spec, { cf = m.cf, yaw = m.yaw, pitch = m.pitch })
+		if not b.turret then return end -- без башни срывать нечего
 		m.lost = { cf = b.turret, gun = b.turret:Inverse() * b.gun, mg = b.mg and b.turret:Inverse() * b.mg, v = V(r:NextNumber(-9, 9), r:NextNumber(34, 48), r:NextNumber(-9, 9)), w = V(r:NextNumber(-2.5, 2.5), r:NextNumber(-2, 2), r:NextNumber(-2.5, 2.5)), t = 0 }
 		m.grids.turret = buffer.create(buffer.len(m.grids.turret)) m.grids.gun = buffer.create(buffer.len(m.grids.gun))
 	end

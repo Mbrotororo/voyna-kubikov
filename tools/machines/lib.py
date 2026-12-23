@@ -138,7 +138,7 @@ def shade():
 def link(node):
     for m in MATS.values(): N = m.node_tree.nodes; m.node_tree.links.new(N[node].outputs[0], N["OUT"].inputs[0])
 def gpu(sp=48):
-    sc.render.engine = "CYCLES"; sc.cycles.samples = sp; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 5; sc.render.threads_mode = "FIXED"; sc.render.threads = 5; sc.view_settings.view_transform = "Standard"
+    sc.render.engine = "CYCLES"; sc.cycles.samples = sp; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 5; sc.render.threads_mode = "FIXED"; sc.render.threads = 4; sc.view_settings.view_transform = "Standard"
     try: pf = bpy.context.preferences.addons["cycles"].preferences; pf.compute_device_type = "OPTIX"; pf.get_devices(); [setattr(d, "use", d.type == "OPTIX") for d in pf.devices]; sc.cycles.device = "GPU"
     except Exception as e: print("без видеокарты", e)
 # ---------- склейка, чистка, куски ----------

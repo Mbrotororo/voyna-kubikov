@@ -72,6 +72,10 @@ for id, q in {
 	local g = Guns.By[id]
 	if g then g.full, g.reach, g.snipe = q[1], q[2], g.scope == "pso" or g.scope == "mil" or nil end
 end
+-- самонаведение: T секунд захват, v м/с, turn градусов в секунду. air ловит самолёты, иначе наземную технику сверху
+Guns.By.igla.seek = { air = true, T = 1.3, cone = 0.982, v = 210, turn = 75 }
+Guns.By.stinger.seek = { air = true, T = 1.1, cone = 0.982, v = 230, turn = 80 }
+Guns.By.javelin.seek = { T = 1.8, cone = 0.9925, v = 140, turn = 95 }
 -- какая доля урона осталась на d метрах
 function Guns.fade(g: Gun, d: number): number
 	local a, b = g.full or 60, g.reach or 960

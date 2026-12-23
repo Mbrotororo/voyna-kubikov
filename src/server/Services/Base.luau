@@ -7,6 +7,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Map = require(RS.Shared.Map) :: any
 local Ground = require(RS.Shared.Ground)
 local Plan = require(RS.Shared.BasePlan) :: any
+local Cat = require(RS.Shared.Catalog)
 local Machine = require(script.Parent.Machine)
 local Base = { order = 62, On = false, At = {} :: { [string]: CFrame } }
 local V, CF, rad = Vector3.new, CFrame.new, math.rad
@@ -15,7 +16,8 @@ local WHITE, ASPH, RIM = Color3.fromRGB(214, 212, 204), Color3.fromRGB(74, 75, 7
 local SIDES = { "red", "blue" }
 -- места в осях базы: x вправо, z назад от середины карты
 local PADS = {} for _, z in { -78, 20 } do for i = 1, 3 do for _, s in { -1, 1 } do table.insert(PADS, { s * (i * 80 - 22), z }) end end end
-local CARS = { { "btr80", -30, -330 }, { "btr80", 30, -330 }, { "m1151", -54, -330 }, { "m1151", 54, -330 } }
+local CARS = { { "btr80", -30, -330 }, { "btr80", 30, -330 }, { "m1151", -54, -330 }, { "m1151", 54, -330 },
+	{ "zu23", -190, -340 }, { "zu23", 190, -340 } } -- две бесплатные зенитки у переднего края базы, садится любой боец стороны
 Base.SPAWN = { 0, 0, 34 } -- круг появления: середина и радиус, считается по Map.Bases.spawns
 
 local function part(home: Instance, cf: CFrame, size: Vector3, color: Color3, mat: Enum.Material): Part
@@ -149,7 +151,9 @@ end
 -- ---------- техника команды: стоит у выезда, сгоревшая или угнанная возвращается ----------
 local function garage(side: string)
 	for _, q in CARS do
+		if not Cat.By[q[1]] then continue end
 		local cf = Base.At[side] * CF(q[2], 0, q[3])
+		cf += V(0, Ground.height(cf.X, cf.Z) - cf.Y, 0)
 		task.spawn(function()
 			local id, away = Machine.spawn(q[1], cf, side), 0
 			while task.wait(5) do

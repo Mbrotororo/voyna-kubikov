@@ -148,7 +148,7 @@ end
 Gun.wall = wall
 
 -- выстрел: from откуда, dir куда, seed разброс дроби
-function Gun.shoot(m: Model, id: string, seq: number, from: Vector3, dir: Vector3, seed: number): boolean
+function Gun.shoot(m: Model, id: string, seq: number, from: Vector3, dir: Vector3, seed: number, tg: number?): boolean
 	local s, g = S[m], def(m, id)
 	if not s or not g or s.gun ~= id or not alive(m) or not g.mag then return false end
 	local t = os.clock()
@@ -158,8 +158,13 @@ function Gun.shoot(m: Model, id: string, seq: number, from: Vector3, dir: Vector
 	if not h or (h.Position - from).Magnitude > 14 or dir ~= dir or math.abs(dir.Magnitude - 1) > 0.02 then return false end
 	s.next = math.max(s.next, t - step) + step
 	s.ammo[id] -= 1
-	s.shots[seq] = { t = t, g = g, from = from, dir = dir, left = g.pellets or 1 }
-	push("shot", m, id, from, dir, seed)
+	-- самонаведение: цель должна быть вражеской, того рода, что ловит ракета, и в пределах дальности
+	local q = g.seek and tg and Gun.machine and Gun.machine.All[tg]
+	if not (q and not q.dead and q.side ~= m:GetAttribute("Side") and (q.c.air == true) == (g.seek.air == true) and (q.cf.Position - from).Magnitude < g.reach * Guns.M * 1.15) then q = nil end
+	if g.seek and g.seek.air and not q then tg = nil end
+	s.shots[seq] = { t = t, g = g, from = from, dir = dir, left = g.pellets or 1, tg = q and tg }
+	if q then table.insert(Gun.machine.homing, { t = t, tg = tg, seed = seed, seek = "ir", life = g.reach / g.seek.v + 3 }) end
+	push("shot", m, id, from, dir, seed, q and tg or nil)
 	return true
 end
 
@@ -187,17 +192,17 @@ function Gun.start()
 		if id ~= "" and p and not STUDIO and not (Shop.owns(p, id) and Belt.at(Belt.of(p), id)) then return end -- в руки берётся только своё и только из ячеек
 		Gun.take(m, id)
 	end
-	function A.shot(m, s, id, seq, from, dir, seed) if type(id) == "string" and num(seq) and vec(from) and vec(dir) and num(seed) then if not Gun.shoot(m, id, seq, from, dir, seed) then tell(m) end end end
+	function A.shot(m, s, id, seq, from, dir, seed, tg) if type(id) == "string" and num(seq) and vec(from) and vec(dir) and num(seed) then if not Gun.shoot(m, id, seq, from, dir, seed, num(tg) and tg or nil) then tell(m) end end end
 	-- попадание: man боец или nil, part имя части тела
 	function A.hit(m, s, seq, pos, man, part, mid, cell)
 		local q = num(seq) and s.shots[seq]
 		if not q or not vec(pos) then return end
 		local g = q.g
 		local t = os.clock() - q.t
-		if q.left <= 0 or t > (g.kind == "launch" and 9 or 4) then s.shots[seq] = nil return end
+		if q.left <= 0 or t > (g.seek and 20 or g.kind == "launch" and 9 or 4) then s.shots[seq] = nil return end
 		q.left -= 1
 		local d = pos - q.from
-		if d.Magnitude > 6 and d.Unit:Dot(q.dir) < (g.pellets and 0.97 or g.kind == "launch" and 0.8 or 0.985) then return end
+		if d.Magnitude > 6 and not q.tg and d.Unit:Dot(q.dir) < (g.pellets and 0.97 or g.kind == "launch" and 0.8 or 0.985) then return end
 		if d.Magnitude > g.speed * (t + 0.35) * 1.1 + 20 or g.reach and d.Magnitude > g.reach * Guns.M * 1.08 + 20 then return end
 		-- попал в технику: броню считает Machine
 		local mc = num(mid) and Gun.machine and Gun.machine.All[mid]
@@ -340,7 +345,7 @@ function Gun.start()
 			task.wait(0.06)
 			if #out > 0 then local l = out out = {} Fx:FireAllClients(l) end
 			local t = os.clock()
-			for _, s in S do for k, q in s.shots do if t - q.t > 12 then s.shots[k] = nil end end end
+			for _, s in S do for k, q in s.shots do if t - q.t > 22 then s.shots[k] = nil end end end
 		end
 	end)
 end

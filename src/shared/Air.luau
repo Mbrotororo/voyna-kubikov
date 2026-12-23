@@ -24,6 +24,7 @@ Air.Hang = {
 	b8 = pod("С-8", 20, 260, 90, 3.6), b13 = pod("С-13", 5, 300, 150, 5.5), ub32 = pod("С-5", 32, 150, 60, 2.6), hydra = pod("Гидра 70", 19, 220, 90, 3.4),
 } :: { [string]: any }
 Air.Hang.hellfire.n = 4 Air.Hang.ataka.n = 4
+for k, w in { fab500 = 10, kab500 = 10, mk82 = 7, kh29 = 5, kh25 = 3.5, b13 = 2.5 } do Air.Hang[k].pit = w end -- ширина воронки в метрах (URON.md)
 -- ядерная бомба: одна, падает на парашюте (Air.chute), взрыв считает сервер (MachineNuke). На базе не пополняется
 Air.Hang.nuke = { kind = "he", name = "Ядерная", bomb = true, nuke = true, v = 1, turn = 0, reach = 2600, pen = 60, far = 1, dmg = 1, r = 5, n = 1, gap = 1 }
 -- «Царь-бомба» платного 3М: та же ядерная, но своя модель, волна дальше и гриб больше

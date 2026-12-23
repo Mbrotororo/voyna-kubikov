@@ -231,6 +231,7 @@ local function stop(b)
 	if b.trail then b.trail.Enabled = false b.flame.Enabled = false b.model.Transparency = 1 local l = b.model:FindFirstChildOfClass("PointLight") if l then l:Destroy() end Debris:AddItem(b.model, 3.2)
 	elseif b.model then b.model:Destroy() end
 end
+Fx.cut = stop -- убрать снаряд без попадания: его сбили в воздухе
 local function human(inst)
 	if not inst then return nil end -- ответ GunRay: дом, дерево или земля
 	local m = inst:FindFirstAncestorOfClass("Model")
@@ -277,7 +278,7 @@ local function fly(b, dt)
 		if b.mine then (b.onHit or Fx.onHit)(b, r, m) end
 		return
 	end
-	if b.fuse and b.fuse(b, d) then stop(b) if b.mine then b.onHit(b, nil) end return end -- взрыватель рядом с целью
+	if b.fuse and b.fuse(b, d) then stop(b) if b.mine then (b.onHit or Fx.onHit)(b, nil) end return end -- взрыватель рядом с целью
 	-- чужая пуля прошла рядом с головой
 	if not b.mine and not slow and not b.wz and b.id ~= "rico" then
 		local to = cam.CFrame.Position - b.pos

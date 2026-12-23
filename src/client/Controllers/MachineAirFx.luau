@@ -10,7 +10,7 @@ local Fx = require(script.Parent.GunFx)
 local Snd = require(script.Parent.GunSound)
 local MFx = require(script.Parent.MachineFx)
 local View = require(script.Parent.MachineView)
-local A = { seeds = {}, all = nil } -- seeds: летящие ракеты по номеру выстрела, all: вся техника (ставит MachineWorld)
+local A = { seeds = {}, shells = {}, all = nil } -- seeds: летящие ракеты по номеру выстрела, all: вся техника (ставит MachineWorld)
 local V, C3 = Vector3.new, Color3.fromRGB
 local NS, CS, NR = NumberSequence.new, ColorSequence.new, NumberRange.new
 local SMOKE, FIRE = "rbxasset://textures/particles/smoke_main.dds", "rbxasset://textures/particles/fire_main.dds"
@@ -81,7 +81,7 @@ function A.launch(m, g, s, from, dir, seed, vel, tg, seq_, onHit, skip)
 	local sh = w.shells[s]
 	vel = vel or Vector3.zero
 	local top = sh.v * Cat.M
-	local b = { pos = from, from = from, body = body(w.hang, sh.rocket), g = { id = "air", kind = "launch" }, skip = skip, own = m.id, mine = onHit ~= nil, onHit = onHit, seq = seq_, sh = sh, seed = seed, tg = tg }
+	local b = { pos = from, from = from, body = body(w.hang or w.body, sh.rocket), g = { id = "air", kind = "launch" }, skip = skip, own = m.id, mine = onHit ~= nil, onHit = onHit, seq = seq_, sh = sh, seed = seed, tg = tg }
 	if sh.nuke then
 		b.vel, b.drop, b.life = vel - V(0, 6, 0), 1, 60
 		b.guide = function(q, dt) return Air.chute(q.vel, dt) end
@@ -117,8 +117,11 @@ function A.launch(m, g, s, from, dir, seed, vel, tg, seq_, onHit, skip)
 					want = (far < (aim - eye).Magnitude and eye + l * far or aim) - q.pos
 				end
 			else
-				local t = q.tg and A.all and A.all[q.tg]
-				if t and not t.dead then
+				local t = q.tg and A.all and not w.dome and A.all[q.tg]
+				if w.dome then -- перехватчик гонится за снарядом
+					local e = q.tg and A.shells[q.tg]
+					if e and Fx.bullets[e] then want = e.pos + e.vel * ((e.pos - q.pos).Magnitude / v) - q.pos end
+				elseif t and not t.dead then
 					local p = t.cf.Position + V(0, t.c.mid or 4, 0)
 					local go = (p - q.pos).Magnitude / v
 					want = p + (t.vel or t.cf.LookVector * (t.v or 0)) * go * 0.95 - q.pos
@@ -126,14 +129,24 @@ function A.launch(m, g, s, from, dir, seed, vel, tg, seq_, onHit, skip)
 			end
 			if want and q.t > 0.22 and want.Magnitude > 1 then
 				local ang = math.acos(math.clamp(d:Dot(want.Unit), -1, 1))
-				if ang > 1.9 and q.tg then q.tg = nil -- проскочила
-				elseif ang > 1e-4 then d = d:Lerp(want.Unit, math.min(math.rad(sh.turn) * dt / ang, 1)).Unit end
+				if sh.vls and not q.laid and (ang < 0.3 and q.t > 0.6 or q.t > 3) then q.laid = true end
+				local early = sh.vls and not q.laid -- пуск вверх: сначала столбом, потом медленно и круто ложится на цель
+				if ang > 1.9 and q.tg and not early then q.tg = nil -- проскочила
+				elseif ang > 1e-4 and not (early and q.t < 0.55) then d = d:Lerp(want.Unit, math.min(math.rad(early and 190 or sh.turn) * dt / ang, 1)).Unit end
 			end
+			if sh.vls and not q.laid then v = math.min(v, 95 * Cat.M) end
 			return d * v
 		end
 		-- взрыватель: рядом с целью или ловушкой
 		b.fuse = function(q, d)
 			if q.decoy then return (q.decoy - q.pos).Magnitude < 9 + d.Magnitude end
+			if w.dome then
+				local e = q.tg and A.shells[q.tg]
+				if not e or not Fx.bullets[e] then return q.t > 1 end -- цель уже сбита или упала
+				local k = math.clamp((e.pos - q.pos):Dot(d) / math.max(d:Dot(d), 1e-6), 0, 1)
+				if (q.pos + d * k - e.pos).Magnitude > 9 + e.vel.Magnitude * 0.02 then return false end
+				q.pos += d * k return true
+			end
 			local t = q.tg and A.all and A.all[q.tg]
 			if not t or not t.c.air then return false end
 			local p = t.cf.Position + V(0, t.c.mid or 4, 0)
@@ -153,6 +166,24 @@ function A.launch(m, g, s, from, dir, seed, vel, tg, seq_, onHit, skip)
 	if sh.bomb then Snd.at(from, "clank", 200, 0.7, 40) else Snd.gun(m, w, from, m.fly ~= nil, sh.rocket and "small" or "big") end
 	if not sh.bomb then Fx.backblast(CFrame.lookAt(from, from + dir), sh.rocket and 3 or 6) end
 	return b
+end
+-- снаряд с взрывателем: рвётся, когда проходит рядом с вражеским самолётом или вертолётом
+function A.close(q, d, side, near)
+	for _, t in A.all or {} do
+		if not t.c.air or t.dead or t.side == side then continue end
+		local p = t.cf.Position + V(0, t.c.mid or 4, 0)
+		local k = math.clamp((p - q.pos):Dot(d) / math.max(d:Dot(d), 1e-6), 0, 1)
+		if (q.pos + d * k - p).Magnitude < near + (t.c.big and 9 or 0) then q.pos += d * k return true end
+	end
+	return false
+end
+-- откуда выходит ракета наземной установки: трубы по очереди, места сняты с модели
+function A.tube(m, bs, n)
+	local t = m.c.tubes
+	if not t then return bs.gun end
+	local q = t[(n - 1) % #t + 1]
+	for _, pt in m.spec.parts do if pt.name == "gun" then return bs.gun * CFrame.new((q - pt.pivot) * m.spec.cell) end end
+	return bs.gun
 end
 function A.decoy(seed, pos) local b = A.seeds[seed] if b then b.decoy = pos b.tg = nil end end
 -- ракеты, которые летят в эту машину: сколько стадов до ближайшей

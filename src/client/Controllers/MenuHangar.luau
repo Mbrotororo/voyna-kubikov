@@ -347,7 +347,7 @@ function Menu.start()
 		rkNum.Text = Goods.Ranks[n + 1] and Goods.num(me:GetAttribute("xp") or 0) .. " / " .. Goods.num(Goods.Ranks[n + 1][1]) or ""
 		coins.Text = Goods.num(me:GetAttribute("coin") or 0)
 		title.Text = Ui.up(nameOf(id))
-		about.Text = TEXT[id] or Set.TEXT[id] or g.kind == "suit" and suit(id).text or ""
+		about.Text = TEXT[id] or Set.TEXT[id] or Cat.By[id] and Cat.By[id].text or g.kind == "suit" and suit(id).text or ""
 		local st = stats(id)
 		about.Size = UDim2.fromOffset(276, #st == 0 and 120 or 52)
 		for i, r in rows do

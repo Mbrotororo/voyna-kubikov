@@ -46,12 +46,14 @@ local function spray(dir, deg, r)
 	return (CFrame.lookAt(Vector3.zero, dir) * CFrame.Angles(math.sin(a) * k, math.cos(a) * k, 0)).LookVector
 end
 -- летящие пули одного выстрела. Дробь у всех одинаковая: разброс считается от seed
-function Gun.bullets(q, from, dir, seed, mine, sq, skip, muz)
+function Gun.bullets(q, from, dir, seed, mine, sq, skip, muz, tg)
 	local n = q.pellets or 1
 	local r = Random.new(seed)
 	for i = 1, n do
 		local d = n > 1 and spray(dir, 2.4, r) or dir
-		Fx.shot({ pos = from, from = muz or from, vel = d * q.speed, g = q, mine = mine, seq = sq, skip = skip, tracer = q.kind == "gun" and (seed % 3 == 0 or q.style == "box" and seed % 2 == 0) })
+		local b = { pos = from, from = muz or from, vel = d * q.speed, g = q, mine = mine, seq = sq, skip = skip, tracer = q.kind == "gun" and (seed % 3 == 0 or q.style == "box" and seed % 2 == 0) }
+		if tg and Gun.homing and q.seek then Gun.homing(b, q, tg, seed) end
+		Fx.shot(b)
 	end
 end
 local function skipList() return { Fx.home, cam, ch() } end
@@ -67,6 +69,9 @@ local function shoot(q)
 	if cur then if cur.kind == "reload" and q.style == "pump" then cur = nil else return end end
 	local t = os.clock()
 	if t < nextShot then return end
+	local tg = nil
+	if Gun.lockOn then tg = Gun.lockOn(q) end
+	if tg == false then Gun.down = false nextShot = t + 0.5 Snd.here("click", 170, 1.5) Gun.note = Gun.aim and "нет захвата" or "сначала прицелься" changed:Fire() return end
 	nextShot = t + 60 / (q.rpm or 60)
 	seq += 1
 	Gun.ammo[q.id] -= 1
@@ -77,10 +82,10 @@ local function shoot(q)
 	local seed = math.random(1, 1e6)
 	local dir = spray(cam.CFrame.LookVector, sp, Random.new(seed + 7))
 	local from = cam.CFrame.Position
-	act:FireServer("shot", q.id, seq, from, dir, seed)
+	act:FireServer("shot", q.id, seq, from, dir, seed, tg)
 	View.fire(q)
 	local mz = Gun.third and Gun.bodyMuzzle and Gun.bodyMuzzle() or View.muzzle
-	Gun.bullets(q, from, dir, seed, true, seq, skipList(), mz.Position)
+	Gun.bullets(q, from, dir, seed, true, seq, skipList(), mz.Position, tg)
 	if not View.scoped then Fx.muzzle(mz, q, true) end
 	Snd.shot(q.id, mz.Position, true)
 	if q.style == "pump" then Snd.here("pump", 170, 1.1, 0.18) end

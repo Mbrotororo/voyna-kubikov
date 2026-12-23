@@ -11,7 +11,7 @@ local seen: { [any]: any } = {} -- цель -> кто нашёл, когда в�
 local function step(t: number)
 	local found: { [string]: { [number]: boolean } } = {}
 	for _, m in Machine.All do
-		if not m.c.radar or m.dead or not m.player or Machine.up(m) < 12 then continue end
+		if not m.c.radar or m.dead or not m.player or m.c.air and Machine.up(m) < 12 then continue end -- самолёт ищет только в воздухе, наземная установка всегда
 		for id, q in Machine.All do
 			if not q.c.air or q.dead or q.side == m.side or Machine.up(q) < 12 then continue end
 			if (q.cf.Position - m.cf.Position).Magnitude > m.c.radar * Cat.M * (q.c.stealth or 1) then continue end -- невидимку видно только вблизи

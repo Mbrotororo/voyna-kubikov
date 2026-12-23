@@ -11,7 +11,7 @@ local C = { M = M }
 -- снаряды: kind ap бронебойный (пробивает больше всех, дыра в стене узкая), heat обычный (всё средне), he осколочно-фугасный (огромная дыра в стене, танку почти ничего, пробитый БТР уничтожен; hole радиус дыры), atgm ракета по проводу, mg пулемёт
 local function ap(pen: number, v: number, dmg: number) return { kind = "ap", name = "Бронебойный", pen = pen, far = 0.6, v = v, dmg = dmg, r = 2 } end
 local function heat(pen: number, v: number, dmg: number) return { kind = "heat", name = "Обычный", pen = pen, far = 1, v = v, dmg = dmg, r = 4.5 } end
-local function he(pen: number, v: number, r: number, dmg: number) return { kind = "he", name = "Осколочно-фугасный", pen = pen, far = 1, v = v, dmg = dmg, r = r, hole = r * 1.5 } end
+local function he(pen: number, v: number, r: number, dmg: number) return { kind = "he", name = "Осколочно-фугасный", pen = pen, far = 1, v = v, dmg = dmg, r = r, hole = r * 1.5, pit = r >= 5 and 1.5 or nil } end
 
 -- начинка: id, часть, место, размер, прочность. crew = член экипажа
 type Mod = { id: string, part: string, at: Vector3, r: number, hp: number, crew: boolean? }
@@ -66,7 +66,7 @@ C.List = {
 		mods = btr(-13), cam = 32 },
 	{ id = "btr82", file = "BTR82", name = "БТР-82А", kind = "wheel", seats = 13, second = "main", mass = 15, vmax = 80, vback = 16, acc = 16, turn = 46, tur = 60, elev = 50, lo = -5, hi = 70,
 		hull = { front = 14, side = 10, rear = 8, top = 7, low = 7 }, turret = { front = 12, side = 9, rear = 8, top = 7, low = 7 }, era = false,
-		guns = { { name = "30 мм", mg = true, big = true, rpm = 330, ammo = { 200, 100 }, kick = 0.16, back = 2, shells = { { kind = "ap", name = "Бронебойный", pen = 70, far = 0.6, v = 1100, dmg = 45, r = 0.9 }, { kind = "he", name = "Осколочный", pen = 12, far = 1, v = 960, dmg = 50, r = 1.7 } } }, { name = "7,62 мм", mg = true, rpm = 700, ammo = { 2000 }, shells = { { kind = "mg", name = "Пулемёт", pen = 9, far = 0.4, v = 820, dmg = 32, r = 0 } } } },
+		guns = { { name = "30 мм", mg = true, big = true, air = true, rpm = 330, ammo = { 200, 100 }, kick = 0.16, back = 2, shells = { { kind = "ap", name = "Бронебойный", pen = 70, far = 0.6, v = 1100, dmg = 45, r = 0.9 }, { kind = "he", name = "Осколочный", pen = 12, far = 1, v = 960, dmg = 50, r = 1.7 } } }, { name = "7,62 мм", mg = true, rpm = 700, ammo = { 2000 }, shells = { { kind = "mg", name = "Пулемёт", pen = 9, far = 0.4, v = 820, dmg = 32, r = 0 } } } },
 		mods = btr(-13), cam = 32 },
 	{ id = "m1151", file = "M1151", name = "М1151 с пулемётом", kind = "wheel", seats = 4, second = "main", mass = 5, vmax = 113, vback = 26, acc = 24, turn = 62, tur = 110, elev = 80, lo = -15, hi = 60, free = true,
 		hull = { front = 9, side = 8, rear = 6, top = 5, low = 6 }, turret = { front = 8, side = 8, rear = 0, top = 0, low = 3 }, era = false,
@@ -86,10 +86,23 @@ for _, m in Air.List do
 	local file = (script.Parent :: any).Machines:FindFirstChild(m.id .. ".data")
 	if Art and Art:FindFirstChild(m.id) and file then Air.load(m, (require :: any)(file)[m.id].arms) table.insert(C.List, m) end
 end
+local LEND: { [string]: string } = {}
+if game:GetService("RunService"):IsStudio() then for a, b in ((game:GetService("ReplicatedStorage"):GetAttribute("Lend") or "") :: string):gmatch("(%w+)=(%w+)") do LEND[a] = b end end
+-- новая наземная техника лежит списком в Park: только та, к которой есть модель
+for _, m in (require :: any)((script.Parent :: any).Park).make({ ap = ap, heat = heat, he = he, tank = tank }) do
+	local file = (script.Parent :: any).Machines:FindFirstChild((m.data or m.id) .. ".data")
+	m.lend = LEND[m.id] -- проба в Studio: модель взаймы у другой машины, пока своя не готова
+	if not m.lend and not (Art and Art:FindFirstChild(m.id) and file) then continue end
+	local g = (require :: any)((script.Parent :: any).ParkMods)[m.id] or {}
+	m.file = m.id
+	m.mods = g.mods or tank(0, 14, false) -- места экипажа, баков и снарядов сняты с модели
+	m.tubes = g.tubes -- откуда выходят ракеты
+	table.insert(C.List, m)
+end
 for _, m in C.List do C.By[m.id] = m end
 -- дальность каждого орудия в метрах (sh.max): дальше снаряд не летит. У танка своя, если стоит c.max; больше 2 км ни у кого
 for _, c in C.List do for _, w in c.guns do for _, sh in w.shells do
-	if sh.max or w.hang then continue end
+	if sh.max or w.hang or w.sam then continue end
 	sh.max = not w.mg and (sh.kind == "atgm" and 2000 or c.max or 2000) or w.name:find("^30 мм") and 1200 or sh.pen >= 15 and 1000 or 800
 end end end
 C.ModName = { driver = "Механик", gunner = "Наводчик", commander = "Командир", loader = "Заряжающий", engine = "Двигатель", fuel = "Бак", ammo = "Боеукладка", rack = "Укладка в корпусе", breech = "Казённик", trackL = "Левая гусеница", trackR = "Правая гусеница", pilot = "Лётчик", engineL = "Левый двигатель", engineR = "Правый двигатель", wingL = "Левое крыло", wingR = "Правое крыло", tail = "Хвост", rotor = "Несущий винт", trotor = "Хвостовой винт" }
@@ -114,6 +127,11 @@ C.LOB = 1000 -- метров, отсюда начинается навес
 local G = 9.81 * M
 -- s: снаряд, L: стадов до цели. Отдаёт подъём над целью в стадах, время полёта и тяготение для этого выстрела
 function C.arc(s: any, L: number): (number, number, number)
+	if L < 0 then -- отрицательная дальность: артиллерия стреляет круто вверх на любое расстояние
+		L = math.max(-L, 20)
+		local T, rise = 3 + L / M / 220, L * (s.steep or 0.85)
+		return rise, T, 2 * rise / (T * T)
+	end
 	L = math.max(L, 20)
 	local k = math.clamp((L / M - C.LOB) / 1000, 0, 1)
 	local T0 = L / (s.v * M)
@@ -124,8 +142,9 @@ end
 -- скорость на вылете и тяготение: dir куда смотрит дуло, L на какую дальность взят прицел (nil: в небо)
 function C.launch(s: any, dir: Vector3, L: number?): (Vector3, number, number)
 	if not L then return dir * s.v * M, G, 3 end
-	L = math.clamp(L, 20, (s.max or 2000) * M)
-	local rise, T, g = C.arc(s, L)
+	local up = L < 0
+	L = math.clamp(math.abs(L), 20, (s.max or 2000) * M)
+	local rise, T, g = C.arc(s, up and -L or L)
 	return dir * ((rise * dir.Y + math.sqrt(math.max(rise * rise * dir.Y * dir.Y - rise * rise + L * L, 1))) / T), g, T
 end
 
@@ -152,6 +171,7 @@ local PANE: { [string]: any } = {
 	ah64 = { { V(1.9, 1.5, 1.25), CFrame.new(0, 9.9, -3.32) }, { V(1.86, 1.95, 2.5), CFrame.new(0, 7.96, -11.5), "wedge" } },
 }
 local function fresh(id: string): any
+	if C.By[id] and C.By[id].lend then id = C.By[id].lend end
 	local mod = C.art(id) and (script.Parent :: any).Machines:FindFirstChild((C.Data[id] or id) .. ".data")
 	if not mod then return nil end
 	local d = (require :: any)(mod)[id]

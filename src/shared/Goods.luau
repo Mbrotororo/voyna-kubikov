@@ -22,7 +22,7 @@ function Goods.rank(xp: number): (number, number)
 end
 -- награды: жетоны и опыт
 Goods.Pay = { man = { 100, 100 }, head = { 130, 130 }, machine = { 300, 300 }, module = { 40, 40 }, heal = { 25, 25 }, spot = { 50, 50 }, spotkill = { 150, 150 }, atom = { 1000, 1000 },
-	base = { 20, 20 }, point = { 200, 200 }, flag = { 20, 20 }, fix = { 40, 40 }, win = { 1500, 1500 }, loss = { 500, 500 } }
+	base = { 20, 20 }, point = { 200, 200 }, flag = { 20, 20 }, fix = { 40, 40 }, cut = { 30, 30 }, win = { 1500, 1500 }, loss = { 500, 500 } }
 
 local function add(kind: string, id: string, rank: number, price: number, rb: number, n: number?) Goods.By[id] = { id = id, kind = kind, rank = rank, price = price, rb = rb, product = 0, n = n } end
 -- техника
@@ -33,6 +33,10 @@ add("machine", "t90m", 8, 90000, 399) add("machine", "m1a2", 8, 95000, 399) add(
 for _, q in { { "uh60", 5, 45000, 199 }, { "mig21", 5, 40000, 199 }, { "mig23", 6, 55000, 249 }, { "su17", 6, 55000, 249 }, { "mig27", 6, 60000, 249 }, { "su25", 7, 75000, 299 }, { "f4", 7, 80000, 349 }, { "mi24", 7, 90000, 349 },
 	{ "su24", 8, 95000, 349 }, { "mig25", 8, 100000, 399 }, { "ah64", 8, 110000, 399 }, { "mig29", 9, 130000, 449 }, { "mig31", 9, 140000, 449 }, { "su27", 10, 170000, 499 }, { "su33", 10, 180000, 499 }, { "su30", 11, 210000, 549 },
 	{ "su34", 11, 215000, 549 }, { "mig35", 11, 220000, 549 }, { "su35", 12, 270000, 699 }, { "sr71", 12, 300000, 799 }, { "su57", 13, 350000, 899 }, { "tu160", 13, 380000, 999 }, { "b2", 14, 500000, 1499 } } do add("machine", q[1], q[2], q[3], q[4]) end
+-- новая наземная техника: цены записаны рядом с числами в Park
+for _, c in (require :: any)((script.Parent :: any).Park).make(setmetatable({}, { __index = function() return function() return {} end end })) do
+	if c.cost then add("machine", c.id, c.cost[1], c.cost[2], c.cost[3]) end
+end
 -- 3М с ядерной бомбой: 299 робуксов за один вылет, за жетоны не продаётся
 add("machine", "m3", 1, -1, 299) Goods.By.m3.once = true
 -- оружие

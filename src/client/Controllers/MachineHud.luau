@@ -5,6 +5,7 @@ local Cat = require(RS.Shared.Catalog)
 local Keys = require(script.Parent.UiKeys)
 local Ui = require(script.Parent.Ui)
 local D = require(script.Parent.MachineDrive)
+local Aim = require(script.Parent.MachineAim)
 local Fly = require(script.Parent.MachineFly)
 local Air = require(RS.Shared.Air)
 local Cab = require(script.Parent.MachineCab)
@@ -14,6 +15,8 @@ local C3 = Color3.fromRGB
 local cam = workspace.CurrentCamera
 local S = 0.357 -- кубик техники в стадах
 local ICON = { ap = "sh_ap", he = "sh_he", heat = "sh_heat", atgm = "sh_atgm", mg = "sh_mg" }
+-- картинка боеприпаса: ракеты, автоматическая пушка, пулемёт или снаряд
+local function pic(w, s) return (w.sam or w.salvo or s.kind == "atgm") and "sh_atgm" or w.mg and (s.kind ~= "mg" and "sh_auto" or "sh_mg") or ICON[s.kind] or "sh_he" end
 local SHORT = { ["Осколочно-фугасный"] = "Фугасный" }
 local REACH = { t90m = 21, m1a2 = 21, leo2 = 21, btr80 = 6.8, btr82 = 10.1, m1151 = 6.4, m1151t = 6.2 } -- ствол вперёд от оси башни на снимке
 local WHEELS = { btr80 = { -20, -6.5, 10.5, 24, 12.6 }, btr82 = { -20, -6.5, 10.5, 24, 12.6 }, m1151 = { -16.2, 16.8, 10 }, m1151t = { -16.2, 16.8, 10 } } -- места колёс вдоль, последнее число: вбок
@@ -162,7 +165,7 @@ function Hud.start()
 		end
 		local h, t = m.spec.parts[1].b, m.spec.parts[2].pivot.Z * S
 		local half = h.nz / 2 * S
-		local front = math.max(half, (REACH[id] or half) - t)
+		local front = math.max(half, REACH[id] and REACH[id] - t or m.spec.muzzle and -m.spec.muzzle.Z * S or half)
 		local kf = math.min(187 / (front + half), 9)
 		local cx, cy = 120, 95.5 + (front - half) / 2 * kf
 		local function at(p, name, x, z, w, hh, zi, pr) local q = pr or {} q.AnchorPoint = Vector2.new(0.5, 0.5) q.ZIndex = zi return Ui.img(p, name, x, z, w, hh, q) end
@@ -236,9 +239,9 @@ function Hud.start()
 				end
 			end
 		elseif D.hold == "main" then
-			for i, s in G[1].shells do table.insert(all, { g = 1, s = i, sh = s, key = Keys.label(p .. i), name = #G[1].shells == 1 and G[1].name or SHORT[s.name] or s.name, pic = G[1].mg and G[1].name:find("30") and "sh_auto" or ICON[s.kind] }) end
-			if G[2] then table.insert(all, { g = 2, s = 1, sh = G[2].shells[1], key = Keys.label(p .. "second"), name = G[2].name, pic = "sh_mg" }) end
-		elseif D.hold == "mg" and G[3] then table.insert(all, { g = 3, s = 1, sh = G[3].shells[1], key = Keys.label(p .. "fire"), name = G[3].name, pic = "sh_mg" }) end
+			for i, s in G[1].shells do table.insert(all, { g = 1, s = i, sh = s, key = Keys.label(p .. i), name = #G[1].shells == 1 and G[1].name or SHORT[s.name] or s.name, pic = pic(G[1], s) }) end
+			if G[2] then table.insert(all, { g = 2, s = 1, sh = G[2].shells[1], key = Keys.label(p .. "second"), name = G[2].name, pic = pic(G[2], G[2].shells[1]) }) end
+		elseif D.hold == "mg" and G[3] then table.insert(all, { g = 3, s = 1, sh = G[3].shells[1], key = Keys.label(p .. "fire"), name = G[3].name, pic = pic(G[3], G[3].shells[1]) }) end
 		if #all == 1 and not all[1].n then all[1].key = Keys.label(p .. "fire") end
 		local w = math.min(126, math.floor(664 / math.max(#all, 1)) - 6)
 		local x0 = 330 - (#all * (w + 6) - 6) / 2
@@ -319,7 +322,7 @@ function Hud.start()
 	Run:BindToRenderStep("machineHud", Enum.RenderPriority.Camera.Value + 4, function(dt)
 		local m = D.mac
 		if Hud.quiet() ~= wasQuiet then wasQuiet = not wasQuiet refresh() end
-		opt.Visible = m ~= nil and D.sight and m.c.kind ~= "heli" and not (m.c.kind == "plane" and not (Fly.mark and m.c.guns[Fly.weapon] and m.c.guns[Fly.weapon].shells[1].bomb))
+		opt.Visible = m ~= nil and D.sight and not m.c.lob and m.c.kind ~= "heli" and not (m.c.kind == "plane" and not (Fly.mark and m.c.guns[Fly.weapon] and m.c.guns[Fly.weapon].shells[1].bomb))
 		left.Visible = m ~= nil and not wasQuiet and not opt.Visible -- в снайперском прицеле схемы и названия нет
 		-- схема стоит так, как техника повёрнута к взгляду: верх это куда смотрит игрок
 		if m then
@@ -339,6 +342,10 @@ function Hud.start()
 			if on then gx, gy = p.X, p.Y end
 			local ready = not D.reload or os.clock() - D.reload.t >= D.reload.T
 			ring.ImageColor3 = (D.off or 0) > 0.04 and C.amber or ready and C.bone or C.dim
+			if Aim.at and D.sight and m.c.lob then -- вид сверху: место занимает круг разброса, перезарядка стоит справа от него
+				ring.Visible = false
+				gx, gy = cam.ViewportSize.X / 2 + (Aim.px or 60) / 2 + 58, cam.ViewportSize.Y / 2
+			end
 		end
 		reload(m, gx, gy)
 		acc += dt

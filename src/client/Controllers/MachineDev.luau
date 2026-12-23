@@ -32,6 +32,8 @@ function Dev.start()
 		elseif cmd == "sight" then D.sight = a
 		elseif cmd == "cab" then require(script.Parent.MachineCab).on = a
 		elseif cmd == "heat" then require(script.Parent.MachineHeat).on = a
+		elseif cmd == "aim" then local A = require(script.Parent.MachineAim) return { lead = A.lead, near = A.near, at = A.at, far = D.far, off = D.off, rack = D.rack, lock = A.lock and { t = A.lock.t, on = A.lock.on, id = A.lock.id, pos = A.lock.b and A.lock.b.pos or A.lock.m.cf.Position + Vector3.new(0, A.lock.m.c.mid or 4, 0) } or nil }
+		elseif cmd == "mapat" then require(script.Parent.MachineAim).at = a -- точка удара в виде сверху
 		elseif cmd == "wheel" then D.wheel(a) return { D.back, D.zoom() }
 		elseif cmd == "fire" then D.fire(a)
 		elseif cmd == "shell" then D.shell = a

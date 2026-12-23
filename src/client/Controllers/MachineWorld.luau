@@ -17,6 +17,7 @@ local cam = workspace.CurrentCamera
 local All = MW.All
 local home
 A.all = All
+MW.Seeds = A.shells -- снаряды и ракеты в полёте по номеру выстрела: их может сбить перехватчик
 
 local function own(spec) -- у каждой машины своя сетка кубиков: в ней появляются дыры
 	local s = table.clone(spec) s.parts = {}
@@ -213,7 +214,15 @@ end
 function E.atom(id, on) local m = All[id] if m then m.atom = on or nil if MW.onAtom then MW.onAtom(m, on) end end end
 function E.flare(id, n) local m = All[id] if m then m.fl = n A.flare(m) end end
 function E.decoy(seed, p) A.decoy(seed, p) end
-function E.siren(at, side, t) if siren then siren:Destroy() end siren = Snd.loop(nil, "siren", 230, 1) if siren then game:GetService("Debris"):AddItem(siren, t + 3) end if MW.onSiren then MW.onSiren(t) end end
+-- перехватчик сбил снаряд: пропадает у всех
+function E.cut(seed, pos)
+	local b = MW.Seeds[seed]
+	MW.Seeds[seed] = nil
+	if b and Fx.bullets[b] then pos = b.pos Fx.cut(b) end
+	Fx.boom(pos, 4)
+end
+function E.puff(pos) Fx.boom(pos, 3) end
+function E.siren(at, side, t, _, what) if siren then siren:Destroy() end siren = Snd.loop(nil, "siren", 230, 1) if siren then game:GetService("Debris"):AddItem(siren, t + 3) end if MW.onSiren then MW.onSiren(t, what) end end
 function E.nuke(at, side, tsar) if siren then siren:Destroy() siren = nil end require(script.Parent.MachineNuke).blow(at, tsar) end
 -- подвеска j взорвалась под крылом (или на обломках)
 function E.hang(id, j, ammo)
@@ -232,19 +241,32 @@ end
 -- выстрел виден всем: снаряд, огонь, пыль, откат
 function MW.shot(m, g, s, from, dir, seed, seq, onHit, vel, tg, far) -- far: на какую дальность взят прицел пушки
 	local w = m.c.guns[g]
-	if w.hang then return A.launch(m, g, s, from, dir, seed, vel, tg, seq, onHit, { Fx.home, cam, home }) end
+	if w.hang or w.sam then
+		if w.sam and g == 1 then m.back = math.max(m.back, w.back or 0) end
+		local b = A.launch(m, g, s, from, dir, seed, vel, tg, seq, onHit, { Fx.home, cam, home })
+		MW.Seeds[seed] = b
+		return b
+	end
 	local sh = w.shells[s]
 	local mz = Mech.muzzle(m.spec, MW.pose(m))
+	if w.twin then mz = mz * CFrame.new((seed % 2 * 2 - 1) * w.twin * 0.357, 0, 0) end -- спаренные стволы бьют по очереди
 	if w.roof then mz = Mech.roof(m.spec, MW.pose(m)) or mz elseif m.c.air then mz = CFrame.lookAt(mz.Position, mz.Position + dir) elseif w.mg and not w.big then mz = mz * CFrame.new(0.9, 0.1, 6) end
 	local heavy = not w.mg
 	if g == 1 then m.back = math.max(m.back, w.back or 0) end
 	local tow = sh.kind == "atgm"
 	local b = { pos = from, from = mz.Position, reach = (sh.max or 2000) * Cat.M, vel = dir * sh.v * Cat.M, g = { id = tow and "tow" or m.kind, kind = tow and "launch" or "shell" }, skip = { Fx.home, cam, home }, own = m.id, mine = onHit ~= nil, onHit = onHit, cal = heavy and 4 or w.big and (sh.r > 0 and 3 or 2) or 1, fire = w.big and sh.r > 0, seq = seq, sh = sh,
 		tracer = heavy or w.big and (seed % 2 == 0 or sh.r > 0) or seed % 3 == 0, fat = heavy and 0.3 or w.big and 0.1 or nil, color = sh.kind == "he" and Color3.fromRGB(255, 170, 90) or sh.kind == "ap" and Color3.fromRGB(255, 236, 190) or nil }
-	if heavy and not tow then local T b.vel, b.grav, T = Cat.launch(sh, dir, far) b.life = T * 1.6 + 1.5 end
+	if heavy and not tow then local T b.vel, b.grav, T = Cat.launch(sh, dir, far) b.life = T * 1.6 + 1.5 b.lob = far ~= nil and far < 0 b.T = T end
+	b.seed = seed
+	if w.salvo then -- реактивный снаряд: своё тело, огонь и дымный след
+		b.g = { id = "mlrs", kind = "launch" } b.tracer, b.fat = nil, nil
+		b.body = A.bit(V(sh.cal * 0.0357, sh.cal * 0.0357, sh.cal * 0.45), Color3.fromRGB(74, 78, 64)) b.body.Material = Enum.Material.Metal
+	end
+	if sh.near then b.fuse = function(q, d) return A.close(q, d, m.side, sh.near) end end -- рвётся рядом с самолётом
+	if heavy or tow then MW.Seeds[seed] = b end
 	Fx.shot(b)
 	Snd.gun(m, w, mz.Position, m == MW.mine, tow and "big")
-	if tow then Fx.backblast(mz, 7) else MFx.blast(mz, heavy and 1 or w.big and 0.32 or 0.15, heavy and Ground.height(mz.X, mz.Z)) end
+	if tow then Fx.backblast(mz, 7) elseif w.salvo then Fx.backblast(CFrame.lookAt(from, from + dir), 9) else MFx.blast(mz, heavy and 1 or w.big and 0.32 or 0.15, heavy and Ground.height(mz.X, mz.Z)) end
 	if m.c.air then return b end
 	if w.big and seed % 2 == 0 then Fx.shell("rifle", 2, mz * CFrame.new(0.5, 0, 9), mz.RightVector * 9 + V(0, 5, 0)) end
 	return b
@@ -281,6 +303,7 @@ function MW.start()
 		if m and h.t * L <= far then return { Position = h.pos, Normal = h.n, Distance = h.t * L, mc = m.id, part = h.part, cell = h.cell } end
 		return nil
 	end
+	task.spawn(function() while task.wait(3) do for k, b in MW.Seeds do if not Fx.bullets[b] then MW.Seeds[k] = nil end end end end)
 	Run:BindToRenderStep("machines", Enum.RenderPriority.Camera.Value - 2, function(dt)
 		local k = 1 - math.exp(-11 * dt)
 		for _, m in All do

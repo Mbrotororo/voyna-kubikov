@@ -9,6 +9,8 @@ local D = require(script.Parent.MachineDrive)
 local F = require(script.Parent.MachineFly)
 local MW = require(script.Parent.MachineWorld)
 local Cab = require(script.Parent.MachineCab)
+local Aim = require(script.Parent.MachineAim)
+local Lock = require(script.Parent.GunLock)
 local Hud = { order = 62 }
 local C, U = Ui.C, UDim2.fromOffset
 local C3 = Color3.fromRGB
@@ -75,14 +77,60 @@ function Hud.start()
 	local sirenT = Ui.text(siren, "", 28, 17, 364, 30, { max = 26, heavy = true, color = C.red, z = 2 })
 	siren.Visible = false
 	local sirenAt = 0
-	MW.onSiren = function(t) sirenAt = os.clock() + t siren.Visible = true end
+	local sirenWhat = "Ядерный удар через "
+	MW.onSiren = function(t, what) sirenAt = os.clock() + t sirenWhat = what == "groza" and "Ракета «Гроза» через " or "Ядерный удар через " siren.Visible = true end
 	siren:GetPropertyChangedSignal("Visible"):Connect(function() Ui.place(top, siren.Visible and 176 or 106) end) -- тревога встаёт под сирену
+
+	-- захват на экране: круг головки, рамка стягивается на цель
+	local function lockOn(l, cone, eyeAt, way)
+		seekC.Visible = cone ~= nil and not (l and l.on)
+		if cone then
+			local q = math.tan(math.acos(cone)) / math.tan(math.rad(cam.FieldOfView / 2)) * cam.ViewportSize.Y
+			seekC.Size = U(q, q) seekC.Position = eyeAt
+		end
+		if not l then box.Visible = false return end
+		put(box, l.b and l.b.pos or l.m.cf.Position + Vector3.new(0, l.m.c.mid or 4, 0))
+		local k = math.clamp(l.t / l.T, 0, 1)
+		k = 1 - (1 - k) ^ 2
+		local big = cone and seekC.Size.X.Offset or 150
+		local z = l.on and 44 or big + (44 - big) * k
+		box.Size = U(z, z)
+		if box.Visible and not l.on then local c0, v = way and Vector2.new(eyeAt.X.Offset, eyeAt.Y.Offset) or cam.ViewportSize / 2, box.Position box.Position = U(c0.X * (1 - k) + v.X.Offset * k, c0.Y * (1 - k) + v.Y.Offset * k) end
+		local c = l.on and C.red or C.amber
+		boxS.Color = c boxS.Thickness = l.on and 2.6 or 1.8
+		boxS.Transparency = l.on and 0 or os.clock() % 0.22 < 0.12 and 0 or 0.55
+		spin.Visible = l.on == true
+		if l.on then spin.Rotation = os.clock() * 70 % 360 end
+		far.Text = math.floor((l.d or 0) / 3.57 + 0.5) .. " м" far.TextColor3 = c
+	end
+	-- наземная ПВО: упреждение для стволов и захват ракет
+	local lead2, lead2S = ring(15, 2.4, C.amber) line(lead2, 0, 0, 4, 4, C.amber)
+	local rope = Ui.new("Frame", marks, { AnchorPoint = Vector2.new(0.5, 0.5), Size = U(10, 1.5), BackgroundColor3 = C.amber, BackgroundTransparency = 0.45, BorderSizePixel = 0, Visible = false })
+	local function ground(m)
+		nose.Visible, aim.Visible, lead.Visible, bomb.Visible = false, false, false, false
+		put(lead2, Aim.lead)
+		rope.Visible = false
+		if lead2.Visible then
+			local c = Aim.near and C.red or C.dim -- красное: достаём, серое: ещё далеко
+			lead2S.Color = c
+			local p = Aim.prey.cf.Position + Vector3.new(0, Aim.prey.c.mid or 4, 0)
+			local v, on2 = cam:WorldToViewportPoint(p)
+			if on2 then
+				local a, b = Vector2.new(v.X, v.Y), Vector2.new(lead2.Position.X.Offset, lead2.Position.Y.Offset)
+				local d = b - a
+				rope.Visible = d.Magnitude > 24
+				rope.Size = U(math.max(d.Magnitude - 16, 1), 1.5) rope.Position = U((a.X + b.X) / 2 - d.X / math.max(d.Magnitude, 1) * 8, (a.Y + b.Y) / 2 - d.Y / math.max(d.Magnitude, 1) * 8)
+				rope.Rotation = math.deg(math.atan2(d.Y, d.X)) rope.BackgroundColor3 = c
+			end
+		end
+		lockOn(Aim.lock, Aim.cone, UDim2.fromScale(0.5, 0.5), nil)
+	end
 
 	local acc, stage = 0, 0
 	Run:BindToRenderStep("airHud", Enum.RenderPriority.Camera.Value + 5, function(dt)
 		if siren.Visible then
 			local left = sirenAt - os.clock()
-			sirenT.Text = Ui.up("Ядерный удар через ") .. math.max(math.ceil(left), 0)
+			sirenT.Text = Ui.up(sirenWhat) .. math.max(math.ceil(left), 0)
 			sirenT.TextTransparency = os.clock() % 0.7 < 0.5 and 0 or 0.55
 			if left < -0.2 then siren.Visible = false end
 		end
@@ -92,13 +140,22 @@ function Hud.start()
 		jump.Visible = D.eject ~= nil
 		if D.eject then setJump(math.clamp((os.clock() - D.eject) / 0.9, 0, 1), C.amber) end
 		local cab = Cab.inside()
-		dock.Visible, marks.Visible, top.Visible = on and not cab and not (D.sight and m.c.kind == "heli"), on, on
+		local gm = not on and D.mac or nil
+		if gm and (gm.dead or gm.c.air or D.hold ~= "main") then gm = nil end
+		dock.Visible, marks.Visible, top.Visible = on and not cab and not (D.sight and m.c.kind == "heli"), on or gm ~= nil or D.mac == nil and Lock.cone ~= nil, on
 		top.Position = UDim2.new(0.5, 0, 0, (cab or D.sight) and on and m.c.kind == "heli" and 136 * (cam.ViewportSize.Y / 760) or 92) -- ниже ленты курса
 		if on then local g = m.c.kind == "plane" tagX.p_.Visible, tagX.h_.Visible = g, not g end
 		local q = F.say
-		note.Visible = on and q ~= nil and os.clock() - q.t < 1.6
+		note.Visible = (on or gm ~= nil) and q ~= nil and os.clock() - q.t < 1.6
 		if note.Visible then note.Text = Ui.up(q.s) end
+		if gm then ground(gm) return end
+		if Lock.cone and not on and not D.mac then -- переносная ракета в руках
+			nose.Visible, aim.Visible, lead.Visible, bomb.Visible, lead2.Visible, rope.Visible = false, false, false, false, false, false
+			lockOn(Lock.lock, Lock.cone, UDim2.fromScale(0.5, 0.5), nil)
+			return
+		end
 		if not on then return end
+		if lead2.Visible then lead2.Visible = false end rope.Visible = false
 		local plane = m.c.kind == "plane"
 		local tone = cab and Color3.fromRGB(98, 255, 122) or C.bone -- глазами лётчика всё зелёное
 		if aimS.Color ~= tone then aimS.Color = tone seekS.Color = tone end
@@ -108,28 +165,7 @@ function Hud.start()
 		if F.way then put(aim, F.way) end -- глазами лётчика голова смотрит не точно туда, куда ведёт мышь
 		local eyeAt = aim.Position
 		put(lead, F.lead) put(bomb, F.mark)
-		local l = F.lock
-		seekC.Visible = F.cone ~= nil and not (l and l.on)
-		if F.cone then
-			local q = math.tan(math.acos(F.cone)) / math.tan(math.rad(cam.FieldOfView / 2)) * cam.ViewportSize.Y
-			seekC.Size = U(q, q) seekC.Position = eyeAt
-		end
-		if l then
-			local p = l.m.cf.Position + Vector3.new(0, l.m.c.mid or 4, 0)
-			put(box, p)
-			local k = math.clamp(l.t / l.T, 0, 1)
-			k = 1 - (1 - k) ^ 2
-			local big = seekC.Size.X.Offset
-			local z = l.on and 44 or big + (44 - big) * k
-			box.Size = U(z, z)
-			if box.Visible and not l.on then local c0, v = F.way and Vector2.new(eyeAt.X.Offset, eyeAt.Y.Offset) or cam.ViewportSize / 2, box.Position box.Position = U(c0.X * (1 - k) + v.X.Offset * k, c0.Y * (1 - k) + v.Y.Offset * k) end
-			local c = l.on and C.red or C.amber
-			boxS.Color = c boxS.Thickness = l.on and 2.6 or 1.8
-			boxS.Transparency = l.on and 0 or os.clock() % 0.22 < 0.12 and 0 or 0.55
-			spin.Visible = l.on == true
-			if l.on then spin.Rotation = os.clock() * 70 % 360 end
-			far.Text = math.floor((l.d or 0) / 3.57 + 0.5) .. " м" far.TextColor3 = c
-		else box.Visible = false end
+		lockOn(F.lock, F.cone, eyeAt, F.way)
 		acc += dt
 		if acc < 0.06 then return end
 		acc = 0

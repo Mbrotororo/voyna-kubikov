@@ -33,6 +33,13 @@ function Dev.start()
 			local to = Machine.All[x].cf.Position + Vector3.new(0, 5, 0)
 			local from = m.cf.Position + Vector3.new(0, -4, 0)
 			return Machine.shoot(m, y, 1, 0, from, (to - from).Unit, math.random(1, 1e6), m.vel or Vector3.zero, x)
+		elseif cmd == "lob" then -- машина id бьёт навесом в точку x
+			local Cat = require(game.ReplicatedStorage.Shared.Catalog)
+			local from = (m.cf * CFrame.new(0, 8, -10)).Position
+			local d = x - from
+			local up = Cat.arc(m.c.guns[1].shells[1], -d.Magnitude)
+			m.next[1] = 0
+			return Machine.shoot(m, 1, 1, math.random(1, 1e6), from, (d + Vector3.new(0, up, 0)).Unit, math.random(1, 1e6), nil, nil, -d.Magnitude)
 		elseif cmd == "flare" then return Machine.flare(m)
 		elseif cmd == "fire" then -- выстрел из точки x в точку y снарядом z
 			local s = z

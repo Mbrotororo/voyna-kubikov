@@ -270,7 +270,7 @@ function Men.start()
 	for _, m in CS:GetTagged("Man") do task.spawn(join, m) end
 	Gun.bodyMuzzle = function() local o = Men.All[me.Character] return o and muzzle(o) or CFrame.new() end
 	local E = {}
-	function E.shot(m, id, from, dir, seed)
+	function E.shot(m, id, from, dir, seed, tg)
 		if m == me.Character or not m then return end
 		local g, o = Guns.By[id], Men.All[m]
 		if not g then return end
@@ -282,7 +282,7 @@ function Men.start()
 		Fx.muzzle(mz, g, false)
 		Snd.shot(id, mz.Position, false)
 		if g.kind == "launch" then Fx.backblast(mz, 4.6) end
-		Gun.bullets(g, from, dir, seed, false, 0, skip, mz.Position)
+		Gun.bullets(g, from, dir, seed, false, 0, skip, mz.Position, tg)
 		if g.shell then Fx.shell(g.shell, g.size, mz * CFrame.new(0, 0, 1.6), mz.RightVector * 8 + V(0, 5, 0)) end
 	end
 	function E.blood(part, at, dir, dmg)
