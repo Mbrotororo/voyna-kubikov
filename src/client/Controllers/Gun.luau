@@ -4,7 +4,7 @@ local UIS = game:GetService("UserInputService")
 local Run = game:GetService("RunService")
 local me = game:GetService("Players").LocalPlayer
 local Guns = require(RS.Shared.Guns)
-local Goods = require(RS.Shared.Goods) :: any
+local Belt = require(RS.Shared.Belt)
 local Ups = require(RS.Shared.Ups)
 local View = require(script.Parent.GunView)
 local Anim = require(script.Parent.GunAnim)
@@ -189,18 +189,11 @@ function Gun.setThird(on)
 	if h then h.CameraOffset = on and V(1.9, 0.6, 0) or Vector3.zero end
 end
 
--- раскладка по ячейкам: повторное нажатие листает оружие той же ячейки
-local SLOT = {} for _, q in Guns.List do SLOT[q.slot] = SLOT[q.slot] or {} table.insert(SLOT[q.slot], q.id) end
-Gun.Slot = SLOT
-local lastIn = {}
--- что есть у игрока: бесплатное и купленное; в Studio для проверки всё
-function Gun.has(id) return Run:IsStudio() or Goods.free(id) or me:GetAttribute("own_" .. id) == true end
+-- ячейки с 1 по 6: что в них лежит, игрок выбрал в магазине. Повторное нажатие на аптечку достаёт бинты
 function Gun.slot(n)
-	local l = {}
-	for _, id in SLOT[n] or {} do if Gun.has(id) then table.insert(l, id) end end
-	if #l == 0 then return end
-	local i = table.find(l, Gun.id)
-	Gun.take(i and l[i % #l + 1] or lastIn[n] or l[1]) lastIn[n] = Gun.id
+	local l = Belt.of(me)
+	local id = l[n]
+	if id then Gun.take(id == Gun.id and Belt.pair(l, id) or id) end
 end
 
 local sawS, sawR
@@ -225,13 +218,19 @@ function Gun.start()
 		task.wait(0.1)
 		cur = nil
 		task.spawn(function() if not me:HasAppearanceLoaded() then me.CharacterAppearanceLoaded:Wait() end task.wait(0.3) if ch() == c then View.dress(c) end end)
-		local id = Gun.id ~= "" and Gun.id or "ak74m"
+		local l = Belt.of(me)
+		local id = Gun.id ~= "" and Belt.at(l, Gun.id) and Gun.id or l[1]
 		Gun.id = "" for _, q in Guns.List do Gun.ammo[q.id] = q.mag Gun.spare[q.id] = q.spare Gun.count[q.id] = q.count end
 		Gun.take(id)
 		for _, l in { "larm", "rarm" } do c:GetAttributeChangedSignal("w_" .. l):Connect(function() if c == ch() and lost(l) then Gun.setAim(false) Gun.down = false cur = nil Gun.take("") end end) end
 	end
 	me.CharacterAdded:Connect(spawned)
 	if ch() then task.spawn(spawned, ch()) end
+	me:GetAttributeChangedSignal("slots"):Connect(function() -- переложил вещи: чего больше нет с собой, того нет и в руках
+		local l = Belt.of(me)
+		if Gun.id ~= "" and not Belt.at(l, Gun.id) then Gun.take(l[1]) end
+		changed:Fire()
+	end)
 
 	UIS.InputBegan:Connect(function(i, gp)
 		if Keys.lost(i, gp) or Gun.away() or Keys.open then return end

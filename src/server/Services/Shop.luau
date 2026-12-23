@@ -9,6 +9,8 @@ local Goods = require(RS.Shared.Goods) :: any
 local Sight = require(RS.Shared.Sight)
 local Suits = require(RS.Shared.Suits)
 local Ups = require(RS.Shared.Ups)
+local Belt = require(RS.Shared.Belt)
+local Guns = require(RS.Shared.Guns)
 local Profile = require(script.Parent.Profile)
 local Shop = { order = 30 }
 local ev: RemoteEvent
@@ -78,6 +80,7 @@ local function join(p: Player)
 	if has then give(p, "sight") else p:SetAttribute("own_sight", false) end
 	if d.sight and Sight.read(d.sight) then p:SetAttribute("sight", d.sight) end
 	if d.keys then p:SetAttribute("keys", d.keys) end
+	if type(d.slots) == "string" then p:SetAttribute("slots", d.slots) end
 	show(p, d)
 	p:SetAttribute("shop", true)
 end
@@ -178,6 +181,10 @@ function Shop.start()
 		elseif what == "go" and Shop.go then local r = Shop.go(p, a) if r ~= "ok" then ev:FireClient(p, "buy", r, a) end
 		elseif what == "ride" and Shop.ride then Shop.ride(p, a)
 		elseif what == "hangar" and Shop.hangar then Shop.hangar(p, a == true)
+		elseif what == "slot" then -- положить вещь b в ячейку a
+			if type(a) ~= "number" or a % 1 ~= 0 or a < 1 or a > Belt.N or type(b) ~= "string" or not Guns.By[b] or not Shop.owns(p, b) then return end
+			d.slots = table.concat(Belt.put(Belt.of(p), a, b), ",")
+			p:SetAttribute("slots", d.slots)
 		elseif what == "keys" then -- свои клавиши игрока
 			if type(a) == "string" and #a < 4000 and pcall(Http.JSONDecode, Http, a) then d.keys = a p:SetAttribute("keys", a) end
 		elseif what == "sight" then

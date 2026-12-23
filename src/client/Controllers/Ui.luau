@@ -133,6 +133,21 @@ function Ui.button(parent, s: string, x, y, w, h, fn: any, on: boolean?)
 	b.Activated:Connect(function() Ui.pop(b, 0.95) fn() end)
 	return b, t, set
 end
+-- кнопка с клавишей на экране бойца: слово ровно по середине таблички, клавиша слева. Длинная клавиша (SHIFT) сдвигает слово на середину оставшегося места
+function Ui.hot(parent, s: string, id: string, fn: any)
+	local Keys = require(script.Parent.UiKeys)
+	local W, H = 196, 44.6
+	local b, t = Ui.button(parent, s, 0, 0, W, H, fn)
+	t:FindFirstChildOfClass("UITextSizeConstraint").MaxTextSize = 16
+	Ui.live(b, id, 19, (H - 18) / 2, 18, { ZIndex = 2 })
+	local function put()
+		local long = utf8.len(Keys.label(id)) > 2
+		t.Size, t.Position = UDim2.fromOffset(long and 104 or 108, 24), UDim2.fromOffset(long and 77 or W / 2 - 54, H / 2 - 12)
+	end
+	put()
+	Keys.changed:Connect(put)
+	return b
+end
 function Ui.pop(f, from: number?)
 	local s = f:FindFirstChild("Pop") or new("UIScale", f, { Name = "Pop" })
 	s.Scale = from or 0.9

@@ -11,6 +11,7 @@ local Score = require(script.Parent.GunScore)
 local STUDIO = game:GetService("RunService"):IsStudio()
 local Goods = require(RS.Shared.Goods)
 local Ups = require(RS.Shared.Ups)
+local Belt = require(RS.Shared.Belt)
 local Gun = { order = 50, ARMOR = 15 } -- ARMOR: силовую броню берёт только пробитие от 15 мм (снайперки) и взрыв
 local V = Vector3.new
 type State = { gun: string, ammo: { [string]: number }, spare: { [string]: number }, count: { [string]: number }, shots: { [number]: any }, next: number, busy: number }
@@ -182,7 +183,7 @@ function Gun.start()
 	function A.take(m, s, id)
 		if type(id) ~= "string" then return end
 		local p = game.Players:GetPlayerFromCharacter(m)
-		if id ~= "" and p and not STUDIO and not Shop.owns(p, id) then return end -- некупленное в руки не взять
+		if id ~= "" and p and not STUDIO and not (Shop.owns(p, id) and Belt.at(Belt.of(p), id)) then return end -- в руки берётся только своё и только из ячеек
 		Gun.take(m, id)
 	end
 	function A.shot(m, s, id, seq, from, dir, seed) if type(id) == "string" and num(seq) and vec(from) and vec(dir) and num(seed) then if not Gun.shoot(m, id, seq, from, dir, seed) then tell(m) end end end

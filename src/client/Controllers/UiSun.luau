@@ -36,6 +36,7 @@ function Sun.start()
 			want = (seen[1] + seen[2] + seen[3] + seen[4] + seen[5]) / 5 * math.clamp(1 + edge / 0.18, 0, 1)
 		end
 		now += (want - now) * math.min(1, dt * 12)
+		Sun.now = now -- сколько солнца в глазах, по нему UiSky прикрывает выдержку
 		gui.Enabled = now > 0.01
 		if not gui.Enabled then return end
 		local s, mid = Vector2.new(p.X, p.Y), v / 2

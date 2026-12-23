@@ -13,6 +13,7 @@ local Cat = require(RS.Shared.Catalog)
 local Guns = require(RS.Shared.Guns)
 local Suits = require(RS.Shared.Suits)
 local Ups = require(RS.Shared.Ups)
+local Belt = require(RS.Shared.Belt)
 local Ui = require(script.Parent.Ui)
 local Gun = require(script.Parent.Gun)
 local Keys = require(script.Parent.UiKeys)
@@ -297,6 +298,22 @@ function Menu.start()
 	local sect = {} -- вкладка -> выбранная полка
 	local roll = Ui.new("ScrollingFrame", belt, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5, ScrollBarImageColor3 = C.amber, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.new(), ElasticBehavior = Enum.ElasticBehavior.Never })
 	local cells = {}
+	-- ячейки бойца с 1 по 6, как в бою: нажал на ячейку, и выбранное оружие лежит в ней
+	local bag = Ui.dock(gui, 0.5, 1, -78, -178, 634, 58)
+	local slot = {}
+	local function lay(n)
+		local id = Menu.id
+		if Goods.By[id].kind ~= "gun" then return end
+		if not owned(id) then Menu.say("Сначала купи") return end
+		if Belt.of(me)[n] ~= id then ev:FireServer("slot", n, id) Ui.pop(slot[n].b, 0.92) end
+	end
+	for n = 1, Belt.N do
+		local b = Ui.plate(bag, "slotw", (n - 1) * 106.4, 2, 102, 55, { button = true })
+		local ic = Ui.img(b, "g_ak12", 25, 9, 68, 37, { ZIndex = 2 })
+		Ui.live(b, "g_" .. n, 7, 7, 17, { ZIndex = 3 })
+		b.Activated:Connect(function() lay(n) end)
+		slot[n] = { b = b, ic = ic }
+	end
 
 	local function money(id) local g = Goods.By[id] return g.price > 0 and Goods.num(g.price) or g.once and g.rb .. " " .. utf8.char(0xE002) or "" end
 	local function cellState(id, q)
@@ -346,15 +363,20 @@ function Menu.start()
 		need.Text = g.once and Ui.up(own and "Вылетов: " .. (me:GetAttribute("stock_" .. id) or 0) or "За один вылет") or own and Ui.up("Есть у тебя") or far and Ui.up(Goods.Ranks[g.rank][2]) or ""
 		need.TextColor3 = own and C.green or C.red
 		local main = ""
+		local l, at = Belt.of(me), nil
+		if g.kind == "gun" then
+			at = table.find(l, id)
+			for n, s in slot do Ui.set(s.ic, "g_" .. l[n]) Ui.set(s.b, n == at and "slotwOn" or "slotw") end
+		end
 		if own then
 			if g.kind == "machine" then main = not inHall() and "Выехать" or me:GetAttribute("ride") == id and "Взято в бой" or "Взять в бой"
 			elseif g.kind == "suit" then local w = me:GetAttribute("suit") == suit(id).id .. ":" .. kind(id) main = w and "Надето" or "Надеть" wearOn = w
-			else main = "Клавиша " .. Guns.By[id].slot end
+			else main = at and "В ячейке " .. at or "Положить в ячейку " .. Belt.home(l, id) end
 		elseif g.once then main = "Нет вылетов"
 		else main = far and "Нужно звание" or (me:GetAttribute("coin") or 0) < g.price and "Не хватает " .. Goods.num(g.price - (me:GetAttribute("coin") or 0)) or "Купить" end
 		if note and os.clock() < noteT then main = note end
 		buyT.Text = Ui.up(main)
-		local can = own and (g.kind == "machine" and main ~= "Взято в бой" or g.kind == "suit" and not wearOn) or not own and main == "Купить"
+		local can = own and (g.kind == "machine" and main ~= "Взято в бой" or g.kind == "suit" and not wearOn or g.kind == "gun" and not at) or not own and main == "Купить"
 		buySet(can)
 		rbB.Visible = (not own or g.once == true) and g.rb > 0 and (g.product > 0 or STUDIO)
 		rbT.Text = Ui.up(g.once and "Вылет за " or "Сразу за ") .. g.rb .. " " .. utf8.char(0xE002)
@@ -362,12 +384,13 @@ function Menu.start()
 		freshUps(id, own)
 	end
 	Menu.fresh = fresh
-	local function say(s) note, noteT = s, os.clock() + 1.6 fresh() task.delay(1.65, function() if Menu.open and os.clock() >= noteT then note = nil fresh() end end) end
+	function Menu.say(s) note, noteT = s, os.clock() + 1.6 fresh() task.delay(1.65, function() if Menu.open and os.clock() >= noteT then note = nil fresh() end end) end
 	function Menu.main()
 		local id, g = Menu.id, Goods.By[Menu.id]
 		if g.kind ~= "supply" and owned(id) then
 			if g.kind == "machine" then if inHall() then ev:FireServer("ride", me:GetAttribute("ride") ~= id and id or nil) else ev:FireServer("go", id) end
-			elseif g.kind == "suit" then RS.Suit:FireServer(suit(id).id .. ":" .. kind(id)) end
+			elseif g.kind == "suit" then RS.Suit:FireServer(suit(id).id .. ":" .. kind(id))
+			else local l = Belt.of(me) if not table.find(l, id) then lay(Belt.home(l, id)) end end
 		elseif g.price > 0 and rank() >= g.rank and (me:GetAttribute("coin") or 0) >= g.price then ev:FireServer("buy", id) end
 	end
 	function Menu.robux()
@@ -379,7 +402,7 @@ function Menu.start()
 		Menu.tab = tab
 		for t, set in tabSet do set(t == tab) end
 		local who = tab == "profile"
-		Prof.show(who) card.Visible, belt.Visible, rk.Visible = not who, not who, not who
+		Prof.show(who) card.Visible, belt.Visible, rk.Visible, bag.Visible = not who, not who, not who, tab == "gun"
 		shelf:ClearAllChildren() Ui.fit(shelf)
 		if who then task.spawn(put, "me") return end
 		roll:ClearAllChildren() table.clear(cells)
@@ -417,7 +440,7 @@ function Menu.start()
 	end
 	ev.OnClientEvent:Connect(function(what, r, id)
 		if what ~= "buy" or not Menu.open then return end
-		if r == "ok" then say("Куплено") Ui.pop(card, 0.96) elseif r == "up" then fresh() Ui.pop(card, 0.96) elseif r == "coin" then say("Не хватает жетонов") elseif r == "rank" then say("Нужно звание") elseif r == "wait" then say("Подожди немного") elseif r == "busy" then say("Полоса занята") elseif r == "no" then say("Сейчас нельзя") end
+		if r == "ok" then Menu.say("Куплено") Ui.pop(card, 0.96) elseif r == "up" then fresh() Ui.pop(card, 0.96) elseif r == "coin" then Menu.say("Не хватает жетонов") elseif r == "rank" then Menu.say("Нужно звание") elseif r == "wait" then Menu.say("Подожди немного") elseif r == "busy" then Menu.say("Полоса занята") elseif r == "no" then Menu.say("Сейчас нельзя") end
 	end)
 	me.AttributeChanged:Connect(function() if Menu.open and Menu.tab ~= "profile" then fresh() end end)
 
@@ -489,9 +512,7 @@ function Menu.start()
 	-- кнопка на экране бойца
 	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка ангара", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
 	local ob = Ui.hang(open, 1, 0, -14, 486, 196, 44.6)
-	local b = Ui.button(ob, "Ангар", 0, 0, 196, 44.6, function() Menu.show(true) end)
-	b:FindFirstChildOfClass("TextLabel").Size = UDim2.fromOffset(120, 30) b:FindFirstChildOfClass("TextLabel").Position = UDim2.fromOffset(56, 7)
-	Ui.live(b, "hangar", 24, 11, 22, { ZIndex = 2 })
+	Ui.hot(ob, "Ангар", "hangar", function() Menu.show(true) end)
 	Run.Heartbeat:Connect(function() open.Enabled = not Menu.open and not Gun.away() and not Sight.open end)
 	if STUDIO then
 		local t = Instance.new("BindableFunction") t.Name = "MenuTest" t.Parent = RS

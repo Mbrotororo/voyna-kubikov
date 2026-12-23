@@ -3,6 +3,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
 local me = game:GetService("Players").LocalPlayer
 local Guns = require(RS.Shared.Guns)
+local Belt = require(RS.Shared.Belt)
 local Ui = require(script.Parent.Ui)
 local Gun = require(script.Parent.Gun)
 local Bar = { order = 62 }
@@ -25,7 +26,7 @@ function Bar.start()
 	local medT = Ui.text(left, "", 164, 136, 44, 28, { max = 23, left = true, z = 2, low = true })
 	-- ячейки
 	local mid = Ui.dock(gui, 0.5, 1, 0, -14, 660, 58)
-	local slot, lastIn = {}, {}
+	local slot = {}
 	for n = 1, 6 do
 		local w = 106
 		local b = Ui.plate(mid, "slotw", (n - 1) * (w + 4.8), 2, w, 55, { button = true })
@@ -34,7 +35,6 @@ function Bar.start()
 		Ui.live(b, "g_" .. n, 7, 7, 17, { ZIndex = 3 })
 		b.Activated:Connect(function() if not Gun.away() then Gun.slot(n) end end)
 		slot[n] = { b = b, ic = ic, ct = ct }
-		lastIn[n] = Gun.Slot[n] and Gun.Slot[n][1]
 	end
 	-- справа: оружие и патроны
 	local right = Ui.touch and Ui.dock(gui, 1, 0, -14, 96, 280, 116) or Ui.dock(gui, 1, 1, -14, -14, 280, 116)
@@ -66,15 +66,15 @@ function Bar.start()
 	end
 	local function refresh()
 		local q = Guns.By[Gun.id]
-		if q then lastIn[q.slot] = q.id end
+		local l = Belt.of(me)
+		local at = q and Belt.at(l, q.id)
 		for n, s in slot do
-			local g = Guns.By[lastIn[n] or ""]
-			if not g then continue end
+			local g = Guns.By[n == at and q.id or l[n]]
 			Ui.set(s.ic, "g_" .. g.id)
 			local left0 = g.count and (Gun.count[g.id] or 0) or nil
 			s.ct.Text = left0 and tostring(left0) or ""
 			s.ic.ImageTransparency = left0 == 0 and 0.6 or 0
-			Ui.set(s.b, q and q.slot == n and "slotwOn" or "slotw")
+			Ui.set(s.b, n == at and "slotwOn" or "slotw")
 		end
 		bandT.Text, medT.Text = tostring(Gun.count.bandage or 0), tostring(Gun.count.medkit or 0)
 		right.Visible = q ~= nil and not Gun.away()

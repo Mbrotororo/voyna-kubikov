@@ -1,0 +1,101 @@
+<!doctype html><meta charset="utf-8"><title>Небо</title><body style="background:#222;color:#ddd;font:14px sans-serif"><pre id="log">считаю</pre><canvas id="c"></canvas>
+<script>
+// Стороны неба Roblox: Ft смотрит в -Z, Lf в +X, Bk в +Z, Rt в -X, картинки не зеркальные. Проверено в игре 23.12.2026.
+const FACE = { Ft: [[0,0,-1],[1,0,0],[0,1,0]], Lf: [[1,0,0],[0,0,1],[0,1,0]], Bk: [[0,0,1],[-1,0,0],[0,1,0]], Rt: [[-1,0,0],[0,0,-1],[0,1,0]], Up: [[0,1,0],[0,0,-1],[1,0,0]], Dn: [[0,-1,0],[0,0,-1],[-1,0,0]] }
+// sun: из игры. cover: сколько облаков, dense: плотность, ray: синева, mie: дымка, warm: цвет дымки у горизонта, land: земля вдали за краем карты, cir: перистые
+const MAP = {
+  desert: { land: [.62,.47,.30], sun: [-.4561,.4807,-.7489], cover: .62, dense: 1.0, ray: 1.12, mie: .62, warm: [1.0,.84,.62], cir: .6, seed: 8, gain: .74 },
+  forest: { land: [.27,.31,.24], sun: [-.4303,.5039,-.7489], cover: .62, dense: 1.1, ray: 1.15, mie: .5, warm: [1.0,.90,.74], cir: .5, seed: 9, gain: .74 },
+  winter: { land: [.70,.76,.86], sun: [-.4434,.4924,-.7489], cover: .62, dense: .9, ray: 1.05, mie: .55, warm: [1.0,.93,.86], cir: .9, seed: 14, gain: .76 },
+}
+const FS = `#version 300 es
+precision highp float; out vec4 o; uniform vec2 res; uniform vec3 F,R,U,sun,warm,land; uniform float cover,dense,ray,mie,cir,seed,gain; uniform vec2 jit; uniform float salt;
+#define PI 3.14159265
+float h1(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float n3(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*f*(f*(f*6.-15.)+10.);
+  return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z); }
+vec3 h3(vec3 p){ return vec3(h1(p),h1(p+17.7),h1(p+41.3)); }
+float worley(vec3 x){ vec3 i=floor(x),f=fract(x); float d=1.; for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++){ vec3 g=vec3(a,b,c); vec3 r=g+h3(i+g)-f; d=min(d,dot(r,r)); } return 1.-sqrt(d); }
+const mat3 M=mat3(.0,.8,.6,-.8,.36,-.48,-.6,-.48,.64);
+float fbm(vec3 p,int k){ float s=0.,a=.5,t=0.; for(int i=0;i<k;i++){ s+=a*n3(p); t+=a; a*=.5; p=M*p*2.03; } return s/t; }
+// ---------- воздух ----------
+const float RE=6371e3, RA=6471e3; const vec3 BR=vec3(5.8e-6,13.5e-6,33.1e-6);
+float hit(vec3 p,vec3 d,float r){ float b=dot(p,d),c=dot(p,p)-r*r,q=b*b-c; return q<0.?-1.:-b+sqrt(q); }
+vec3 air(vec3 d,out vec3 T){ vec3 p=vec3(0,RE+60.,0); vec3 dd=normalize(vec3(d.x,max(d.y,.0025),d.z)); float L=hit(p,dd,RA),ds=L/24.; float mu=dot(dd,sun),g=.78;
+  float pr=3./(16.*PI)*(1.+mu*mu), pm=3./(8.*PI)*((1.-g*g)*(1.+mu*mu))/((2.+g*g)*pow(1.+g*g-2.*g*mu,1.5));
+  float bm=5e-6*mie; vec3 br=BR*ray; float or_=0.,om=0.; vec3 sr=vec3(0),sm=vec3(0);
+  for(int i=0;i<24;i++){ float f=(float(i)+.5)/24.; float t=L*f*f; float dt=L*2.*f/24.; vec3 q=p+dd*t; float h=length(q)-RE; float hr=exp(-h/8000.)*dt,hm=exp(-h/1200.)*dt; or_+=hr; om+=hm;
+    float ls=hit(q,sun,RA)/8.,lr=0.,lm=0.; for(int j=0;j<8;j++){ float hh=length(q+sun*(float(j)+.5)*ls)-RE; lr+=exp(-hh/8000.)*ls; lm+=exp(-hh/1200.)*ls; }
+    vec3 a=exp(-(br*(or_+lr)+bm*1.1*(om+lm)+vec3(.65e-6,1.88e-6,.085e-6)*(or_+lr))); sr+=a*hr; sm+=a*hm; }
+  T=exp(-(br*or_+bm*1.1*om)); return 20.*(sr*br*pr+sm*bm*pm*warm)+20.*sr*br*.018; }
+// ---------- облака ----------
+const float LO=1500., HI=3700.;
+float cloud(vec3 p,float hh,bool fine){ // p метры, hh доля высоты слоя
+  vec3 q=p/1500.+vec3(seed*7.1,0,seed*3.3);
+  float big=fbm(vec3(q.x*.16,seed,q.z*.16),3); float cov=smoothstep(.62-cover*.52,.95-cover*.42,big);
+  if(cov<.01) return 0.;
+  float base=fbm(q*.62,4); float w=worley(q*1.05)*.62+worley(q*2.3+3.1)*.26+worley(q*4.7+7.7)*.12;
+  float shape=mix(base,w,.58);
+  float prof=smoothstep(0.,.10,hh)*smoothstep(1.,.25+.3*cov,hh);  // плоское дно, круглый верх
+  float d=shape*prof-(1.-cov*.66)+.02; if(d<=-.05) return 0.;
+  if(fine){ float e=worley(q*9.+1.7)*.55+worley(q*19.+5.)*.3+n3(q*40.)*.15; d-=(1.-e)*mix(.07,.12,hh)*(1.-smoothstep(.0,.30,d)); d-=.012; }
+  return clamp(d*5.,0.,1.); }
+float hg(float m,float g){ return (1.-g*g)/(4.*PI*pow(1.+g*g-2.*g*m,1.5)); }
+void main(){
+  vec2 uv=((gl_FragCoord.xy+jit)/res)*2.-1.; vec3 d=normalize(F+R*uv.x+U*uv.y);
+  vec3 T; vec3 col=air(d,T); vec3 Ts; vec3 dum=air(normalize(sun),Ts); vec3 sunC=Ts*vec3(1.05,.97,.87)*4.3;
+  vec3 up=air(vec3(0,1,0),dum)*1.0; float fl=length(d.xz); vec3 hor=air(normalize(vec3(mix(.3,d.x,smoothstep(0.,.35,fl)),.03,mix(.1,d.z,smoothstep(0.,.35,fl)))),dum);
+  float mu=dot(d,sun);
+  if(d.y>.004){
+    // перистые: тонкие нити высоко
+    { float t=(-RE*d.y+sqrt(RE*RE*d.y*d.y+2.*RE*9000.+81e6)); vec3 p=d*t/1000.; vec2 a=mat2(.86,.5,-.5,.86)*p.xz; vec3 w=vec3(a.x*.055,seed,a.y*.16); w.xz+=1.6*(vec2(fbm(w*1.4,4),fbm(w*1.4+9.,4))-.5);
+      float c=fbm(vec3(w.x*1.1,seed*2.,w.z*3.4),6); float z=fbm(vec3(a.x*.035,seed+4.,a.y*.035),3); c=smoothstep(.46,.86,c)*smoothstep(.40,.68,z)*cir; c*=smoothstep(.03,.30,d.y);
+      vec3 lit=sunC*(.16+.55*hg(mu,.6))+up*.55; col=mix(col,lit,c*.62); }
+    // кучевые: шаг за шагом сквозь слой
+    float t0=-RE*d.y+sqrt(RE*RE*d.y*d.y+2.*RE*LO+LO*LO), t1=-RE*d.y+sqrt(RE*RE*d.y*d.y+2.*RE*HI+HI*HI);
+    t1=min(t1,t0+16000.); if(t0<62000.){ int n=110; float dt=(t1-t0)/float(n); float t=t0+dt*fract(h1(vec3(gl_FragCoord.xy,salt))); float tr=1.; vec3 S=vec3(0); float far=0.,wt=0.;
+      float ph=mix(hg(mu,.72),hg(mu,-.18),.45)+.055;
+      for(int i=0;i<110;i++){ vec3 p=d*t; float h=length(p+vec3(0,RE,0))-RE; float hh=(h-LO)/(HI-LO); float c=cloud(p,hh,true)*dense;
+        if(c>.002){ float ld=0.,st=70.; vec3 q=p; for(int j=0;j<6;j++){ q+=sun*st; float h2=(length(q+vec3(0,RE,0))-RE-LO)/(HI-LO); if(h2>1.) break; ld+=cloud(q,h2,false)*dense*st; st*=1.55; }
+          float ex=.018; float b=exp(-ld*ex)+.32*exp(-ld*ex*.22)+.10*exp(-ld*ex*.05); float pw=1.-.55*exp(-c*dt*ex*3.5);
+          vec3 lit=sunC*b*ph*4.6*pw+mix(hor*.42+vec3(.05),up*1.05+hor*.2,hh)*vec3(.94,.95,1.16)*(.44+.62*hh);
+          float a=1.-exp(-c*ex*dt); S+=tr*a*lit; far+=tr*a*t; wt+=tr*a; tr*=1.-a; if(tr<.01) break; }
+        t+=dt; }
+      if(wt>.001){ far/=wt; float f=1.-exp(-far/30000.); vec3 c=S/wt; c=mix(c,hor*.98+vec3(.01),f); float al=(1.-tr)*(1.-smoothstep(38000.,60000.,t0)); col=mix(col,c,al); } }
+  }
+  col+=sunC*.0016*pow(max(mu,0.),24.)*8.*warm; // сияние вокруг солнца
+  if(d.y<0.02){ float k=smoothstep(.004,-.09,d.y); col=mix(col,mix(hor*.94,land*1.5,smoothstep(0.,-.30,d.y)),k); }
+  col*=gain*1.24; col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14); col=pow(clamp(col,0.,1.),vec3(1./2.2)); float l=dot(col,vec3(.3,.59,.11)); col=clamp(mix(vec3(l),col,1.10),0.,1.);
+  o=vec4(col,1.);
+}`
+const VS = `#version 300 es
+in vec2 p; void main(){ gl_Position=vec4(p,0,1); }`
+const say = s => { document.getElementById('log').textContent += '\n' + s; document.title = s }
+async function main() {
+  const q = new URLSearchParams(location.search), name = q.get('map') || 'desert', N = +(q.get('size') || 1024), AA = +(q.get('aa') || 2), m = { ...MAP[name] }
+  for (const k of ['cover','dense','ray','mie','cir','seed','gain']) if (q.get(k)) m[k] = +q.get(k)
+  const c = document.getElementById('c'); c.width = c.height = N; c.style.width = '512px'
+  const g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, powerPreference: 'high-performance' }); if (!g) return say('нет webgl2')
+  const ext = g.getExtension('WEBGL_debug_renderer_info'); say(ext ? g.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '')
+  const P = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, FS]]) { const h = g.createShader(t); g.shaderSource(h, s); g.compileShader(h); if (!g.getShaderParameter(h, g.COMPILE_STATUS)) return say('ошибка ' + g.getShaderInfoLog(h)); g.attachShader(P, h) }
+  g.linkProgram(P); if (!g.getProgramParameter(P, g.LINK_STATUS)) return say('ошибка ' + g.getProgramInfoLog(P)); g.useProgram(P)
+  g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(g.getAttribLocation(P, 'p'), 2, g.FLOAT, false, 0, 0)
+  const u = n => g.getUniformLocation(P, n); g.viewport(0, 0, N, N); g.uniform2f(u('res'), N, N); g.uniform3fv(u('sun'), m.sun); g.uniform3fv(u('warm'), m.warm); g.uniform3fv(u('land'), m.land); for (const k of ['cover','dense','ray','mie','cir','seed','gain']) g.uniform1f(u(k), m[k])
+  g.enable(g.SCISSOR_TEST); const px = new Uint8Array(4), S = 128, t0 = performance.now()
+  for (const seed of (q.get('seeds') || '' + m.seed).split(',')) for (const f of (q.get('faces') || 'Ft,Lf,Bk,Rt,Up,Dn').split(',')) { // seeds=1,2,3 пробы разных облаков
+    g.uniform1f(u('seed'), +seed)
+    const [F, R, U] = FACE[f]; g.uniform3fv(u('F'), F); g.uniform3fv(u('R'), R); g.uniform3fv(u('U'), U)
+    const sum = new Float32Array(N * N * 4), buf = new Uint8Array(N * N * 4), K = f === 'Dn' ? 1 : AA * AA
+    for (let a = 0; a < K; a++) {
+      g.uniform2f(u('jit'), K === 1 ? 0 : (a % AA + .5) / AA - .5, K === 1 ? 0 : ((a / AA | 0) + .5) / AA - .5); g.uniform1f(u('salt'), a * 13.7 + 1)
+      for (let y = 0; y < N; y += S) { for (let x = 0; x < N; x += S) { g.scissor(x, y, S, S); g.drawArrays(g.TRIANGLES, 0, 3); g.readPixels(x, y, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px) } await new Promise(r => setTimeout(r)) }
+      g.readPixels(0, 0, N, N, g.RGBA, g.UNSIGNED_BYTE, buf); for (let i = 0; i < buf.length; i++) sum[i] += buf[i]
+    }
+    const o = document.createElement('canvas'); o.width = o.height = N; const x = o.getContext('2d'), im = x.createImageData(N, N)
+    for (let y = 0; y < N; y++) for (let i = 0; i < N * 4; i++) im.data[(N - 1 - y) * N * 4 + i] = i % 4 === 3 ? 255 : sum[y * N * 4 + i] / K + (Math.random() - .5) // мелкий шум вместо полос
+    x.putImageData(im, 0, 0); await fetch('/' + (q.get('seeds') ? 'try' + seed.replace('.', '') : name) + '_' + f, { method: 'POST', body: o.toDataURL('image/png') }); say(f + ' ' + Math.round((performance.now() - t0) / 1000) + ' с')
+  }
+  say('готово')
+}
+main().catch(e => say('ошибка ' + e))
+</script>

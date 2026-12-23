@@ -112,9 +112,7 @@ function Menu.start()
 	if Ui.touch then return end
 	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка управления", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
 	local ob = Ui.hang(open, 1, 0, -14, 534, 196, 44.6)
-	local b = Ui.button(ob, "Управление", 0, 0, 196, 44.6, function() Menu.show(true) end)
-	b:FindFirstChildOfClass("TextLabel").Size = U(120, 30) b:FindFirstChildOfClass("TextLabel").Position = U(56, 7)
-	Ui.live(b, "keys", 24, 11, 22, { ZIndex = 2 })
+	Ui.hot(ob, "Управление", "keys", function() Menu.show(true) end)
 	Run.Heartbeat:Connect(function() open.Enabled = not Menu.open and not Gun.away() end)
 	Menu.test = function(cmd, a, b2) if cmd == "group" then cur = Keys.Groups[a] build() elseif cmd == "wait" then wait = a paint() elseif cmd == "bind" then local ok, w = Keys.bind(a, b2) if Menu.open then build() if w then tip(w, true) end end return ok, w end end
 end

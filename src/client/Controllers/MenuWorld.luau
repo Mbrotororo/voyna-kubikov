@@ -160,6 +160,7 @@ function World.show(on: boolean, field: boolean?, to: Vector3?)
 		if keep.air then local a = keep.air[1] a.Density, a.Offset, a.Glare, a.Haze, a.Color, a.Decay = 0.12, 0, 0.1, 1.6, C3(226, 180, 156), C3(250, 140, 78) end
 		if keep.sr then keep.sr[1].Intensity, keep.sr[1].Spread = 0.03, 0.4 end -- лучи видны, но машину не засвечивают
 		clouds.Cover, clouds.Density, clouds.Color = 0.5, 0.12, C3(255, 214, 186) clouds.Parent = workspace.Terrain
+		require(script.Parent.UiSky).plain(true)
 		home.Parent = workspace
 	elseif keep then
 		local air, cl, sr = keep.air, keep.cl, keep.sr keep.air, keep.cl, keep.sr = nil, nil, nil
@@ -168,6 +169,7 @@ function World.show(on: boolean, field: boolean?, to: Vector3?)
 		if air then for k, v in air[2] do air[1][k] = v end end
 		clouds.Cover, clouds.Density, clouds.Color = cl[2], cl[3], cl[4] clouds.Parent = cl[1]
 		keep = nil home.Parent = nil
+		require(script.Parent.UiSky).plain(false)
 	end
 end
 World.sun = { 15.2, -42 } -- солнце впереди слева, над горами, как запечено в красках
