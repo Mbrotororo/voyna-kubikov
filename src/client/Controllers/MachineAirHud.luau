@@ -59,7 +59,7 @@ function Hud.start()
 	end
 	local tagX = {} for _, g in { "p_", "h_" } do tagX[g] = Ui.box(dock, 0, 0, 1, 1, { ZIndex = 2 }) Ui.live(tagX[g], g .. "flare", 128, 122, 22, { ZIndex = 2 }) end
 	-- сверху: тревога и подсказки
-	local top = Ui.dock(gui, 0.5, 0, 0, 92, 460, 140)
+	local top = Ui.dock(gui, 0.5, 0, 0, 104, 460, 140)
 	local alarm = Ui.plate(top, "feed", 75, 0, 310, 58)
 	local alarmT = Ui.text(alarm, "", 22, 14, 266, 30, { max = 25, heavy = true, color = C.red, z = 2 })
 	local help = Ui.text(top, "", 0, 64, 460, 30, { max = 23, color = C.amber })
@@ -70,12 +70,13 @@ function Hud.start()
 	local _, setJump = Ui.bar(jump, 20, 30, 220, 20)
 	jump.Visible = false
 	-- сирена: видна всем, и пешим тоже
-	local siren = Ui.dock(gui, 0.5, 0, 0, 14, 420, 64)
+	local siren = Ui.dock(gui, 0.5, 0, 0, 104, 420, 64)
 	Ui.plate(siren, "feed", 0, 0, 420, 64)
 	local sirenT = Ui.text(siren, "", 28, 17, 364, 30, { max = 26, heavy = true, color = C.red, z = 2 })
 	siren.Visible = false
 	local sirenAt = 0
 	MW.onSiren = function(t) sirenAt = os.clock() + t siren.Visible = true end
+	siren:GetPropertyChangedSignal("Visible"):Connect(function() top.Position = UDim2.new(0.5, 0, 0, siren.Visible and 176 or 104) end) -- тревога встаёт под сирену
 
 	local acc, stage = 0, 0
 	Run:BindToRenderStep("airHud", Enum.RenderPriority.Camera.Value + 5, function(dt)

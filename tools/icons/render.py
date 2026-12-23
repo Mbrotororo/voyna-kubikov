@@ -84,6 +84,82 @@ def plate(name, w, h, kind):
     full(); worn(); sun((38, 0, -45), 3.4, 14, (1, .97, .92)); sun((52, 0, 130), .8, 40, (.8, .88, 1)); shot(name, (0, 0, 1), int(w * px), int(h * px), max(w, h))
 PLATES = {"scope": (3.4, 3.4, "scope"), "status": (5.2, 4.3, "panel"), "wide": (7.6, 2.2, "panel"), "feed": (4.6, 1.0, "panel"), "slot": (2.1, 1.6, "slot"), "slotOn": (2.1, 1.6, "slotOn"), "gun": (4.6, 1.9, "panel"), "slotw": (2.5, 1.3, "slot"), "slotwOn": (2.5, 1.3, "slotOn"), "tag": (.56, .44, "tag"), "tagOn": (.56, .44, "tagOn"), "tagw": (1.3, .44, "tag"), "btn": (4.2, .96, "btn"), "btnOn": (4.2, .96, "btnOn"), "bar": (6.0, .44, "bar"), "fill": (6.0, .3, "fill"), "card": (3.6, 4.6, "panel"), "big": (9.6, 6.2, "panel")}
 
+# ---------- большая плашка «Бой начался», «Победа», «Поражение»: r красные, b синие, n серая ----------
+def pz(p, o, z, h, bev=.03, seg=2):
+    """Лист по контуру: o точки (x, y), низ z, толщина h."""
+    bm = bmesh.new(); f = bm.faces.new([bm.verts.new((x, y, z)) for x, y in o]); r = bmesh.ops.extrude_face_region(bm, geom=[f]); bmesh.ops.translate(bm, vec=(0, 0, h), verts=[q for q in r["geom"] if isinstance(q, bmesh.types.BMVert)]); return done(bm, "p", p, bev, seg, 40)
+def paints(n):
+    red, blue = (((158, 22, 18), .3, .1, (190, 66, 54), .5), ((86, 12, 12), .36, .1, (120, 40, 34), .4)), (((24, 66, 158), .3, .1, (70, 116, 200), .5), ((12, 32, 86), .36, .1, (40, 66, 124), .4)); PAL.update(enamr=red[0], enamrd=red[1], enamb=blue[0], enambd=blue[1])
+def crest(c, k, a, b, g="gold"):
+    """Щит стороны с кубиком: c середина, k размер, краски поля и края."""
+    sh = lambda q: [(c[0] + x * q * k, c[1] + y * q * k) for x, y in ((-.5, .46), (-.26, .5), (0, .6), (.26, .5), (.5, .46), (.52, .0), (.4, -.36), (0, -.68), (-.4, -.36), (-.52, .0))][::-1]
+    pz("armord", sh(1.14), .1, .16, .03 * k); pz(g, sh(1.07), .2, .12, .035 * k, 3); pz(b, sh(.95), .27, .07, .01); pz(a, sh(.86), .3, .06, .02 * k)
+    u = .2 * k; m = V((c[0], c[1] + .02 * k, .5)); Q = M.Translation(m) @ V((1, 1, 1)).rotation_difference(V((0, 0, 1))).to_matrix().to_4x4(); up_ = Q.to_3x3() @ V((0, 0, 1)); Q = M.Translation(m) @ M.Rotation(math.atan2(up_.x, up_.y), 4, "Z") @ M.Translation(-m) @ Q
+    for i in range(3):
+        for j in range(3):
+            for q in range(3):
+                if (i, j, q) != (2, 2, 2): o = box("p", g, ((i - 1) * u, (j - 1) * u, (q - 1) * u), (u * .9,) * 3, None, .012 * k, 2); o.data.transform(Q)
+def feathers(s, x0, x1, y0, rise, n=5, w=.2, dn=1):
+    """Стальные перья от x0 к x1 (сторона s), поднимаются на rise; dn=-1 вниз."""
+    for i in range(n):
+        L_ = x1 - i * (x1 - x0) * .13; t = rise * (1 - i * .18); y = y0 - i * .05 * dn; q = [(s * x0, y - w * .4 * dn), (s * (x0 + .2), y + w * .6 * dn), (s * (L_ - .45), y + (t + .02) * dn), (s * L_, y + (t + .06) * dn), (s * (L_ - .14), y + (t - w * .7) * dn), (s * (L_ - .6), y + (t - w) * dn)]
+        pz("bare" if i % 2 == 0 else "armord", q if s * dn > 0 else q[::-1], -.34 + i * .045, .05, .016); tube("p", "golddk" if i % 2 == 0 else "hull", [(s * (x0 + .3), y + .08 * dn, -.285 + i * .045), (s * (L_ - .28), y + (t - .05) * dn, -.285 + i * .045)], .012, 8)
+def score():
+    """Верхняя плашка боя: гербы сторон по краям, поля под счёт, желобки под полоски, часы посередине. 10 на 2.2"""
+    PAL.update(gold=((206, 150, 58), .3, .95, (250, 214, 132), .7), golddk=((128, 82, 26), .42, .9, (190, 140, 66), .6)); paints(0); random.seed("score"); reset()
+    for s, a, b in ((-1, "enamr", "enamrd"), (1, "enamb", "enambd")):
+        feathers(s, 3.6, 4.95, .1, .72, 4, .17); feathers(s, 3.6, 4.8, -.12, .62, 3, .15, -1)
+        wing = lambda d: [(s * (.9 + d * 1.2), .5 - d), (s * (4.05 - d), .5 - d), (s * (4.05 - d), -.36 + d * .6), (s * (3.75 - d), -.6 + d), (s * (1.25 + d * .8), -.6 + d)]; W = lambda d: wing(d)[::-1] if s > 0 else wing(d)
+        pz("armord", W(0), -.1, .18, .05, 3); pz("gold", W(.06), .03, .09, .025, 3); pz("armor", W(.11), .07, .08, .02, 2); pz("golddk", W(.17), .11, .06, .012); pz(b, W(.195), .12, .06, 0); pz(a, W(.235), .175, .018, .006)
+        [box("p", b, (s * 2.55, .16 - k * .04, .194), (2.35, .006, .002), None, 0) for k in range(9)]
+        box("p", "golddk", (s * 2.5, -.3, .2), (2.12, .2, .05), None, .02, 2); box("p", "screen", (s * 2.5, -.3, .222), (2.04, .13, .012), None, 0)
+        crest((s * 4.02, .03), .98, a, b); [bolt(s * x, .435, .13, .03) for x in (1.35, 2.5, 3.35)]
+    H = lambda d: [(-1.42 + d, .0), (-1.0 + d * .6, .82 - d), (1.0 - d * .6, .82 - d), (1.42 - d, .0), (1.0 - d * .6, -.82 + d), (-1.0 + d * .6, -.82 + d)][::-1]
+    pz("armord", H(0), .08, .22, .06, 3); pz("gold", H(.07), .25, .1, .035, 3); pz("armor", H(.14), .3, .09, .025, 2); pz("golddk", H(.25), .35, .07, .015); pz("screen", H(.28), .36, .07, 0)
+    for s in (-1, 1): [screwT(s * .84, y, .385, .05) for y in (.64, -.64)]; [box("p", "gold", (s * .3 * k, s2 * .685, .39), (.14, .05, .02), None, .008) for k in (0, 1) for s2 in (-1, 1)]
+    [q.data.transform(M.Rotation(pi, 4, "Z")) for q in PARTS["p"]]
+    full(); worn(); sun((38, 0, -45), 3.6, 10, (1, .96, .9)); sun((58, 0, 130), 1.1, 40, (.8, .88, 1)); sun((66, 0, 10), 1.2, 10); shot("score", (0, 0, 1), 1000, 200, 10, (0, -.03, 0))
+def banner(n):
+    PAL.update(enamel={"r": ((158, 22, 18), .3, .1, (190, 66, 54), .5), "b": ((24, 66, 158), .3, .1, (70, 116, 200), .5), "n": ((84, 88, 88), .4, .2, (130, 134, 134), .6)}[n], enameld={"r": ((86, 12, 12), .36, .1, (120, 40, 34), .4), "b": ((12, 32, 86), .36, .1, (40, 66, 124), .4), "n": ((46, 49, 49), .45, .2, (84, 88, 88), .5)}[n],
+        gold=((206, 150, 58), .3, .95, (250, 214, 132), .7) if n != "n" else ((126, 130, 134), .34, .95, (204, 208, 212), .7), golddk=((128, 82, 26), .42, .9, (190, 140, 66), .6) if n != "n" else ((74, 78, 82), .45, .9, (140, 144, 148), .6))
+    random.seed("banner"); reset(); sx = (-1, 1); Y = -.42
+    hexa = lambda w, h, c: [(-w, Y), (-w + c, Y + h), (w - c, Y + h), (w, Y), (w - c, Y - h), (-w + c, Y - h)]
+    # крылья: стальные перья в два ряда
+    for s in sx:
+        for i in range(6):
+            y0 = Y + .5 - i * .06; L_ = 4.92 - i * .34; t = 1.22 - i * .2; q = [(s * 1.0, y0 - .1), (s * 1.2, y0 + .16), (s * (L_ - .5), y0 + t + .02), (s * L_, y0 + t + .06), (s * (L_ - .16), y0 + t - .16), (s * (L_ - .7), y0 + t - .22)]
+            pz("bare" if i % 2 == 0 else "armord", q if s > 0 else q[::-1], -.34 + i * .045, .05, .016); tube("p", "golddk" if i % 2 == 0 else "hull", [(s * 1.3, y0 + .1, -.285 + i * .045), (s * (L_ - .3), y0 + t - .05, -.285 + i * .045)], .013, 8)
+    # основной лист: сталь, золотой кант, тёмное дно под слова
+    pz("armord", hexa(4.5, .72, .62), -.12, .2, .06, 3); pz("gold", hexa(4.36, .66, .57), .02, .1, .03, 3); pz("armor", hexa(4.27, .61, .53), .06, .1, .03, 3); pz("golddk", hexa(3.42, .52, .45), .12, .07, .02); pz("enameld", hexa(3.36, .485, .42), .13, .065, 0); pz("enamel", hexa(3.24, .43, .37), .19, .02, .008); pz("enameld", hexa(3.2, .41, .355), .2, .02, .004); [box("p", "enamel", (0, Y - .37 + k * .037, .2205), (5.86 - abs(k * .037 - .37) * 1.7, .006, .002), None, 0) for k in range(21)]
+    for s in sx:
+        for i in range(3): x = 3.54 + i * .2; q = [(s * x, Y + .4 - i * .1), (s * (x + .13), Y + .4 - i * .1), (s * (x + .4), Y), (s * (x + .13), Y - .4 + i * .1), (s * x, Y - .4 + i * .1), (s * (x + .27), Y)]; pz("enamel" if i != 1 else "gold", q if s > 0 else q[::-1], .15, .045, .014)
+        for dy in (-.53, .53): bolt(s * 3.62, Y + dy, .155, .042); bolt(s * 1.25, Y + dy * 1.055, .155, .034)
+        for k in range(9): box("p", "hull", (s * (1.62 + k * .2), Y - .567, .162), (.1, .035, .012), None, .004)
+    # венок: дубовые и лавровые листья за щитом
+    c = V((0, .66, 0))
+    for s in sx:
+        P_ = [(c.x + s * .74 * math.sin(math.radians(a)), c.y - .02 - .68 * math.cos(math.radians(a)), .2) for a in range(14, 158, 6)]; tube("p", "golddk", P_, .026, 8)
+        for i in range(1, len(P_) - 1, 2):
+            (x, y, _), (x2, y2, _) = P_[i], P_[i + 1]; an = math.atan2(y2 - y, x2 - x)
+            for d in (-1, 1):
+                b = an + d * .6; L_ = .33 - i * .005; w = .068; R_ = M.Translation(V((x, y, .2 + (d > 0) * .02))) @ M.Rotation(b, 4, "Z") @ M.Rotation(d * -.35, 4, "X"); bm = bmesh.new(); m_ = 7; T_ = [(k / m_ * L_, w * math.sin(pi * (k / m_) ** .8) + .002) for k in range(m_ + 1)]
+                top = [bm.verts.new((u, 0, .05 * math.sin(pi * u / L_) + .012)) for u, _ in T_]; l_ = [bm.verts.new((u, v, 0)) for u, v in T_]; r_ = [bm.verts.new((u, -v, 0)) for u, v in T_]; bt = [bm.verts.new((u, 0, -.03)) for u, _ in T_]
+                for k in range(m_):
+                    for A_, B_ in ((l_, top), (top, r_), (r_, bt), (bt, l_)): bm.faces.new((A_[k], A_[k + 1], B_[k + 1], B_[k]))
+                bm.transform(R_); done(bm, "p", "gold", 0, 1, 34)
+    # щит стороны и кубик с выбитым углом
+    sh = lambda k: [(c.x + x * k, c.y + y * k) for x, y in ((-.5, .46), (-.26, .5), (0, .6), (.26, .5), (.5, .46), (.52, .0), (.4, -.36), (0, -.68), (-.4, -.36), (-.52, .0))][::-1]
+    pz("armord", sh(1.14), .1, .16, .03); pz("gold", sh(1.07), .2, .12, .035, 3); pz("enameld", sh(.95), .27, .07, .01); pz("enamel", sh(.86), .3, .06, .02)
+    u = .2; Q = M.Translation(V((c.x, c.y + .02, .5))) @ V((1, 1, 1)).rotation_difference(V((0, 0, 1))).to_matrix().to_4x4()
+    up_ = (Q.to_3x3() @ V((0, 0, 1))); a_ = math.atan2(up_.x, up_.y); Q = M.Translation(V((c.x, c.y + .02, .5))) @ M.Rotation(a_, 4, "Z") @ M.Translation(-V((c.x, c.y + .02, .5))) @ Q
+    for i in range(3):
+        for j in range(3):
+            for k in range(3):
+                if (i, j, k) == (2, 2, 2): continue
+                o = box("p", "gold", ((i - 1) * u, (j - 1) * u, (k - 1) * u), (u * .9,) * 3, None, .012, 2); o.data.transform(Q)
+    [q.data.transform(M.Rotation(pi, 4, "Z")) for q in PARTS["p"]]
+    full(); worn(); sun((38, 0, -45), 3.6, 10, (1, .96, .9)); sun((58, 0, 130), 1.1, 40, (.8, .88, 1)); sun((66, 0, 10), 1.2, 10); shot("banner_" + n, (0, 0, 1), 1000, 270, 10, (0, -.13, 0))
+
 # ---------- снаряды ----------
 def case(y, r, L, p="brass"): lathe("p", p, [(y, r * .9), (y - .03, r * 1.04), (y - .09, r * 1.04), (y - .12, r * .95), (y - .16, r), (y - L * .82, r * .97), (y - L, r * .8)], 0, 0, 40)
 def s_ap():  # подкалиберный: стрела с поддоном
@@ -236,6 +312,8 @@ PIV = {"t90m": -4, "m1a2": 1, "leo2": 1, "m1151": 3, "m1151t": 3, "btr80": -13, 
 if __name__ == "__main__":
     k, names = A[0], A[1:]
     if k == "plates": [plate(n, *PLATES[n]) for n in (names or PLATES)]
+    if k == "score": score()
+    if k == "banner": [banner(n) for n in (names or "rbn")]
     if k == "shells": [shell(n) for n in (names or SHELLS)]
     if k == "mods": [mod(n) for n in (names or [*MODS, "track"])]
     if k == "man": man()

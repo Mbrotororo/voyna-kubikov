@@ -23,7 +23,7 @@ function Dev.start()
 		elseif cmd == "down" then m.cf, m.vel, m.dirty = x, y, true task.wait(0.15) m.vel = y Machine.wave((x * CFrame.new(0, 5, -m.c.len * 0.3)).Position, 9, nil) return m.dead -- сбить в воздухе на скорости y
 		elseif cmd == "order" then Machine.drive(id, x)
 		elseif cmd == "track" then Machine.track(m, x, 999)
-		elseif cmd == "hurt" then m.mods[x] = y m.modDirty = true
+		elseif cmd == "kill" then Machine.kill(m, x or "crew") elseif cmd == "hurt" then m.mods[x] = y m.modDirty = true
 		elseif cmd == "fix" then Machine.repair(m, x)
 		elseif cmd == "blast" then require(script.Parent.Gun).boom(id, x, 100, true)
 		elseif cmd == "launch" then -- ракета g машины id по машине x из её места

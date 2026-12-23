@@ -17,6 +17,7 @@ def scene_of(kind):
     for q in globals().get("ROTORS", []): o = O[q["g"]].copy(); sc.collection.objects.link(o); o.hide_render = False; o.location = B(*q["at"]); o.rotation_euler = (0, rad(q.get("cant", 0)), .4) if q["axis"] == "y" else (.5, rad(-q.get("cant", 0)), 0)
     for q in WHEELS: o = O[q.get("g", "wheel")].copy(); sc.collection.objects.link(o); o.hide_render = False; o.location = B(*q["at"]); o.rotation_euler = (R.random() * 6, 0, 0 if q["side"] > 0 else pi)
 if "jets" in A: run("jets.py"); sys.exit()
+if "patch" in A: run("patch.py"); sys.exit()
 if "shot" in A:
     kind = A[A.index("shot") + 1]; scene_of(kind); shade(); link("PR"); gpu(24 if "draft" in A else 64); studio(); floor(); far = globals().get("FAR", 1)
     for n in [q for q in A if q in VIEWS] or ["a", "b"]: e, t = VIEWS[n]; snap("%s_%s" % (kind, n), tuple(t[i] + (e[i] - t[i]) * far for i in range(3)), t, lens=globals().get("LENS") or (52 if n in "ab" else 60))

@@ -102,7 +102,7 @@ function Machine.leave(m, p: Player)
 		local fly = m.c.air and Machine.up(m) > 9
 		if fly then at = m.cf * CFrame.new((i % 3 - 1) * 7, 9 + i, 4) elseif m.c.air then at = m.cf * CFrame.new(i % 2 == 1 and -9 or 9, 0, -m.c.len * 0.2 + math.floor((i - 1) / 2) * 3) end
 		ch:PivotTo(CFrame.new(at.Position + V(0, 4, 0)) * CFrame.Angles(0, yaw, 0))
-		if fly and Machine.chute then Machine.chute(ch, m.vel or V(0, 0, 0)) end
+		if fly and Machine.chute and not m.dead then Machine.chute(ch, m.vel or V(0, 0, 0)) end
 		local h = ch:FindFirstChild("HumanoidRootPart") if h then h.Anchored = false end
 	end
 	seated(m)
@@ -175,7 +175,8 @@ local function kill(m, how: string)
 	for i = 1, m.c.seats do if m.seats[i] then table.insert(in_, { m.seats[i].ch, i }) end end
 	Machine.empty(m)
 	tell("dead", m.id, how, math.random(1, 1e6), vel)
-	for _, q in in_ do if q[1].Parent then Gun.man(q[1], "body", (how == "ammo" or how == "crash" or m.c.air and how == "crew" and q[2] == 1) and 999 or vel and 20 or 65, 999, m.last, nil, nil, nil, m.with) end end
+	-- машина погибла, погибли и все, кто в ней сидел (решение 1DEX1 23.12.2026). Спасается только тот, кто вышел или выпрыгнул раньше
+	for _, q in in_ do if q[1].Parent then Gun.man(q[1], "body", 999, 999, m.last, nil, nil, nil, m.with) end end
 	Score.machine(m.kind, m.c.name or m.kind, m.side, m.last, m.with or Gun.tool(m.last))
 	if vel then Machine.drop(m, vel)
 	elseif how == "crash" then Machine.slam(m, m.cf.Position, m.vel or m.cf.LookVector * m.v)

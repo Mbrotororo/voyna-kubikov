@@ -202,7 +202,12 @@ function Hall.show(on: boolean, hangar: boolean?)
 			local p = c.Position - AT
 			cam.CFrame = c.Rotation + AT + V(math.clamp(p.X, -53, 53), math.clamp(p.Y, 1.2, 22), math.clamp(p.Z, -36, 38))
 		end)
-		if not workspace:GetAttribute("hangar") then task.delay(2.6, function() workspace:SetAttribute("hangar", true) end) end
+		-- заставка уходит, когда зал докачался, но не позже чем через 2,6 секунды
+		if not workspace:GetAttribute("hangar") then task.spawn(function()
+			local CP, t, calm = game:GetService("ContentProvider"), os.clock(), 0
+			while os.clock() - t < 2.6 and calm < 0.3 do local d = task.wait(0.05) calm = CP.RequestQueueSize == 0 and calm + d or 0 end
+			workspace:SetAttribute("hangar", true)
+		end) end
 	else
 		tick_:Disconnect() Run:UnbindFromRenderStep("hall")
 		home.Parent = nil

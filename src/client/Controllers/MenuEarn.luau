@@ -30,7 +30,7 @@ function Earn.start()
 			f:Destroy()
 		end)
 	end
-	local up = Ui.dock(gui, 0.5, 0, 0, 74, 456, 132) up.Visible = false
+	local up = Ui.dock(gui, 0.5, 0, 0, 104, 456, 132) up.Visible = false
 	Ui.plate(up, "wide", 0, 0, 456, 132)
 	Ui.img(up, "k_rank", 34, 26, 80, 80, { ZIndex = 2 })
 	Ui.text(up, "Новое звание", 126, 28, 296, 26, { max = 20, left = true, color = Ui.C.dim, z = 2 })
