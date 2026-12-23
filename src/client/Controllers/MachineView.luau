@@ -16,7 +16,7 @@ export type Machine = { model: Model, spec: any, cf: CFrame, turn: { [string]: C
 local function make(m: Machine, pt: any, it: any)
 	local s = m.spec.cell
 	if it.k == "mesh" then
-		local src = (RS :: any).MachineArt[m.spec.art][it.n]
+		local src = (RS :: any).MachineArt[it.src or m.spec.art][it.n]
 		local p = src:Clone()
 		m.parts[pt.name][it] = { p = p, o = it.o, s = it.spin }
 		m.count += 1

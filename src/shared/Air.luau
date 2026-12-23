@@ -1,17 +1,18 @@
 --!strict
 -- Числа авиации: самолёты, вертолёты и всё, что под ними висит. Catalog добавляет их к наземной технике.
--- Скорость в км/ч на экране; в игре 1 стад в секунду показывается как 2,2 км/ч (иначе бой шёл бы за одну секунду).
+-- Скорость в км/ч на экране; в игре 1 стад в секунду показывается как 4 км/ч (иначе карту пролетали бы за две секунды).
 -- Здоровья нет: двигатели, крылья, хвост, баки, винты, лётчик. Нет крыла или хвоста: машина падает.
 local V = Vector3.new
 local D = 0.357 -- дециметр чертежа в стадах
-local Air = { KMH = 2.2, List = {} :: { any } }
+local Air = { KMH = 4, List = {} :: { any } }
 
 -- ---------- подвески ----------
 -- seek: ir наводится на тепло (ловушки уводят почти всегда), rad по лучу радара (уводят реже), beam летит туда, куда смотрит прицел
 -- turn: сколько градусов в секунду доворачивает, reach: с какого расстояния захватывает (стады), n: сколько в одной подвеске, gap: пауза между пусками
-local function aam(name: string, seek: string, v: number, turn: number, reach: number, dmg: number, r: number) return { kind = "atgm", name = name, seek = seek, v = v, turn = turn, reach = reach, dmg = dmg, r = r, pen = 60, far = 1, n = 1, gap = 0.7 } end
-local function agm(name: string, seek: string, v: number, pen: number, dmg: number, r: number, reach: number) return { kind = "atgm", name = name, seek = seek, v = v, turn = 38, reach = reach, dmg = dmg, r = r, pen = pen, far = 1, n = 1, gap = 0.9 } end
-local function pod(name: string, n: number, pen: number, dmg: number, r: number) return { kind = "he", name = name, rocket = true, v = 330, pen = pen, far = 1, dmg = dmg, r = r, hole = r * 1.2, n = n, gap = 0.11 } end
+-- ракеты единые: любая ловит и самолёт, и танк, но у воздушных пробитие меньше
+local function aam(name: string, seek: string, v: number, turn: number, reach: number, dmg: number, r: number) return { kind = "atgm", name = name, seek = seek, v = v * 0.62, turn = turn * 1.15, reach = reach * 0.62, dmg = dmg, r = r, pen = 180, far = 1, n = 1, gap = 0.7 } end
+local function agm(name: string, seek: string, v: number, pen: number, dmg: number, r: number, reach: number) return { kind = "atgm", name = name, seek = seek, v = v * 0.55, turn = 60, reach = reach, dmg = dmg, r = r, pen = pen, far = 1, n = 1, gap = 0.9 } end
+local function pod(name: string, n: number, pen: number, dmg: number, r: number) return { kind = "he", name = name, rocket = true, v = 190, pen = pen, far = 1, dmg = dmg, r = r, hole = r * 1.2, n = n, gap = 0.11 } end
 local function bomb(name: string, dmg: number, r: number, seek: string?) return { kind = "he", name = name, bomb = true, seek = seek, v = 1, turn = 30, reach = 2600, pen = 60, far = 1, dmg = dmg, r = r, hole = r * 1.4, n = 1, gap = 0.25 } end
 Air.Hang = {
 	r60 = aam("Р-60", "ir", 250, 75, 1500, 90, 4), r73 = aam("Р-73", "ir", 280, 90, 2200, 120, 5), aim9 = aam("Сайдуиндер", "ir", 270, 80, 2000, 110, 5),
@@ -25,7 +26,12 @@ Air.Hang = {
 Air.Hang.hellfire.n = 4 Air.Hang.ataka.n = 4
 
 -- ---------- пушки ----------
-local function gun(name: string, rpm: number, ammo: number, pen: number, dmg: number, r: number) return { name = name, mg = true, big = true, rpm = rpm, ammo = { ammo }, kick = 0.05, back = 0, shells = { { kind = "ap", name = name, pen = pen, far = 0.7, v = 900, dmg = dmg, r = r } } } end
+-- скорострельные считаем очередями: не больше 1200 пуль в минуту, зато каждая сильнее
+local function gun(name: string, rpm: number, ammo: number, pen: number, dmg: number, r: number)
+	local k = math.max(rpm / 1200, 1)
+	rpm, ammo, dmg = rpm / k, math.floor(ammo / k + 0.5), dmg * math.sqrt(k)
+	return { name = name, mg = true, big = true, rpm = rpm, ammo = { ammo }, kick = 0.05, back = 0, shells = { { kind = "ap", name = name, pen = pen, far = 0.7, v = 900, dmg = dmg, r = r } } }
+end
 local G301 = function() return gun("30 мм ГШ-301", 1200, 150, 60, 55, 0.9) end
 local G23 = function(n: number?) return gun("23 мм ГШ-23", 1600, n or 250, 35, 38, 0.6) end
 
@@ -49,7 +55,7 @@ local function plane(o: any): any
 	for _, s in { -1, 1 } do table.insert(mods, { id = s < 0 and "wingL" or "wingR", part = "hull", at = at(s * o.wing * 0.29, o.Y + (o.yw or 0), o.zw), r = (o.big and 26 or 12) / k, hp = 70 * soft }) end
 	table.insert(mods, { id = "tail", part = "hull", at = at(0, o.Y + 8, o.zt), r = (o.big and 18 or 11) / k, hp = 70 * soft })
 	local skin = { front = o.tough and 14 or 3, side = o.tough and 10 or 2, rear = 2, top = 2, low = o.tough and 14 or 2 }
-	return { id = o.id, name = o.name, kind = "plane", air = true, seats = 1, second = "", mass = o.mass, vmax = o.v, vback = 0, stall = o.stall or 250, acc = o.acc, turn = o.turn, rollK = o.roll or 150, tur = 1, elev = 1, lo = -1, hi = 1,
+	return { id = o.id, name = o.name, kind = "plane", air = true, seats = 1, second = "", mass = o.mass, vmax = o.v, vback = 0, stall = o.stall or 250, acc = o.acc * 0.62, turn = o.turn, rollK = o.roll or 150, tur = 1, elev = 1, lo = -1, hi = 1,
 		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = jets, burner = o.burner ~= false, flares = o.flares or 40, cam = o.cam or 62, big = o.big, wing = o.wing * D, len = o.len * D, bay = o.bay }
 end
 local function heli(o: any): any
@@ -60,8 +66,8 @@ local function heli(o: any): any
 		{ id = "fuel", part = "hull", at = at(0, o.Y - 2, 6), r = 3.6, hp = 80 }, { id = "rotor", part = "hull", at = at(0, o.yr, 0), r = 3.2, hp = 80 }, { id = "trotor", part = "hull", at = at(0, o.yt, o.zt), r = 4, hp = 60 },
 	}
 	local skin = { front = o.arm, side = o.arm, rear = o.arm * 0.6, top = 4, low = o.arm }
-	return { id = o.id, name = o.name, kind = "heli", air = true, seats = o.seats, second = "main", mass = o.mass, vmax = o.v, vback = 90, acc = o.acc, turn = o.turn, tur = 120, elev = 90, lo = -60, hi = 15, arc = o.arc,
-		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = {}, flares = o.flares, cam = 52, wing = 60 * D, len = 180 * D }
+	return { id = o.id, name = o.name, kind = "heli", air = true, seats = o.seats, second = "main", mass = o.mass, vmax = o.v, vback = 90, acc = o.acc * 0.62, turn = o.turn, tur = 120, elev = 90, lo = -60, hi = 15, arc = o.arc,
+		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = {}, flares = o.flares, cam = 44, wing = 60 * D, len = 180 * D }
 end
 
 local add = function(c: any) table.insert(Air.List, c) end
@@ -108,5 +114,11 @@ function Air.load(c: any, arms: { any }?)
 	end
 	for i, a in arms or {} do local h = Air.Hang[a[1]] if h then put(a[1], h.n, i) end end
 	for _, q in c.bay or {} do put(q[1], q[2], nil) end
+end
+-- сколько стадов от точки до корпуса: садятся с любого бока и из-под крыла
+function Air.near(c: any, cf: CFrame, pos: Vector3): number
+	local l = cf:PointToObjectSpace(pos)
+	if not c.air then return l.Magnitude end
+	return V(math.max(math.abs(l.X) - 7, 0), math.max(math.abs(l.Y - 4) - 4, 0), math.max(math.abs(l.Z) - c.len * 0.45, 0)).Magnitude
 end
 return Air

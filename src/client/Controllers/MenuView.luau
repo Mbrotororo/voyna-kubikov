@@ -7,7 +7,7 @@ local View = { sun = 1 }
 local W, H = 2048, 853
 local SUN = Vector2.new(0.5 - 0.17, 1 - (0.15 - (0.1125 - 1 / 4.8)) * 2.4) -- где солнце на снимке: SX и SY из view.py
 local C = Color3.fromRGB
-local now, steps, box = 0, {}, nil
+local now, steps, box, sheet = 0, {}, nil, nil
 local wins, plane, seenAt = {}, nil, nil -- окна зала, плоскость вида, где камера была в прошлый раз
 
 local function id(n) return "rbxassetid://" .. string.format("%d", n) end
@@ -67,10 +67,29 @@ local function look()
 		q.f.Position = UDim2.fromScale(-u0 / (u1 - u0), -v0 / (v1 - v0))
 	end
 end
+-- одна картина на два места: ворота ангара и даль лётного поля
+function View.show(back: Part)
+	if not box then View.build(back) end
+	plane = back sheet.Parent = back seenAt = nil
+end
+-- продолжение вида в стороны: та же картина в зеркале, края сходятся без шва
+function View.side(p: Part, dx: number)
+	local g = Instance.new("SurfaceGui") g.Face, g.SizingMode, g.CanvasSize = Enum.NormalId.Back, Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(W, H)
+	g.LightInfluence, g.Brightness, g.MaxDistance, g.ClipsDescendants, g.ZIndexBehavior = 0, 1.2, 0, true, Enum.ZIndexBehavior.Global g.Parent = p
+	local was = box
+	box = Instance.new("Frame") box.Size, box.BackgroundTransparency, box.ClipsDescendants = UDim2.fromScale(1, 1), 1, true box.Parent = g
+	for z, n in { "sky", "front", "near" } do
+		for i, h in { "2", "1" } do pic(n .. h, (i - 1) * 0.5, 0, 0.5005, 1, z, { ImageRectSize = Vector2.new(-1024, 1024), ImageRectOffset = Vector2.new(1024, 0) }) end
+	end
+	-- сияние солнца переходит через край кадра
+	for _, q in { { 1.7, 2, C(255, 200, 128), 0.2 }, { 1.1, 14, C(255, 222, 170), 0.6 } } do pic(SunArt.glow, SUN.X - dx, SUN.Y, q[1] * H / W, q[1], q[2], { AnchorPoint = Vector2.new(0.5, 0.5), ImageColor3 = q[3], ImageTransparency = q[4] }) end
+	box = was
+end
 function View.build(back: Part)
+	if box then return end
 	plane = back
 	local g = Instance.new("SurfaceGui") g.Face, g.SizingMode, g.CanvasSize = Enum.NormalId.Back, Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(W, H)
-	g.LightInfluence, g.Brightness, g.MaxDistance, g.ClipsDescendants, g.ZIndexBehavior = 0, 1.2, 0, true, Enum.ZIndexBehavior.Global g.Parent = back
+	g.LightInfluence, g.Brightness, g.MaxDistance, g.ClipsDescendants, g.ZIndexBehavior = 0, 1.2, 0, true, Enum.ZIndexBehavior.Global g.Parent = back sheet = g
 	box = Instance.new("Frame") box.Size, box.BackgroundTransparency, box.ClipsDescendants = UDim2.fromScale(1, 1), 1, true box.Parent = g
 	full("sky", 1)
 	-- облака плывут кольцом, второй ряд выше, крупнее и быстрее

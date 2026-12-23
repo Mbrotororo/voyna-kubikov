@@ -26,6 +26,16 @@ if "blend" in A:                                                                
         for g, o in O.items(): o.matrix_world = G_ @ o.matrix_world if g in up_ else T_ @ o.matrix_world if g in tu_ else o.matrix_world
     if "air" in A and "gear" in O: O["gear"].hide_render = True
     c_ = bpy.data.collections.new(kind); [c_.objects.link(o) for o in sc.objects if o.type == "MESH" and not o.hide_render]; [bpy.data.materials[m.name].__setattr__("name", kind + "_" + m.name) for m in MATS.values()]; bpy.data.libraries.write(OUT + "/%s%s.blend" % (kind, "_air" if "air" in A else ""), {c_}, compress=False); print("СОХРАНЕНО", kind, len(c_.objects))
+if "icon" in A:                                                                     # иконки меню и экрана: icon KIND. v_ общий вид, s_ сбоку, h_ сверху носом вверх
+    kind = A[A.index("icon") + 1]; scene_of(kind); shade(); link("PR"); gpu(40); studio(1.15); sc.render.film_transparent = True; ICO = ROOT + "/art/icons/hud"
+    bpy.context.view_layer.update(); pts = np.array([o.matrix_world @ v.co for o in sc.objects if o.type == "MESH" and not o.hide_render for v in o.data.vertices]); lo, hi = V(pts.min(0)), V(pts.max(0)); c_ = (lo + hi) / 2; L_ = hi - lo; air = KINDS[kind].get("air") or FILE not in ("t90", "btr")
+    def ico(name, d, w_, h, up="Y"):
+        d = V(d).normalized(); q = (-d).to_track_quat("-Z", up); r_, u_ = q @ V((1, 0, 0)), q @ V((0, 1, 0)); P2 = np.stack([pts @ np.array(r_), pts @ np.array(u_)], 1); a, b_ = P2.min(0), P2.max(0); s_ = max(b_[0] - a[0], (b_[1] - a[1]) * w_ / h) * 1.03 if h <= w_ else max(b_ - a) * 1.03
+        mid = c_ + V(r_) * float((a[0] + b_[0]) / 2 - c_.dot(r_)) + V(u_) * float((a[1] + b_[1]) / 2 - c_.dot(u_)); cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = "ORTHO"; cam.data.ortho_scale = s_; cam.data.clip_end = 3000; cam.location = mid + d * 900; cam.rotation_euler = q.to_euler()
+        sc.render.resolution_x, sc.render.resolution_y = w_, h; sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"; sc.render.filepath = ICO + "/%s.png" % name; bpy.ops.render.render(write_still=True); return s_, mid
+    ico("v_" + kind, (-1, -1.15, .42) if air else (-1, -1.05, .5), 640, 360)
+    if air: s_, mid = ico("h_" + kind, (0, 0, 1), 512, 512); import json; f = ICO + "/top.json"; J = json.load(open(f)) if os.path.exists(f) else {}; J[kind] = [round(s_ * .357, 3), round(-mid.x * .357, 3), round(mid.y * .357, 3)]; json.dump(J, open(f, "w"), indent=0, sort_keys=True)
+    print("ИКОНКИ", kind)
 if "bake" in A:
     if PLACE:                                                                       # авиация: листы по границе кусков, карты легче
         Q = GROUPS["hull"]; zc = Q["cuts"]["z"]; Q["sheet"] = sorted({min(zc, key=lambda v: abs(v - s)) for s in Q["sheet"]}); MAPS = dict(r=512)

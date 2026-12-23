@@ -63,7 +63,7 @@ local function build(side: string, art: Instance, home: Folder, hard: Folder)
 		local a = Plan.art[q[1]]
 		local m = src:Clone()
 		m.CFrame = cf * CFrame.new(a[3], a[4], a[5])
-		if q[1] == "flag" then local s = m:FindFirstChildOfClass("SurfaceAppearance") if s then s.Color = TINT[side] end end
+		if q[1] == "flag" then local s = m:FindFirstChildOfClass("SurfaceAppearance") if s then s.Color = TINT[side] end m.Transparency = 1 m:SetAttribute("At", cf) m:SetAttribute("Side", side) m:AddTag("Flag") end
 		m.Parent = f
 		for _, b in Plan.solid[q[1]] or {} do
 			local p = part(hard, cf * CFrame.new(b[1], b[2], b[3]), V(b[4], b[5], b[6]), CONC, Enum.Material.Concrete, true)

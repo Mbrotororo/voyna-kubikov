@@ -47,7 +47,7 @@ local function add(d)
 	All[d.id] = m
 	MW.place(m)
 	for _, r in d.marks or {} do View.hit(v, r[3], (Mech.bases(spec, m)[r[3]]) * r[4], Mech.bases(spec, m)[r[3]]:VectorToWorldSpace(r[5]), r[6], r[7], r[8]) end
-	for _, q in { "trackL", "trackR" } do if m.mods[q] <= 0 then MW.track(m, q == "trackL", true) end end
+	for _, q in { "trackL", "trackR" } do if (m.mods[q] or 1) <= 0 then MW.track(m, q == "trackL", true) end end
 	if d.dead then MFx.wreck(m, d.dead, 1, true) m.dead = d.dead end
 	if d.fire then m.onFire = true MFx.fire(m, true) end
 end

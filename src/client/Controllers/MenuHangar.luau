@@ -1,5 +1,5 @@
--- Ангар: главное меню и магазин. Вещь стоит на круге и медленно поворачивается, её можно крутить мышью и приближать колесом.
--- Открывается при входе в игру и клавишей H. Зал строит MenuRoom, цены в Goods, покупки проверяет сервер (Shop, ShopGo).
+-- Ангар: дерево прокачки и магазин. Вещь стоит на круге и медленно поворачивается, её можно крутить мышью и приближать колесом.
+-- Открывается из начальной комнаты и клавишей H. Зал строит MenuRoom, лётное поле для авиации MenuField, полки MenuSet, цены в Goods, покупки проверяет сервер (Shop, ShopGo).
 local RS = game:GetService("ReplicatedStorage")
 local UIS = game:GetService("UserInputService")
 local MP = game:GetService("MarketplaceService")
@@ -17,6 +17,8 @@ local Ui = require(script.Parent.Ui)
 local Gun = require(script.Parent.Gun)
 local MView = require(script.Parent.MachineView)
 local Room = require(script.Parent.MenuRoom)
+local Field = require(script.Parent.MenuField)
+local Set = require(script.Parent.MenuSet)
 local Sight = require(script.Parent.MenuSight)
 local Prof = require(script.Parent.MenuProfile)
 local Menu = { order = 75, open = false, tab = "machine", id = "t90m" }
@@ -55,7 +57,10 @@ end
 -- полоски в карточке: название, доля, число
 local function stats(id)
 	local c, g, s = Cat.By[id] and Ups.machine(id, Ups.of(me, id)), Ups.gun(id, Ups.of(me, id)), Goods.By[id].kind == "suit" and suit(id)
-	if c then
+	if c and c.air then
+		local n = 0 for _, q in c.guns do if q.hang then n += q.ammo[1] end end
+		return { { "Скорость", c.vmax / 1480, math.floor(c.vmax + 0.5) .. " км/ч" }, { "Поворот", c.turn / 74, math.floor(c.turn + 0.5) .. " °/с" }, { "Ракеты", n / 40, n .. " шт" }, c.seats > 1 and { "Мест", c.seats / 14, tostring(c.seats) } or { "Ловушки", c.flares / 120, c.flares .. " шт" } }
+	elseif c then
 		local arm, pen = math.max(c.hull.front, c.turret.front), 0
 		for _, q in c.guns do for _, sh in q.shells do pen = math.max(pen, sh.pen) end end
 		return { { "Броня", arm / 610, math.floor(arm + 0.5) .. " мм" }, { "Пробитие", pen / 990, math.floor(pen + 0.5) .. " мм" }, { "Скорость", c.vmax / 136, math.floor(c.vmax + 0.5) .. " км/ч" }, { "Мест", c.seats / 13, tostring(c.seats) } }
@@ -81,13 +86,16 @@ local stage -- { folder, place(угол), mid, size, tall }
 local angle, spinAt, lift, zoom, dist, mid = 0, 0, 0.16, 1, 40, V(0, 5, 0)
 local function ghost(p) p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false return p end
 local function clear() if stage then stage.folder:Destroy() stage = nil end end
-local top = CF(Room.at + V(0, Room.top, 0))
-local function stageMachine(id, f)
+local Area = Room -- где сейчас стоит вещь: в зале или на лётном поле
+local function stageMachine(id, f, area)
 	local m = MView.build(Cat.spec(id))
 	m.model.Parent = f
-	MView.place(m, CF(Room.at + V(0, Room.top, 0)))
+	MView.place(m, CF(area.at + V(0, area.top, 0)))
 	local _, e = m.model:GetBoundingBox()
-	return { mid = V(0, Room.top + e.Y * 0.44, 0), size = math.sqrt(e.X ^ 2 + e.Z ^ 2) * 0.98, tall = e.Y, place = function(a) MView.place(m, top * CFrame.Angles(0, a, 0)) end }
+	if area == Field then Field.fit(math.max(e.X, e.Z) / 2) end
+	local top = CF(area.at + V(0, area.top, 0))
+	local size = math.sqrt(e.X ^ 2 + e.Z ^ 2)
+	return { mid = V(0, area.top + e.Y * 0.44, 0), size = size * (area == Field and 0.86 or 0.98), tall = e.Y, place = function(a) MView.place(m, top * CFrame.Angles(0, a, 0)) end }
 end
 local function post(f, h, r)
 	local list = {}
@@ -155,13 +163,15 @@ local function put(id)
 		warm[id] = true
 	end
 	Menu.busy(false)
+	local area = Cat.By[id] and Cat.By[id].air and Field or Room
 	local f = Instance.new("Folder") f.Name = "Вещь"
 	f.Parent = workspace
-	local s = g.kind == "machine" and stageMachine(id, f) or g.kind == "gun" and stageGun(id, 1, f) or (g.kind == "suit" or id == "me") and stageMan(id, f) or g.kind == "supply" and stageGun(Goods.Supply[id], g.n, f)
+	local s = g.kind == "machine" and stageMachine(id, f, area) or g.kind == "gun" and stageGun(id, 1, f) or (g.kind == "suit" or id == "me") and stageMan(id, f) or g.kind == "supply" and stageGun(Goods.Supply[id], g.n, f)
 	if n ~= token or not s then f:Destroy() return end
 	clear()
+	if area ~= Area then if Menu.open then Area.light(false) area.light(true) end Area = area end
 	s.folder, s.id = f, id stage = s
-	zoom = 1 angle = g.kind == "machine" and 0.7 or (g.kind == "suit" or id == "me") and -0.35 or 0.45
+	zoom = 1 lift = area == Field and 0.06 or 0.16 angle = g.kind == "machine" and 0.7 or (g.kind == "suit" or id == "me") and -0.35 or 0.45
 	s.dx = id == "me" and -97 or 75
 	s.place(angle)
 end
@@ -181,21 +191,19 @@ function Menu.start()
 	local tk = Ui.dock(gui, 1, 0, -14, 14, 250, 57) Ui.plate(tk, "feed", 0, 0, 250, 57)
 	Ui.img(tk, "k_dog", 20, 12, 33, 33, { ZIndex = 2 })
 	local coins = Ui.text(tk, "", 60, 13, 172, 31, { max = 27, right = true, heavy = true, color = C.amber, z = 2 })
-	-- в бой
-	local go = Ui.dock(gui, 0.5, 0, 0, 14, 300, 68)
-	Ui.button(go, "В бой", 0, 0, 300, 68, function() Menu.show(false) end, true)
 	-- пока вещь везут со склада
 	local wt = Ui.dock(gui, 0.5, 0.5, -60, 0, 300, 65) Ui.plate(wt, "feed", 0, 0, 300, 65) wt.Visible = false
 	Ui.text(wt, "Везут со склада", 24, 15, 252, 34, { max = 24, z = 2 })
 	function Menu.busy(v) wt.Visible = v end
 	-- разделы
-	local side = Ui.dock(gui, 0, 0.5, 14, -20, 214, 334)
+	local side = Ui.dock(gui, 0, 0.5, 14, -14, 214, 446)
 	local tabSet = {}
-	for i, t in TABS do local _, _, set = Ui.button(side, t[2], 0, (i - 1) * 56, 214, 48.7, function() Menu.pick(t[1]) end) tabSet[t[1]] = set end
-	Ui.button(side, "Свой прицел", 0, #TABS * 56, 214, 48.7, function() Sight.show(true) end)
+	for i, t in TABS do local _, _, set = Ui.button(side, t[2], 0, (i - 1) * 54, 214, 48.7, function() Menu.pick(t[1]) end) tabSet[t[1]] = set end
+	Ui.button(side, "Свой прицел", 0, #TABS * 54, 214, 48.7, function() Sight.show(true) end)
+	Ui.button(side, "Назад", 0, #TABS * 54 + 70, 214, 48.7, function() Menu.show(false) end)
 	Prof.build(gui)
 	-- карточка вещи
-	local card = Ui.dock(gui, 1, 0.5, -14, -8, 372, 474) Ui.plate(card, "card", 0, 0, 372, 474, { button = true })
+	local card = Ui.dock(gui, 1, 0.5, -14, -16, 372, 474) Ui.plate(card, "card", 0, 0, 372, 474, { button = true })
 	local info = Ui.box(card, 0, 0, 372, 474)
 	local title = Ui.text(info, "", 48, 47, 276, 32, { max = 30, left = true, heavy = true, z = 2 })
 	local about = Ui.text(info, "", 48, 82, 276, 52, { max = 17, left = true, low = true, color = C.dim, z = 2 }) about.TextWrapped = true about.TextYAlignment = Enum.TextYAlignment.Top
@@ -278,7 +286,10 @@ function Menu.start()
 		urT.Text = Ui.up("Сразу за ") .. rb .. " " .. utf8.char(0xE002)
 	end
 	-- лента вещей внизу
-	local belt = Ui.dock(gui, 0.5, 1, 0, -10, 1252, 126)
+	local belt = Ui.dock(gui, 0.5, 1, 0, -2, 1252, 126)
+	-- полки над лентой: танки, БТР, истребители, автоматы
+	local shelf = Ui.dock(gui, 0.5, 1, 0, -2, 1252, 166)
+	local sect = {} -- вкладка -> выбранная полка
 	local roll = Ui.new("ScrollingFrame", belt, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5, ScrollBarImageColor3 = C.amber, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.new(), ElasticBehavior = Enum.ElasticBehavior.Never })
 	local cells = {}
 
@@ -301,7 +312,7 @@ function Menu.start()
 		rkNum.Text = Goods.Ranks[n + 1] and Goods.num(me:GetAttribute("xp") or 0) .. " / " .. Goods.num(Goods.Ranks[n + 1][1]) or ""
 		coins.Text = Goods.num(me:GetAttribute("coin") or 0)
 		title.Text = Ui.up(nameOf(id))
-		about.Text = TEXT[id] or g.kind == "suit" and suit(id).text or ""
+		about.Text = TEXT[id] or Set.TEXT[id] or g.kind == "suit" and suit(id).text or ""
 		local st = stats(id)
 		about.Size = UDim2.fromOffset(276, #st == 0 and 120 or 52)
 		for i, r in rows do
@@ -362,9 +373,26 @@ function Menu.start()
 		for t, set in tabSet do set(t == tab) end
 		local who = tab == "profile"
 		Prof.show(who) card.Visible, belt.Visible, rk.Visible = not who, not who, not who
+		shelf:ClearAllChildren() Ui.fit(shelf)
 		if who then task.spawn(put, "me") return end
 		roll:ClearAllChildren() table.clear(cells)
 		local l = lists(tab)
+		local sh = Set.shelves(tab, l)
+		if #sh > 1 then
+			local at = id and Set.of(id) or sect[tab] or sh[1][1]
+			sect[tab] = at
+			-- ширина кнопки по длине слова, все вместе не шире ленты
+			local wide, sum = {}, 0
+			for i, q in sh do wide[i] = 46 + utf8.len(q[2]) * 9.6 sum += wide[i] end
+			local k = math.min(1.25, (1252 - #sh * 5) / sum)
+			local x = 626 - (sum * k + (#sh - 1) * 5) / 2
+			for i, q in sh do
+				Ui.button(shelf, q[2], x, 0, wide[i] * k, 34, function() sect[tab] = q[1] Menu.pick(tab) end, q[1] == at)
+				x += wide[i] * k + 5
+			end
+			local keep = {} for _, q in l do if Set.of(q) == at then table.insert(keep, q) end end
+			l = keep
+		end
 		local w = 196
 		local x0 = math.max(0, (1252 - #l * w) / 2)
 		for i, q in l do
@@ -400,6 +428,7 @@ function Menu.start()
 	sheet.InputChanged:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseWheel then zoom = math.clamp(zoom * (i.Position.Z > 0 and 0.9 or 1.11), 0.55, 1.35) end end)
 	local function frame(dt)
 		if not stage then return end
+		local Room = Area
 		if os.clock() > spinAt and not drag then angle += dt * math.pi * 2 / 26 end
 		stage.place(angle) Room.turn(angle)
 		local v = cam.ViewportSize
@@ -424,7 +453,7 @@ function Menu.start()
 		if on then
 			Sight.show(false)
 			Gun.setOff(true)
-			Room.light(true)
+			Area.light(true)
 			ev:FireServer("hangar", true)
 			for _, g in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat } do pcall(SG.SetCoreGuiEnabled, SG, g, false) end
 			if first then first = false Menu.pick(Menu.tab, Menu.id) elseif Menu.tab == "profile" then Menu.pick("profile") else Menu.choose(Menu.id) end
@@ -433,7 +462,7 @@ function Menu.start()
 		else
 			Run:UnbindFromRenderStep("hangar")
 			token += 1 clear()
-			Room.light(false)
+			Area.light(false)
 			for _, g in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat } do pcall(SG.SetCoreGuiEnabled, SG, g, true) end
 			cam.CameraType = Enum.CameraType.Custom cam.FieldOfView = 70
 			if not quiet then ev:FireServer("hangar", false) end

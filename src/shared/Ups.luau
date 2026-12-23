@@ -18,6 +18,14 @@ local MACHINE: { Up } = {
 	{ id = "armor", name = "Бронелисты", text = "толщина брони", k = 3 },
 	{ id = "fix", name = "Ремкомплект", text = "ремонт быстрее", k = 15 },
 }
+local AIR: { Up } = {
+	{ id = "engine", name = "Двигатель", text = "скорость и разгон", k = 3 },
+	{ id = "drive", name = "Рули", text = "повороты резче", k = 4 },
+	{ id = "load", name = "Подвеска", text = "пуски чаще", k = -7 },
+	{ id = "shell", name = "Снаряды", text = "пробитие", k = 4 },
+	{ id = "armor", name = "Обшивка", text = "крепче корпус", k = 4 },
+	{ id = "fix", name = "Ловушки", text = "больше ловушек", k = 15 },
+}
 local GUN: { Up } = {
 	{ id = "barrel", name = "Ствол", text = "разброс меньше", k = -9 },
 	{ id = "stock", name = "Приклад", text = "отдача меньше", k = -8 },
@@ -36,7 +44,7 @@ local THROW: { Up } = {
 local TOOL: { Up } = { { id = "quick", name = "Сноровка", text = "работает быстрее", k = -6 } }
 
 function Ups.list(id: string): { Up }
-	if Cat.By[id] then return MACHINE end
+	if Cat.By[id] then return Cat.By[id].air and AIR or MACHINE end
 	local g = Guns.By[id]
 	if not g then return {} end
 	return g.kind == "gun" and GUN or g.kind == "launch" and LAUNCH or g.r and (g.dmg or 0) > 0 and THROW or TOOL
@@ -67,9 +75,10 @@ function Ups.machine(id: string, s: string?): any
 	if not s or s:find("[1-9]") == nil then return c end
 	local key = id .. s
 	if cache[key] then return cache[key] end
-	local L = {} for i, u in MACHINE do L[u.id] = mul(u.k, Ups.level(s, i)) end
+	local L = {} for i, u in Ups.list(id) do L[u.id] = mul(u.k, Ups.level(s, i)) end
 	local n = table.clone(c)
 	n.vmax, n.vback, n.acc, n.turn = c.vmax * L.engine, c.vback * L.engine, c.acc * L.engine, c.turn * (1 + (L.engine - 1) / 2)
+	if c.air then n.turn, n.flares = c.turn * L.drive, math.floor(c.flares * L.fix) n.mods = table.clone(c.mods) for a, q in n.mods do n.mods[a] = table.clone(q) n.mods[a].hp = q.hp * L.armor end end
 	n.tur, n.elev, n.fixK = c.tur * L.drive, c.elev * L.drive, L.fix
 	for _, z in { "hull", "turret" } do n[z] = table.clone(c[z]) for a, v in n[z] do n[z][a] = v * L.armor end end
 	n.guns = {}

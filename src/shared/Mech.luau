@@ -23,6 +23,9 @@ end
 -- дуло: передний край самого длинного круглого ствола
 function Mech.muzzle(spec: any, p: Pose): CFrame
 	local b = Mech.bases(spec, p)
+	if not b.gun then -- авиация: ствол сидит в корпусе, у вертолёта он ещё и поворачивается
+		return b.hull * CFrame.new(spec.muzzle * spec.cell) * CFrame.Angles(0, p.yaw, 0) * CFrame.Angles(p.pitch, 0, 0)
+	end
 	if not spec.mz and spec.muzzle then
 		for _, pt in spec.parts do if pt.name == "gun" then spec.mz = (spec.muzzle - pt.pivot) * spec.cell end end
 		spec.mz = spec.mz or spec.muzzle * spec.cell
@@ -66,11 +69,12 @@ end
 -- первый кубик машины на отрезке. grids: живые сетки частей (nil = целая)
 function Mech.ray(spec: any, grids: { [string]: buffer }?, p: Pose, from: Vector3, to: Vector3): Hit?
 	local c = p.cf.Position + V(0, 4, 0)
+	if not spec.reach then local h = spec.parts[1].b spec.reach = math.max(27, math.sqrt(h.nx * h.nx + h.nz * h.nz) * spec.cell * 0.56) end
 	local d = to - from
 	local L = d.Magnitude
 	if L < 1e-4 then return nil end
 	local k = math.clamp((c - from):Dot(d) / (L * L), 0, 1)
-	if (from + d * k - c).Magnitude > 27 then return nil end
+	if (from + d * k - c).Magnitude > spec.reach then return nil end
 	local best: Hit? = nil
 	local bs = Mech.bases(spec, p)
 	for _, pt in spec.parts do

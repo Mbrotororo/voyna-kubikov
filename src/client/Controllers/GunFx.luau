@@ -193,10 +193,11 @@ function Fx.shot(b)
 	b.id = b.g.id
 	if b.g.kind == "launch" then
 		local art = RS:FindFirstChild("GunArt")
-		local m = art and art.rpg7.rocket:Clone() or part(V(0.3, 0.3, 1.4))
+		local m = b.body or art and art.rpg7.rocket:Clone() or part(V(0.3, 0.3, 1.4)) -- body: своя модель ракеты или бомбы
 		m.Anchored = true m.CFrame = CFrame.lookAt(b.pos, b.pos + b.vel) m.Parent = home
-		if b.id ~= "rpg7" then m.Size = V(0.34, 0.34, 3.2) end
+		if b.id ~= "rpg7" and not b.body then m.Size = V(0.34, 0.34, 3.2) end
 		b.model = m
+		if b.drop then Fx.bullets[b] = true return end -- бомба падает без огня
 		b.trail = emitter(m, { Texture = SMOKE, Color = CS(C3(226, 222, 214)), Size = seq(0, 0.7, 0.4, 2.2, 1, 3.6), Transparency = seq(0, 0.2, 0.6, 0.6, 1, 1), Lifetime = NR(1.6, 3), Rate = 160, Speed = NR(0, 2), SpreadAngle = Vector2.new(180, 180), Rotation = NR(0, 360), LightInfluence = 1, Enabled = true })
 		local f = emitter(m, { Texture = img("glow"), Color = CS(C3(255, 210, 120), C3(255, 90, 20)), Size = seq(0, 1.1, 1, 0.1), Lifetime = NR(0.05, 0.1), Rate = 90, Speed = NR(6, 12), LightEmission = 1, LightInfluence = 0, Brightness = 5, EmissionDirection = Enum.NormalId.Back, Enabled = true })
 		b.flame = f
@@ -226,7 +227,7 @@ Fx.human = human
 local function fly(b, dt)
 	b.t += dt
 	local slow = b.g.kind == "launch"
-	local g = slow and V(0, b.id == "rpg7" and -9 or 0, 0) or V(0, b.g.kind == "throw" and -Guns.G * 1.7 or -Guns.G, 0)
+	local g = b.drop and V(0, -b.drop, 0) or slow and V(0, b.id == "rpg7" and -9 or 0, 0) or V(0, b.g.kind == "throw" and -Guns.G * 1.7 or -Guns.G, 0)
 	local v1 = b.vel + g * dt
 	local d = (b.vel + v1) / 2 * dt
 	rp.FilterDescendantsInstances = b.skip
@@ -261,6 +262,7 @@ local function fly(b, dt)
 		if b.mine then (b.onHit or Fx.onHit)(b, r, m) end
 		return
 	end
+	if b.fuse and b.fuse(b, d) then stop(b) if b.mine then b.onHit(b, nil) end return end -- взрыватель рядом с целью
 	b.pos += d
 	if b.model then b.model.CFrame = CFrame.lookAt(b.pos, b.pos + b.vel) end
 	if b.tr then
@@ -268,7 +270,7 @@ local function fly(b, dt)
 		local w = b.fat or 0.05
 		b.tr.Size = V(w, w, math.max(L, 0.1)) b.tr.CFrame = CFrame.lookAt(b.pos - b.vel.Unit * L / 2, b.pos)
 	end
-	if b.t > (slow and 8 or 3) or b.pos.Y < -200 then stop(b) if slow and b.mine then (b.onHit or Fx.onHit)(b, nil) end end
+	if b.t > (b.life or slow and 8 or 3) or b.pos.Y < -200 then stop(b) if slow and b.mine then (b.onHit or Fx.onHit)(b, nil) end end
 end
 
 -- взрыв, дым, огонь

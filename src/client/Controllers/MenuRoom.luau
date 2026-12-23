@@ -3,7 +3,8 @@
 -- Room.build() собирает один раз, Room.light(true) показывает зал и включает его воздух.
 local RS = game:GetService("ReplicatedStorage")
 local L = game:GetService("Lighting")
-local Room = { at = Vector3.new(3000, 3000, 3000), top = 1.1 } -- top: высота круга над полом
+local World = require(script.Parent.MenuWorld)
+local Room = { at = World.at, top = 1.1 } -- top: высота круга над полом
 local V, CF, C3, rad = Vector3.new, CFrame.new, Color3.fromRGB, math.rad
 local home: Folder
 local View = require(script.Parent.MenuView)
@@ -43,8 +44,8 @@ function Room.build()
 	local far = 145
 	local back = Instance.new("Part") back.Name = "Вид" back.Anchored, back.CanCollide, back.CanQuery, back.CanTouch, back.CastShadow = true, false, false, false, false
 	back.Size, back.Color, back.Material = V(far, far / 2.4, 0.4), C3(40, 34, 40), Enum.Material.SmoothPlastic
-	back.CFrame = CF(Room.at + V(0, 10 + far * 0.1125, 40 - far)) back.Parent = home
-	View.build(back)
+	back.CFrame = CF(Room.at + V(0, 10 + far * 0.1125, 40 - far)) back.Parent = nil -- сама даль теперь настоящая (MenuWorld), картина осталась только в мутных окнах
+	View.build(back) Room.back = back
 	-- окна в створках ворот и под крышей слева (места из tools/hangar/room.py)
 	for _, s in { -1, 1 } do for q = 0, 2 do View.window(CF(Room.at + V(s * (44.2 + q * 5.7), 23.6, -83.71 + q * 0.9)), 4.6, 5, false, home) end end
 	for _, z0 in { -85, -34 } do for i = 0, 2 do View.window(CF(Room.at + V(-65.33, 32.5, z0 + 9 + i * 16.7)) * CFrame.Angles(0, rad(90), 0), 12.6, 9, true, home) end end
@@ -59,26 +60,21 @@ function Room.build()
 	return home
 end
 -- включить ангар: сам зал, его воздух и размытие дали. Прежний свет улицы возвращается при выходе
-local keep, dof, tick_
+local cc, dof, tick_
 function Room.light(on: boolean)
 	Room.build()
-	if on == (keep ~= nil) then return end
+	if on == (dof ~= nil) then return end
+	World.show(on, false)
 	if on then
-		keep = { Ambient = L.Ambient, OutdoorAmbient = L.OutdoorAmbient, Brightness = L.Brightness, ExposureCompensation = L.ExposureCompensation, EnvironmentDiffuseScale = L.EnvironmentDiffuseScale }
-		L.Ambient, L.OutdoorAmbient, L.Brightness, L.ExposureCompensation, L.EnvironmentDiffuseScale = C3(126, 126, 128), C3(126, 126, 128), 0, 0.02, 0.45
-		local a = L:FindFirstChildOfClass("Atmosphere") if a then keep.air = { a, a.Density } a.Density = 0.05 end
-		local cc = L:FindFirstChildOfClass("ColorCorrectionEffect") if cc then keep.cc = cc cc.Enabled = false end -- зал и вид уже обработаны, второй раз краски не жмём
-		dof = Instance.new("DepthOfFieldEffect") dof.NearIntensity, dof.FarIntensity = 0, 0.32 dof.Parent = L
+		cc = L:FindFirstChildOfClass("ColorCorrectionEffect") if cc then cc.Enabled = false end -- зал уже обработан, второй раз краски не жмём
+		dof = Instance.new("DepthOfFieldEffect") dof.NearIntensity, dof.FarIntensity = 0, 0.1 dof.Parent = L
+		View.show(Room.back)
 		home.Parent = workspace -- не в камере: там лампы не светят
-		tick_ = Run.RenderStepped:Connect(View.step)
+		tick_ = Run.RenderStepped:Connect(function(dt) World.step(dt) View.step(dt) end)
 		Room.dust:Emit(120)
 	else
-		tick_:Disconnect()
-		local air = keep.air keep.air = nil
-		if keep.cc then keep.cc.Enabled = true keep.cc = nil end
-		for k, v in keep do (L :: any)[k] = v end
-		if air then air[1].Density = air[2] end
-		keep = nil dof:Destroy() home.Parent = nil
+		tick_:Disconnect() if cc then cc.Enabled = true end
+		dof:Destroy() dof = nil home.Parent = nil
 	end
 end
 -- сила прожекторов: технике нужно меньше света, она выше и ближе к лампам
