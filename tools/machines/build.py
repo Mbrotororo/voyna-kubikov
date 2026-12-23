@@ -6,7 +6,7 @@ def run(q): exec(compile(open(HERE + "/" + q, encoding="utf-8").read(), q, "exec
 SCRIPT = {**dict.fromkeys(("su27", "su30", "su33", "su34", "su35"), "flanker"), **dict.fromkeys(("mig29", "mig35"), "fulcrum"), **dict.fromkeys(("mig25", "mig31"), "foxbat"), **dict.fromkeys(("mig23", "mig27"), "flogger")}.get(FILE, FILE)
 WHEELS, PLACE = [], []; run("lib.py"); run(SCRIPT + ".py")
 if PLACE and "shot" in A: run("arms.py"); [ARM[q]() for q in sorted({p["g"][4:] for p in PLACE})]
-O = join(); GROUPS.update({g: dict(on="hull") for g in O if g.startswith("arm_")}); print("ДЕТАЛИ", FILE, {g: tris(o) for g, o in O.items()})
+O = join(); GROUPS.update({g: dict(on="hull") for g in O if g.startswith("arm_") and FILE != "arms"}); print("ДЕТАЛИ", FILE, {g: tris(o) for g, o in O.items()})
 VIEWS = dict(a=((-70, 30, -92), (0, 11.5, -3)), b=((74, 44, 62), (0, 12, 2)), c=((-120, 13, 0), (0, 12.5, 0)), d=((10, 17, -78), (0, 14, -10)), e=((-34, 38, -58), (0, 17, -14)), f=((52, 34, -20), (3, 16, 2)))
 VIEWS.update(globals().get("VIEW2", {}))
 def scene_of(kind):
@@ -18,4 +18,7 @@ def scene_of(kind):
 if "shot" in A:
     kind = A[A.index("shot") + 1]; scene_of(kind); shade(); link("PR"); gpu(24 if "draft" in A else 64); studio(); floor(); far = globals().get("FAR", 1)
     for n in [q for q in A if q in VIEWS] or ["a", "b"]: e, t = VIEWS[n]; snap("%s_%s" % (kind, n), tuple(t[i] + (e[i] - t[i]) * far for i in range(3)), t, lens=52 if n in "ab" else 60)
-if "bake" in A: run("pack.py")
+if "bake" in A:
+    if PLACE:                                                                       # авиация: листы по границе кусков, карты легче
+        Q = GROUPS["hull"]; zc = Q["cuts"]["z"]; Q["sheet"] = sorted({min(zc, key=lambda v: abs(v - s)) for s in Q["sheet"]}); MAPS = dict(r=512)
+    run("pack.py")

@@ -1,5 +1,6 @@
 # Ракеты, бомбы, блоки. Каждая висит в нуле: верх y = 0, нос в −z, середина по длине z = 0. Размеры настоящие, в дециметрах.
 ARM = {}
+if FILE == "arms": run("air.py"); MAPS = {}
 def arm(n):
     def q(f): ARM[n] = lambda: f("arm_" + n); return f
     return q
@@ -65,4 +66,4 @@ def _(g):
         for y in (-1.0, -3.4): X = s * 1.6; lathe(g, "miso", (X, y - .1, -8.2), (0, 0, 1), [(0, .001), (.12, .5), (.5, .78), (1, .88), (16, .88), (16.2, .6), (16.2, .001)], 16); lathe(g, "cglass", (X, y - .1, -8.24), (0, 0, 1), [(0, .001), (.12, .48), (.4, .72)], 14); [(lambda a: b(g, "miso", X + math.cos(a) * 1.05, y - .1 + math.sin(a) * 1.05, 6.4, .9 if abs(math.cos(a)) > .9 else .7, .06, 2.6, 0, 0, -math.degrees(a), 0))(rad(45 + 90 * i)) for i in range(4)]
 if FILE == "arms":
     for q in ARM: ARM[q]()
-    GROUPS = {"arm_" + q: dict(wheel=1) for q in ARM}; ks = sorted(ARM); SHEETS = dict(a=(["arm_" + q for q in ks[::2]], 1024), b=(["arm_" + q for q in ks[1::2]], 1024)); KINDS = {}
+    GROUPS = {"arm_" + q: dict(wheel=1) for q in ARM}; ks = sorted(ARM); SHEETS = dict(a=(["arm_" + q for q in ks[::2]], 1024), b=(["arm_" + q for q in ks[1::2]], 1024)); KINDS = dict(arms=dict(parts={}, camo=dict(c=((104, 112, 118),) * 3, size=30, seed=1), sheets=["a", "b"], muzzle=(0, 0, 0)))

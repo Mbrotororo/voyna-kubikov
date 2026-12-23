@@ -1,22 +1,23 @@
 # Запекание и упаковка: листы краски, куски корпуса, кубическая копия, glb и чертёж для игры.
 import time; T0 = time.time(); TEX = OUT + "/up"; os.makedirs(TEX, exist_ok=True); CELL = .357; say = lambda *a: print("%5.1f" % (time.time() - T0), *a, flush=True)
+GR_ = globals().get("GRID", 1); MAPS = globals().get("MAPS", dict(r=1024, n=1024))          # GRID: сколько дециметров в кубике; MAPS: какие карты кроме цвета и какого размера
 AX = dict(x=0, y=1, z=2); EV = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-./:;"          # знаки для записи кубиков
 def grid_solid(me):
     """Доля кубика, занятая телом: 9 столбиков снизу вверх, вход и выход по нормалям."""
-    vs = [v.co for v in me.vertices]; T = BVHTree.FromPolygons(vs, [list(p.vertices) for p in me.polygons]); P_ = np.array([U(v) for v in vs]); lo = np.floor(P_.min(0)).astype(int); hi = np.ceil(P_.max(0)).astype(int); n = hi - lo; F = np.zeros(n, np.float32); up = V((0, 0, 1))
+    vs = [v.co for v in me.vertices]; T = BVHTree.FromPolygons(vs, [list(p.vertices) for p in me.polygons]); P_ = np.array([U(v) for v in vs]) / GR_; lo = np.floor(P_.min(0)).astype(int); hi = np.ceil(P_.max(0)).astype(int); n = hi - lo; F = np.zeros(n, np.float32); up = V((0, 0, 1))
     for i in range(n[0]):
         for k in range(n[2]):
             for a in (.17, .5, .83):
                 for d in (.17, .5, .83):
-                    p = B(lo[0] + i + a + .003, lo[1] - 1, lo[2] + k + d + .002); w_, y0 = 0, 0
+                    p = B((lo[0] + i + a + .003) * GR_, (lo[1] - 1) * GR_, (lo[2] + k + d + .002) * GR_); w_, y0 = 0, 0
                     for _ in range(90):
                         h, nr, _i, _d = T.ray_cast(p, up)
                         if h is None: break
                         s = -1 if nr.z > 0 else 1
                         if w_ > 0:
-                            y1 = h.z - lo[1]
+                            y1 = h.z / GR_ - lo[1]
                             for y in range(max(0, int(y0)), min(n[1], int(y1) + 1)): F[i, y, k] += max(0, min(y1, y + 1) - max(y0, y)) / 9
-                        w_ += s; y0 = h.z - lo[1]; p = h + up * .0015
+                        w_ += s; y0 = h.z / GR_ - lo[1]; p = h + up * .0015
     return lo, F
 def text(a):
     a = a.ravel().tolist(); o = []; i = 0
@@ -37,7 +38,7 @@ for g, o in sorted(O.items(), key=lambda q: (bool(GROUPS[q[0]].get("into")), boo
         for p in me.polygons: q = U(p.center); k = tuple(sum(q[AX[a]] > v for v in cu.get(a, [])) for a in "xyz") + (sum(q[2] > v for v in sh),); val.append(ids.setdefault(k, n0 + len(ids) + 1))
         LAST[own] = n0 + len(ids)
     at.data.foreach_set("value", val); gr = me.attributes.new("gr", "INT", "FACE"); gr.data.foreach_set("value", [list(O).index(g)] * len(val)); CH[g] = ids
-MAIN = GROUPS_MAIN = next(g for g in O if not any(GROUPS[g].get(k) for k in ("into", "on", "wheel", "up"))); WL = [LAST[MAIN] + 1 + i for i in range(len(globals().get("WHEELS", [])))]; assert max(WL + list(LAST.values())) < len(EV), LAST
+MAIN = next((g for g in O if not any(GROUPS[g].get(k) for k in ("into", "on", "wheel", "up"))), None); WL = [LAST[MAIN] + 1 + i for i in range(len(globals().get("WHEELS", [])))]; assert max(WL + ([v for g, v in LAST.items() if not GROUPS[g].get("wheel")] or [0])) < len(EV), LAST
 say("куски", {g: len(q) for g, q in CH.items()})
 # листы
 SH = {}
@@ -75,7 +76,7 @@ for n, (q, px) in SH.items():
         if sig in seen: continue
         seen.append(sig); shade(); tag = n if len(ks) == 1 or n == "wheel" else "%s_%s" % (n, k)
         save(tag + "_c", np.clip(bake(q, "COL", px, 24), 0, 1) ** (1 / 2.2)); BASE[n, k] = bake(q, "BASE", 512, 2)
-        if len(seen) == 1: save(n + "_r", np.clip(bake(q, "RGH", px, 8), 0, 1)); save(n + "_n", bake(q, "PR", px, 16, "NORMAL"))
+        if len(seen) == 1: [(save(n + "_r", np.clip(bake(q, "RGH", min(px, s_), 8), 0, 1)) if m_ == "r" else save(n + "_n", bake(q, "PR", min(px, s_), 16, "NORMAL"))) for m_, s_ in MAPS.items() if px > 512 or m_ == "r" and "n" in MAPS]
     for m in mates: m.hide_render = True
     say("запечено", n, ks)
 # кубики: цвет и номер куска от ближайшей грани
@@ -93,7 +94,7 @@ def cells(main, k):
     for g in gs:
         l0, F = SOL[g]; T, src = near(g); th = GROUPS[g].get("fill", .32)
         for x, y, z in np.argwhere(F > th):
-            c0 = B(l0[0] + x + .5, l0[1] + y + .5, l0[2] + z + .5); h, _, i, d = T.find_nearest(c0); sh, ch, mt, uv, co = src[i]; m = PAL[mt][5]
+            c0 = B((l0[0] + x + .5) * GR_, (l0[1] + y + .5) * GR_, (l0[2] + z + .5) * GR_); h, _, i, d = T.find_nearest(c0); sh, ch, mt, uv, co = src[i]; m = PAL[mt][5]
             if m == 0 or m == 10:
                 w3 = [1 / ((h - q).length + .05) for q in co]; s = sum(w3); u_, v_ = sum(a * q[0] for a, q in zip(w3, uv)) / s, sum(a * q[1] for a, q in zip(w3, uv)) / s; im = BASE.get((sh, k)); im = im if im is not None else next(b_ for (s_, _k), b_ in BASE.items() if s_ == sh); px = im[min(511, int(v_ * 512)), min(511, int(u_ * 512))] ** (1 / 2.2); m = m + int(((cam_ - px) ** 2).sum(1).argmin()) + (0 if m else 1)
             q = tuple(l0 - lo + (x, y, z)); v[q] = m; l[q] = ch
@@ -124,9 +125,9 @@ json.dump(PL, open(OUT + "/%s_parts.json" % FILE, "w"), indent=0); say("glb", le
 # чертёж для игры
 lua = lambda t: "{ %s }" % ", ".join("%g" % round(x, 3) for x in t); L = ["-- Собрано tools/machines/pack.py из модели %s.py. Руками не править." % FILE, "return {"]
 for k, K in KINDS.items():
-    L.append("\t%s = { cam = { %s }, muzzle = %s, sheets = { %s }," % (k, ", ".join(lua(c_) for c_ in K["camo"]["c"]), lua(K["muzzle"]), ", ".join('"%s"' % s for s in K["sheets"]))); L.append("\t\twheels = { %s }," % ", ".join("{ g = \"%s\", at = %s, side = %d%s, r = %g, ch = %d }" % (q.get("g", "wheel"), lua(q["at"]), q["side"], ", steer = true" if q.get("steer") else "", q["r"], WL[i]) for i, q in enumerate(globals().get("WHEELS", [])))); L.append("\t\tparts = {")
+    L.append("\t%s = { cell = %g, arms = { %s }, cam = { %s }, muzzle = %s, sheets = { %s }," % (k, CELL * GR_, ", ".join('{ "%s", %s, %g }' % (q["g"][4:], ", ".join("%g" % round(x * CELL, 3) for x in q["at"]), q.get("roll", 0)) for q in PLACE), ", ".join(lua(c_) for c_ in K["camo"]["c"]), lua([x / GR_ for x in K["muzzle"]]), ", ".join('"%s"' % s for s in K["sheets"]))); L.append("\t\twheels = { %s }," % ", ".join("{ g = \"%s\", at = %s, side = %d%s, r = %g, ch = %d }" % (q.get("g", "wheel"), lua(q["at"]), q["side"], ", steer = true" if q.get("steer") else "", q["r"], WL[i]) for i, q in enumerate(globals().get("WHEELS", [])))); L.append("\t\tparts = {")
     for role, g in K["parts"].items():
         at, v, l = VX[g, k]; ms = [(n_, q) for n_, q in PL.items() if q["g"] == g or GROUPS[q["g"]].get("into") == g or GROUPS[q["g"]].get("on") == g and q["g"] in K.get("extra", [])]
-        L.append('\t\t\t{ name = "%s", at = %s, pivot = %s%s, nx = %d, ny = %d, nz = %d,\n\t\t\t\tm = { %s },\n\t\t\t\tv = "%s",\n\t\t\t\tl = "%s" },' % (role, lua(at), lua(GROUPS[g]["pivot"]), ', parent = "%s"' % GROUPS[g]["up"] if GROUPS[g].get("up") else "", v.shape[2], v.shape[0], v.shape[1], ", ".join('{ "%s", %d, %s }' % (n_.split("_", 1)[1], q["ch"], ", ".join("%g" % x for x in q["at"])) for n_, q in ms), text(v), text(l)))
+        L.append('\t\t\t{ name = "%s", at = %s, pivot = %s%s, nx = %d, ny = %d, nz = %d,\n\t\t\t\tm = { %s },\n\t\t\t\tv = "%s",\n\t\t\t\tl = "%s" },' % (role, lua(at), lua([x / GR_ for x in GROUPS[g]["pivot"]]), ', parent = "%s"' % GROUPS[g]["up"] if GROUPS[g].get("up") else "", v.shape[2], v.shape[0], v.shape[1], ", ".join('{ "%s", %d, %s }' % (n_.split("_", 1)[1], q["ch"], ", ".join("%g" % x for x in q["at"])) for n_, q in ms), text(v), text(l)))
     L.append("\t\t} },")
-L.append("}"); open(ROOT + "/src/shared/Machines/%s.data.luau" % FILE, "w", encoding="utf-8", newline="\n").write("\n".join(L) + "\n"); say("готово")
+L += ['\t%s = { "%s", %s },' % (q["g"][4:], n_.split("_", 1)[1], ", ".join("%g" % x for x in q["at"])) for n_, q in PL.items() if q["g"].startswith("arm_")]; L.append("}"); open(ROOT + "/src/shared/Machines/%s.data.luau" % FILE, "w", encoding="utf-8", newline="\n").write("\n".join(L) + "\n"); say("готово")

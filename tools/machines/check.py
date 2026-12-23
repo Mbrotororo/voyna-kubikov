@@ -10,12 +10,15 @@ def tex(n):
     if m: return m
     m = bpy.data.materials.new(n); m.use_nodes = True; N, L = m.node_tree.nodes, m.node_tree.links; pr = N["Principled BSDF"]; q = {}
     for s in "crn":
+        if s != "c" and not os.path.exists(TEX + "%s_%s_%s.png" % (FILE, n, s)): continue
         f = TEX + "%s_%s_%s.png" % (FILE, n, s)
         if not os.path.exists(f): f = TEX + "%s_%s_%s_%s.png" % (FILE, n, KIND, s)
         t = N.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(f); q[s] = t
         if s != "c": t.image.colorspace_settings.name = "Non-Color"
-    L.new(q["c"].outputs[0], pr.inputs["Base Color"]); L.new(q["r"].outputs[0], pr.inputs["Roughness"]); nm = N.new("ShaderNodeNormalMap"); L.new(q["n"].outputs[0], nm.inputs["Color"]); L.new(nm.outputs[0], pr.inputs["Normal"]); return m
-G_ = {FILE + "_" + n: (p[0], int(c_)) for p in PARTS_ for n, c_ in re.findall(r'"(\w+)", (\d+)', p[5])}; hole = [float(q) for q in A[2:6]] if len(A) > 5 else None; gone = set()
+    L.new(q["c"].outputs[0], pr.inputs["Base Color"]); L.new(q["r"].outputs[0], pr.inputs["Roughness"]) if "r" in q else 0
+    if "n" in q: nm = N.new("ShaderNodeNormalMap"); L.new(q["n"].outputs[0], nm.inputs["Color"]); L.new(nm.outputs[0], pr.inputs["Normal"])
+    return m
+G_ = {FILE + "_" + n: (p[0], int(c_)) for p in PARTS_ for n, c_ in re.findall(r'"(\w+)", (\d+)', p[5])}; hole = [float(q) for q in A[2:6]] if len(A) > 5 else None; gone = set(); _c = re.search(r"cell = ([\d.]+)", src); CELL = float(_c.group(1)) if _c else CELL
 def grid(p):
     nx, ny, nz = map(int, p[2:5]); dec = lambda s: np.array([x for c, n in re.findall(r"(\D)(\d*)", s) for x in [EV.index(c)] * int(n or 1)]); return dec(p[6]).reshape(ny, nz, nx), dec(p[7]).reshape(ny, nz, nx), [float(q) for q in p[1].split(", ")]
 CO = {1: None, 2: None, 3: None, 7: (36, 35, 34), 6: (76, 86, 54), 63: (74, 72, 68), 22: (66, 68, 72), 9: (60, 110, 130), 13: (38, 40, 36), 8: (104, 106, 110), 18: (20, 20, 22), 19: (112, 100, 70), 21: (220, 220, 214), 15: (236, 228, 200), 23: (226, 120, 24), 17: (168, 30, 22)}
@@ -37,5 +40,5 @@ if "vox" not in A:
     for g, a, s, ch in re.findall(r'\{ g = "(\w+)", at = \{ (.*?) \}, side = (-?\d).*?ch = (\d+) \}', src):
         if ("hull", int(ch)) in gone: continue
         o = OB["%s_%s_1" % (FILE, g)].copy(); sc.collection.objects.link(o); o.hide_render = False; o.rotation_mode = "XYZ"; o.matrix_world = M.Translation(B(*[float(x) for x in a.split(",")]) * CELL) @ M.Rotation(0 if s == "1" else pi, 4, "Z") @ M.Rotation(R.random() * 6, 4, "X")
-gpu(32); studio(); floor(); k = CELL * globals().get("FAR", 1); nm = "_chk_%s%s" % (KIND, "_v" if "vox" in A else "_h" if hole else ""); snap(nm, (-70 * k, 30 * k, -92 * k), (0, 11.5 * k, -3 * k), lens=52)
+FAR = float(A[A.index("far") + 1]) if "far" in A else 1; gpu(32); studio(); floor(); k = CELL * FAR; nm = "_chk_%s%s" % (KIND, "_v" if "vox" in A else "_h" if hole else ""); snap(nm, (-70 * k, 30 * k, -92 * k), (0, 11.5 * k, -3 * k), lens=52)
 if hole: snap(nm + "2", ((hole[0] * 3.2) * k, (hole[1] + 14) * k, (hole[2] - 20) * k), tuple(q * k for q in hole[:3]), lens=42)

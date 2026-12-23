@@ -1,5 +1,5 @@
 # Набор для авиации: корпус, крыло с профилем, сопло, фонарь, шасси, швы. Размеры в дециметрах, как у наземной техники.
-PAL.update({"radome": ((176, 182, 184), .55, 0, .15, .3, 21), "radomed": ((70, 74, 78), .6, 0, .15, .3, 22), "heat": ((86, 78, 72), .42, .75, .4, .5, 8), "heat2": ((52, 48, 46), .5, .6, .3, .5, 22), "cglass": ((26, 40, 46), .06, 0, 0, .05, 9), "gold": ((104, 84, 40), .08, .2, 0, .05, 9), "tyre": ((36, 36, 38), .85, 0, .15, .3, 7), "gearw": ((196, 200, 200), .5, 0, .3, .5, 21), "green": ((62, 96, 70), .55, 0, .2, .3, 2), "seam": ((38, 42, 46), .8, 0, 0, 0, 0), "mis": ((214, 214, 208), .5, 0, .2, .3, 21), "miso": ((96, 104, 84), .55, 0, .3, .3, 2), "ylw": ((206, 160, 44), .5, 0, .2, .2, 20)})
+PAL.update({"blue2": ((44, 76, 120), .5, 0, .2, .2, 9), "radome": ((176, 182, 184), .55, 0, .15, .3, 21), "radomed": ((70, 74, 78), .6, 0, .15, .3, 22), "heat": ((86, 78, 72), .42, .75, .4, .5, 8), "heat2": ((52, 48, 46), .5, .6, .3, .5, 22), "cglass": ((26, 40, 46), .06, 0, 0, .05, 9), "gold": ((104, 84, 40), .08, .2, 0, .05, 9), "tyre": ((36, 36, 38), .85, 0, .15, .3, 7), "gearw": ((196, 200, 200), .5, 0, .3, .5, 21), "green": ((62, 96, 70), .55, 0, .2, .3, 2), "seam": ((38, 42, 46), .8, 0, 0, 0, 0), "mis": ((214, 214, 208), .5, 0, .2, .3, 21), "miso": ((96, 104, 84), .55, 0, .3, .3, 2), "plain": ((104, 112, 118), .55, 0, .2, .3, 22), "dglass": ((9, 12, 16), .14, 0, 0, .05, 9), "ylw": ((206, 160, 44), .5, 0, .2, .2, 20)})
 CAMO.update(mud=.5, panel=(8.4, 5.2), drip=(1, .07, 1))
 PLACE = []                                                                          # подвеска: dict(g=ракета, at=(x, y, z), roll=…)
 def sup(cy, hw, ht, hb, n=2.2, k=28, x0=0.0, flat=0.0):
@@ -77,3 +77,27 @@ def stat(g, st, us, up=False, sides=(-1, 1)):
         for s in sides: w(g, "blk", [(s * x, y, z - .1), (s * x, y, z + 1.5)], .05, 0, 4)
 def light(g, x, y, z, col, r=.35): bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=r); bmesh.ops.transform(bm, matrix=M.Translation(B(x, y, z)), verts=bm.verts); done(bm, g, col, 0)
 def blade(g, x, y, z, h, L_, p="paint", down=False): q = -1 if down else 1; loft(g, p, [(z, [(x - .05, y), (x + .05, y), (x + .05, y + .05 * q), (x - .05, y + .05 * q)]), (z + L_ * .55, [(x - .14, y), (x + .14, y), (x + .08, y + h * q), (x - .08, y + h * q)]), (z + L_, [(x - .05, y), (x + .05, y), (x + .04, y + h * q * .95), (x - .04, y + h * q * .95)])])
+def nac(g, st, zt, zb, zin=0.0, t=.4, deep=3.0, both=True, k=32, p="paint", sub=4):
+    """Мотогондола с воздухозаборником. st как у fus, первая станция за входом. zt, zb: где верхняя и нижняя губа, zin: насколько дальше внутренний край."""
+    st = [(max(st[0][0], max(zt, zb) + max(zin, 0) + deep + .3),) + tuple(st[0][1:])] + list(st[1:]); fus(g, p, st, sub, k, both=both); z0, x, cy, hw, ht, hb, n = st[0]
+    for s in ((-1, 1) if both else (1,)):
+        ring = lambda q: sup(cy, max(hw - q, .05), max(ht - q, .05), max(hb - q, .05), n, k, s * x); zf = lambda X, Y: zb + (zt - zb) * (Y - cy + hb) / (ht + hb) + zin * (x + hw - abs(X)) / (2 * hw) * (1 if both else 0); O_, I_ = ring(0), ring(t); bm = bmesh.new()
+        L = [[bm.verts.new(B(X, Y, z0 + .1)) for X, Y in O_], [bm.verts.new(B(X, Y, zf(X, Y))) for X, Y in O_], [bm.verts.new(B(X, Y, zf(X, Y))) for X, Y in I_], [bm.verts.new(B(X, Y, zf(X, Y) + deep)) for X, Y in I_]]; m = len(O_)
+        for a, d in zip(L, L[1:]): [bm.faces.new((a[i], a[(i + 1) % m], d[(i + 1) % m], d[i])) for i in range(m)]
+        bm.faces.new(L[0]); bm.faces.new(L[-1][::-1]); done(bm, g, p, 0, 1, 40); bm = bmesh.new(); bm.faces.new([bm.verts.new(B(X, Y, zf(X, Y) + deep - .06)) for X, Y in I_][::-1 if s > 0 else 1]); done(bm, g, "hole", 0)
+        bm = bmesh.new(); J = ring(t * .6); A_ = [bm.verts.new(B(X, Y, zf(X, Y) + deep * .35)) for X, Y in I_]; D_ = [bm.verts.new(B(x * s + (X - x * s) * .985, cy + (Y - cy) * .985, zf(X, Y) + deep)) for X, Y in I_]; [bm.faces.new((A_[i], D_[i], D_[(i + 1) % m], A_[(i + 1) % m])) for i in range(m)]; done(bm, g, "blk", 0)
+def nose(p, F, rz, d=0.0, k=32, sub=4):
+    """Обтекатель точно по корпусу до места rz: последнее тело режется, перед его красится иначе."""
+    o = PARTS["hull"][-1]; bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=B(0, 0, rz), plane_no=B(0, 0, 1), dist=.001, clear_inner=True); bm.to_mesh(o.data); bm.free()
+    L = flow(F, sub); a = np.array(L); L = [q for q in L if q[0] < rz - .05] + [np.array([rz] + [float(np.interp(rz, a[:, 0], a[:, i])) for i in range(1, 7)])]; loft("hull", p, [(q[0], sup(q[2], q[3] + d, q[4] + d, q[5] + d, q[6], k, q[1])) for q in L], 0, 1, 40)
+def lens(hw, t, cy, k=.36): return mir([(0, cy - t * .5), (hw * .55, cy - t * .5), (hw * .86, cy - t * k), (hw, cy - .12), (hw, cy + .12), (hw * .86, cy + t * .5), (hw * .6, cy + t), (0, cy + t * 1.25)])
+def glove(g, PL_, cy, sub=3):
+    """Центроплан и наплывы: PL_ = [(z, полуширина, толщина)…]."""
+    loft(g, "paint", [(q[0], lens(q[1], q[2], cy if len(q) < 4 else q[3])) for q in flow(PL_, sub)], 0, 1, 40)
+def tint(c0, c1, c2, belly, seed, size=34): return dict(c=(c0, c1, c2), size=size, seed=seed, belly=belly)
+def nums(s, x, y, z, size, col="white"): digits("hull", col, s, (x, y, z), size, (0, 0, -1), (0, 1, 0), .15); digits("hull", col, s, (-x, y, z), size, (0, 0, 1), (0, 1, 0), .15)
+def plane(L_, cam, muz, zs, xs, sheet, y0=18.0, grid=2, extra=("gear",), up=None):
+    """Общие данные машины: длина для съёмки, краска, срез пушки, где резать корпус."""
+    global GRID, GROUPS, SHEETS, KINDS, FAR, VIEW2
+    GRID = grid; GROUPS = dict(hull=dict(pivot=(0, 0, 0), fill=.14, cuts=dict(z=zs, x=xs), sheet=sheet[:1] if len(sheet) == 2 else sheet), **{q: dict(on="hull") for q in extra}); SHEETS = dict(gear=(list(extra), 512)); KINDS = {FILE: dict(parts=dict(hull="hull"), extra=list(extra), camo=cam, sheets=["hull", "gear"], muzzle=muz)}
+    FAR = 2.9 * L_ / 219; VIEW2 = dict(a=((-60, 34, -84), (0, y0, -4)), b=((66, 42, 66), (0, y0, 4)), c=((-120, 20, 0), (0, y0 + 4, 0)), t=((0.1, 150, 4), (0, 20, 4)), d=((9, y0 - 4, -70), (0, y0, -10)), f=((-52, 5, -60), (0, y0, 0)))

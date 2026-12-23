@@ -159,10 +159,10 @@ def hidden(O, also=()):
         bm = bmesh.new(); bm.from_mesh(o.data); T = BVHTree.FromBMesh(bm); dead = []
         for f in bm.faces:
             p = f.calc_center_median() + f.normal * .02; pts = [p]
-            if f.calc_area() > 4: pts += [p.lerp(v.co + f.normal * .02, .8) for v in f.verts]
+            if f.calc_area() > .3: pts += [p.lerp(v.co + f.normal * .02, k) for k in (.93,) for v in f.verts]
             ok = False
-            for q in pts:
-                for d in D:
+            for i, q in enumerate(pts):
+                for d in (D if i == 0 else D[::3]):
                     if d.dot(f.normal) > .08 and T.ray_cast(q, d, 400)[0] is None: ok = True; break
                 if ok: break
             if not ok: dead.append(f)
