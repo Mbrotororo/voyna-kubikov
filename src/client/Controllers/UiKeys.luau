@@ -1,6 +1,7 @@
 -- Клавиши игрока: какое действие на какой клавише. Все остальные спрашивают отсюда, своих клавиш в коде ни у кого нет.
 -- Окно настроек в MenuKeys, хранится в профиле (признак игрока keys).
 local UIS = game:GetService("UserInputService")
+local Gs = game:GetService("GuiService")
 local Http = game:GetService("HttpService")
 local RS = game:GetService("ReplicatedStorage")
 local me = game:GetService("Players").LocalPlayer
@@ -12,7 +13,7 @@ local function join(...) local r = {} for _, l in { ... } do for _, q in l do ta
 -- раздел: приставка, имя, действия { id, имя, клавиша по умолчанию }, мышь: { чувствительность, можно ли перевернуть }
 Keys.Groups = {
 	{ id = "", name = "Общее", list = { { "use", "Сесть, выйти, прыгнуть", "E" }, { "hangar", "Ангар", "H" }, { "sight", "Свой прицел", "B" }, { "keys", "Управление", "P" } } },
-	{ id = "g_", name = "Боец", mouse = true, list = join({ { "g_fire", "Огонь", "MouseButton1" }, { "g_aim", "Прицелиться", "MouseButton2" }, { "g_reload", "Перезарядка", "R" }, { "g_run", "Бег", "LeftShift" }, }, weapons("g_", 6, "Ячейка")) },
+	{ id = "g_", name = "Боец", mouse = true, list = join({ { "g_fwd", "Вперёд", "W" }, { "g_back", "Назад", "S" }, { "g_left", "Влево", "A" }, { "g_right", "Вправо", "D" }, { "g_jump", "Прыжок", "Space" }, { "g_fire", "Огонь", "MouseButton1" }, { "g_aim", "Прицелиться", "MouseButton2" }, { "g_reload", "Перезарядка", "R" }, { "g_run", "Бег", "LeftShift" }, }, weapons("g_", 6, "Ячейка")) },
 	{ id = "t_", name = "Танки и БТР", mouse = true, flip = true, list = join({ { "t_fwd", "Вперёд", "W" }, { "t_back", "Назад", "S" }, { "t_left", "Влево", "A" }, { "t_right", "Вправо", "D" }, { "t_brake", "Тормоз", "LeftControl" }, { "t_fix", "Ремонт", "R" }, { "t_seat", "Пересесть", "F" },
 		{ "t_fire", "Пушка", "MouseButton1" }, { "t_second", "Пулемёт у пушки", "Space" }, { "t_lock", "Осмотреться, башня стоит", "MouseButton2" }, { "t_aim", "Прицел", "LeftShift" }, { "t_heat", "Тепловизор", "N" } }, weapons("t_", 4, "Снаряд"), { { "t_lu", "Прицел вверх", "Up" }, { "t_ld", "Прицел вниз", "Down" }, { "t_ll", "Прицел влево", "Left" }, { "t_lr", "Прицел вправо", "Right" } }) },
 	{ id = "p_", name = "Самолёт", mouse = true, flip = true, list = join({ { "p_fwd", "Больше газ", "W" }, { "p_back", "Меньше газ", "S" }, { "p_left", "Крен влево", "A" }, { "p_right", "Крен вправо", "D" }, { "p_lu", "Нос вверх", "Up" }, { "p_ld", "Нос вниз", "Down" }, { "p_ll", "Нос влево", "Left" }, { "p_lr", "Нос вправо", "Right" }, { "p_brake", "Тормоз", "LeftControl" }, { "p_cobra", "Кобра", "Z" }, { "p_look", "Оглядеться", "C" },
@@ -29,7 +30,6 @@ local NAME = { MouseButton1 = "ЛКМ", MouseButton2 = "ПКМ", MouseButton3 = 
 	KeypadZero = "Num 0", KeypadOne = "Num 1", KeypadTwo = "Num 2", KeypadThree = "Num 3", KeypadFour = "Num 4", KeypadFive = "Num 5", KeypadSix = "Num 6", KeypadSeven = "Num 7", KeypadEight = "Num 8", KeypadNine = "Num 9", KeypadPlus = "Num +", KeypadMinus = "Num -", KeypadMultiply = "Num *", KeypadDivide = "Num /", KeypadPeriod = "Num .", KeypadEnter = "Num Ent" }
 -- эти клавиши забирает сам Roblox или Windows
 local BUSY = { Unknown = true, Escape = true, Slash = true, Backquote = true, F9 = true, F11 = true, F12 = true, Print = true, LeftSuper = true, RightSuper = true, LeftMeta = true, RightMeta = true, Menu = true }
-local WALK = { W = true, A = true, S = true, D = true, Space = true, Up = true, Down = true, Left = true, Right = true } -- этими клавишами ходит боец
 function Keys.word(name) return name == "" and "нет" or NAME[name] or name end
 function Keys.label(id) return Keys.word(Keys.get(id)) end
 
@@ -45,7 +45,13 @@ function Keys.on(id) return not Keys.open and Keys.down[Keys.get(id)] == true en
 function Keys.axis(a, b) return (Keys.on(a) and 1 or 0) - (Keys.on(b) and 1 or 0) end
 function Keys.sens(g) return Keys.num[g .. "s"] or 1 end -- чувствительность мыши в разделе
 function Keys.flip(g) return Keys.num[g .. "f"] == 1 and -1 or 1 end
-UIS.InputBegan:Connect(function(i, gp) if not gp then Keys.down[Keys.name(i)] = true end end)
+-- нажатие ушло мимо игры? Roblox помечает «обработано» и свои клавиши камеры (I, O, стрелки), а их игрок может взять себе.
+-- Поэтому клавиатура мимо игры только в чате и в меню Roblox, мышь: когда щёлкнули по кнопке
+function Keys.lost(i, gp)
+	if not gp then return false end
+	return i.UserInputType ~= Enum.UserInputType.Keyboard or UIS:GetFocusedTextBox() ~= nil or Gs.MenuIsOpen
+end
+UIS.InputBegan:Connect(function(i, gp) if not Keys.lost(i, gp) then Keys.down[Keys.name(i)] = true end end)
 UIS.InputEnded:Connect(function(i) Keys.down[Keys.name(i)] = nil end)
 UIS.WindowFocusReleased:Connect(function() table.clear(Keys.down) end)
 
@@ -57,20 +63,19 @@ local function save()
 	local t = token
 	task.delay(0.8, function() if t == token then RS.Shop:FireServer("keys", Http:JSONEncode({ k = Keys.set, n = Keys.num })) end end)
 end
--- можно ли поставить клавишу; если она занята в этом же разделе, старое действие остаётся без клавиши и его имя возвращается
+-- поставить клавишу. Занятую не отдаём, а говорим, чем она занята (просьба 1DEX1)
 function Keys.bind(id, name)
-	if BUSY[name] then return false, "Эту клавишу держит Roblox" end
+	if BUSY[name] then return false, "Клавиша занята: Roblox" end
 	local g = Group[id]
-	if g.id == "g_" and WALK[name] then return false, "Этой клавишей боец ходит" end
-	local lost
 	if name ~= "" then
-		for other, q in Group do
-			if other ~= id and Keys.get(other) == name and (q == g or q.id == "" or g.id == "") then Keys.set[other] = "" for _, z in q.list do if z[1] == other then lost = z[2] end end end
+		for _, q in Keys.Groups do
+			if q ~= g and q.id ~= "" and g.id ~= "" then continue end
+			for _, z in q.list do if z[1] ~= id and Keys.get(z[1]) == name then return false, "Клавиша занята: " .. z[2] end end
 		end
 	end
 	Keys.set[id] = name ~= Def[id] and name or nil
 	save()
-	return true, lost
+	return true
 end
 function Keys.tune(key, v) Keys.num[key] = v save() end
 function Keys.reset(g) for _, q in g.list do Keys.set[q[1]] = nil end Keys.num[g.id .. "s"], Keys.num[g.id .. "f"] = nil, nil save() end

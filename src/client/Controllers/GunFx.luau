@@ -7,6 +7,7 @@ local Guns = require(RS.Shared.Guns)
 local Parts = require(RS.Shared.GunParts)
 local Snd = require(script.Parent.GunSound)
 local Ray = require(script.Parent.GunRay)
+local Hit = require(script.Parent.GunHit)
 local Fx = { order = 45, bullets = {}, onHit = nil, extra = nil } -- extra(b, путь, дальность): встреча с техникой, ставит MachineWorld
 local V, C3 = Vector3.new, Color3.fromRGB
 local cam = workspace.CurrentCamera
@@ -60,23 +61,18 @@ end
 
 local METAL = { [Enum.Material.Metal] = true, [Enum.Material.DiamondPlate] = true, [Enum.Material.CorrodedMetal] = true, [Enum.Material.SmoothPlastic] = true, [Enum.Material.Foil] = true }
 local WOOD = { [Enum.Material.Wood] = true, [Enum.Material.WoodPlanks] = true }
--- inst: деталь или ответ GunRay (материал и цвет)
-function Fx.impact(inst, pos, n, dir, big)
+-- inst: деталь или ответ GunRay (материал и цвет). cal: калибр из GunHit, fire: разрывной снаряд
+function Fx.impact(inst, pos, n, dir, big, cal: number?, fire: boolean?)
 	local data = type(inst) == "table"
-	if (pos - cam.CFrame.Position).Magnitude > 900 then return end
+	local far = (pos - cam.CFrame.Position).Magnitude
 	local mat = inst.Material
 	local metal = METAL[mat] or not data and inst.MaterialVariant ~= "" and METAL[inst.Material]
-	Snd.hit(pos, metal, big)
-	local s = spot()
-	local out = (n + (dir - 2 * dir:Dot(n) * n) * 0.6).Unit
-	s.p.CFrame = CFrame.lookAt(pos + n * 0.03, pos + out)
 	local c = (data or inst:IsA("BasePart")) and inst.Color or C3(160, 150, 140)
-	if metal then s.spark:Emit(big and 26 or 12) s.dust.Color = CS(C3(120, 120, 124)) s.dust:Emit(1)
-	else
-		s.dust.Color = CS(c:Lerp(C3(205, 198, 188), 0.55)) s.dust:Emit(big and 7 or 3)
-		s.chip.Color = CS(c) s.chip:Emit(big and 14 or 6)
-	end
-	if data and inst.id <= 0 or not data and inst:IsA("Terrain") then return end -- на земле и стволах дырок не рисуем
+	local earth = data and inst.id == 0 or not data and inst:IsA("Terrain")
+	local kind = earth and "ground" or metal and "metal" or WOOD[mat] and "wood" or "stone"
+	Snd.hit(pos, metal, big, earth)
+	Hit.at(kind, pos, n, dir, c, cal or big and 2 or 1, fire, mat)
+	if far > 900 or earth or data and inst.id < 0 and kind == "wood" then return end -- на земле и стволах дырок не рисуем
 	local h = hole()
 	h.Size = V(1, 1, 0.02) * V(big and 0.8 or WOOD[mat] and 0.3 or 0.4, big and 0.8 or WOOD[mat] and 0.3 or 0.4, 1)
 	h.CFrame = CFrame.lookAt(pos + n * 0.012, pos + n) * CFrame.Angles(0, 0, math.random(0, 3) * math.pi / 2)
@@ -84,14 +80,19 @@ function Fx.impact(inst, pos, n, dir, big)
 	h.Decal.Transparency = 0
 end
 
--- искры и дымок на броне
-function Fx.armor(pos, n, dir, big)
+-- искры, вспышка и дымок на броне
+function Fx.armor(pos, n, dir, big, cal: number?, fire: boolean?)
 	Snd.armor(pos, big)
-	if (pos - cam.CFrame.Position).Magnitude > 1500 then return end
-	local s = spot()
-	s.p.CFrame = CFrame.lookAt(pos + n * 0.05, pos + (n + (dir - 2 * dir:Dot(n) * n) * 0.7).Unit * 2)
-	s.spark:Emit(big and 46 or 14)
-	s.dust.Color = CS(C3(120, 118, 116)) s.dust:Emit(big and 6 or 1)
+	Hit.at("metal", pos, n, dir, C3(120, 118, 116), cal or big and 4 or 1, fire)
+end
+-- трассер отскакивает от земли, камня и брони и уходит вверх
+local function skip(b, r, dir)
+	if not b.tracer or b.id == "rico" or b.fat and b.fat > 0.2 then return end
+	local n = r.Normal
+	local k = -dir:Dot(n)
+	if math.random() > (k < 0.35 and 0.6 or k < 0.7 and 0.3 or 0.12) then return end
+	local out = (dir - 2 * dir:Dot(n) * n + V(math.random() - 0.5, math.random() * 0.5, math.random() - 0.5) * 0.7).Unit
+	Fx.shot({ pos = r.Position + n * 0.4, from = r.Position, vel = out * b.vel.Magnitude * (0.16 + math.random() * 0.16), g = { id = "rico", kind = "shell" }, skip = b.skip, reach = 420, life = 0.5 + math.random() * 0.7, tracer = true, color = b.color, fat = b.fat and b.fat * 0.7, noMachine = true })
 end
 
 -- клякса крови на поверхности
@@ -169,7 +170,7 @@ function Fx.muzzle(cf, g, near)
 	f.f1.Size = NS(0.75 * k) f.f2.Size = NS(0.42 * k)
 	f.f1:Emit(1) f.f2:Emit(1)
 	f.smoke:Emit(g.kind == "launch" and 14 or g.id == "m82" and 7 or 2)
-	f.l.Enabled = true f.l.Brightness = (near and 1.6 or 4) * big f.l.Range = 9 + 7 * big
+	f.l.Enabled = true f.l.Brightness = (near and 1.6 or 0.9) * big f.l.Range = near and 9 + 7 * big or 8 + 4 * big
 	task.delay(0.045, function() if os.clock() - f.t > 0.04 then f.l.Enabled = false end end)
 end
 -- пуск ракеты: облако позади трубы
@@ -240,7 +241,7 @@ Fx.human = human
 local function fly(b, dt)
 	b.t += dt
 	local slow = b.g.kind == "launch"
-	local g = b.drop and V(0, -b.drop, 0) or slow and V(0, b.id == "rpg7" and -9 or 0, 0) or V(0, b.g.kind == "throw" and -Guns.G * 1.7 or -Guns.G, 0)
+	local g = b.grav and V(0, -b.grav, 0) or b.drop and V(0, -b.drop, 0) or slow and V(0, b.id == "rpg7" and -9 or 0, 0) or V(0, b.g.kind == "throw" and -Guns.G * 1.7 or -Guns.G, 0)
 	local v1 = b.vel + g * dt
 	local d = (b.vel + v1) / 2 * dt
 	local r: any = Ray.any(b.pos, d, b.skip)
@@ -266,12 +267,13 @@ local function fly(b, dt)
 		b.pos = r.Position
 		stop(b)
 		if type(r) == "table" and not r.world then
-			Fx.armor(r.Position, r.Normal, d.Unit, b.fat ~= nil)
+			Fx.armor(r.Position, r.Normal, d.Unit, b.fat ~= nil, b.cal, b.fire)
+			skip(b, r, d.Unit)
 			if b.mine then (b.onHit or Fx.onHit)(b, r) end
 			return
 		end
 		local m = type(r) ~= "table" and human(r.Instance) or nil
-		if not m and not slow then Fx.impact(type(r) == "table" and r or r.Instance, r.Position, r.Normal, d.Unit, b.id == "m82" or b.fat ~= nil) end
+		if not m and not slow then Fx.impact(type(r) == "table" and r or r.Instance, r.Position, r.Normal, d.Unit, b.id == "m82" or b.fat ~= nil, b.cal, b.fire) skip(b, r, d.Unit) end
 		if b.mine then (b.onHit or Fx.onHit)(b, r, m) end
 		return
 	end
@@ -333,6 +335,7 @@ end
 function Fx.start()
 	home = Instance.new("Folder") home.Name = "Эффекты" home.Parent = workspace
 	Fx.home = home
+	Hit.init(home)
 	rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude rp.FilterDescendantsInstances = { home, cam }
 	spot = ring(40, makeSpot)
 	local holes

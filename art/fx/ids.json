@@ -19,5 +19,11 @@
  "column": "rbxassetid://114370446408247",
  "columnb": "rbxassetid://99809154087427",
  "ring": "rbxassetid://100424563513677",
- "halo": "rbxassetid://127927605367636"
+ "halo": "rbxassetid://127927605367636",
+ "dirt1": "rbxassetid://87931708236974",
+ "dirt2": "rbxassetid://77769417407764",
+ "puff1": "rbxassetid://96752842832875",
+ "puff2": "rbxassetid://87594758306259",
+ "scar": "rbxassetid://119945830463775",
+ "streak": "rbxassetid://139442612551937"
 }

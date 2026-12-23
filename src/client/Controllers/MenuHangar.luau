@@ -483,12 +483,12 @@ function Menu.start()
 	me.CharacterAdded:Connect(function(ch) watch(ch) if Menu.open then ch:WaitForChild("HumanoidRootPart", 8) task.wait(0.6) ev:FireServer("hangar", true) Gun.setOff(true) end end)
 	if me.Character then watch(me.Character) end
 	UIS.InputBegan:Connect(function(i, gp)
-		if not Keys.is(i, "hangar") or gp or Sight.open or Keys.open then return end
+		if not Keys.is(i, "hangar") or Keys.lost(i, gp) or Sight.open or Keys.open then return end
 		if Menu.open then Menu.show(false) elseif not Gun.off or inHall() then Menu.show(true) end
 	end)
 	-- кнопка на экране бойца
 	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка ангара", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-	local ob = Ui.hang(open, 1, 0, -14, 434, 196, 44.6)
+	local ob = Ui.hang(open, 1, 0, -14, 486, 196, 44.6)
 	local b = Ui.button(ob, "Ангар", 0, 0, 196, 44.6, function() Menu.show(true) end)
 	b:FindFirstChildOfClass("TextLabel").Size = UDim2.fromOffset(120, 30) b:FindFirstChildOfClass("TextLabel").Position = UDim2.fromOffset(56, 7)
 	Ui.live(b, "hangar", 24, 11, 22, { ZIndex = 2 })

@@ -165,12 +165,12 @@ function Menu.start()
 	end)
 	choose(color)
 	UIS.InputBegan:Connect(function(i, gp)
-		if Keys.is(i, "sight") and not Keys.open and (Menu.open or not gp and not Gun.off) then Menu.show(not Menu.open) end
+		if Keys.is(i, "sight") and not Keys.open and (Menu.open or not Keys.lost(i, gp) and not Gun.off) then Menu.show(not Menu.open) end
 	end)
 	Menu.test = function(cmd, a, b, c) if cmd == "dab" then dab(a, b) elseif cmd == "color" then choose(a) elseif cmd == "pack" then return Sight.pack(pic) elseif cmd == "fill" then flood(a, b) elseif cmd == "pad" then return pad.AbsolutePosition, pad.AbsoluteSize end return nil end
 	-- кнопка на экране бойца
 	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка прицела", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-	local ob = Ui.hang(open, 1, 0, -14, 386, 196, 44.6)
+	local ob = Ui.hang(open, 1, 0, -14, 438, 196, 44.6)
 	local b = Ui.button(ob, "Свой прицел", 0, 0, 196, 44.6, function() Menu.show(true) end)
 	b:FindFirstChildOfClass("TextLabel").Size = U(120, 30) b:FindFirstChildOfClass("TextLabel").Position = U(56, 7)
 	Ui.live(b, "sight", 24, 11, 22, { ZIndex = 2 })

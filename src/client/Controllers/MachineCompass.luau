@@ -1,6 +1,7 @@
--- Круглый компас справа вверху. Он на экране всегда: пешком, в любой технике, в прицеле и в кабине.
--- Верх круга это куда смотрит камера, синяя метка в середине это сам игрок, красные метки это враги, которых он видит или которых нашла разведка.
--- У разведчика (SR-71) по кругу бегает луч и круг достаёт дальше.
+-- Круглый радар с компасом справа вверху. Он на экране всегда: пешком, в любой технике, в прицеле и в кабине.
+-- Верх круга это куда смотрит камера, светлая метка в середине это сам игрок, красные силуэты это враги, которых он видит или которых нашла разведка, синие свои.
+-- По кругу бежит луч: метка вспыхивает, когда он по ней прошёл, и понемногу гаснет. У разведчика (SR-71) луч быстрее и круг достаёт дальше.
+-- Картинки рисует tools/icons/radar.py.
 local RS = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
@@ -14,9 +15,10 @@ local Radar = require(script.Parent.MachineRadar)
 local Compass = { order = 74, SEE = 1200, FOOT = 300, HOLD = 3 } -- метры: до скольки видно технику и пехоту; секунды: сколько метка живёт, когда враг спрятался
 local C3, V2, U = Color3.fromRGB, Vector2.new, UDim2.fromOffset
 local MID = V2(0.5, 0.5)
-local SIZE, R = 148, 74
-local RED, BLUE, PALE, INK = C3(255, 66, 52), C3(74, 138, 255), C3(232, 236, 226), C3(12, 18, 20)
-local LETTER = { [0] = "С", [90] = "В", [180] = "Ю", [270] = "З" }
+local W = 200 -- размер прибора
+local NEAR, EDGE = 12, 57 -- от середины до края экрана
+local RED, BLUE, PALE, WHITE = C3(255, 70, 54), C3(112, 170, 255), C3(236, 240, 228), C3(255, 255, 255)
+local Marks = require(RS.Shared.HudMarks)
 local cam = workspace.CurrentCamera
 
 -- ---------- кого видно ----------
@@ -53,43 +55,52 @@ function Compass.list(): { [any]: any }
 	return list
 end
 
--- ---------- круг ----------
-local function bar(p, x, y, w, h, a, col, z) return Ui.new("Frame", p, { AnchorPoint = MID, Position = UDim2.new(0.5, x, 0.5, y), Size = U(w, h), Rotation = a or 0, BackgroundColor3 = col, BorderSizePixel = 0, ZIndex = z or 1 }) end
-local function round(f) Ui.new("UICorner", f, { CornerRadius = UDim.new(1, 0) }) return f end
--- значок сверху: танк с пушкой, самолёт крестиком, человек точкой. Нос вверх, рамка крутится целиком
-local function sign(face, kind: string, col, z)
-	local f = Ui.new("Frame", face, { AnchorPoint = MID, Size = U(1, 1), BackgroundTransparency = 1, ZIndex = z })
-	if kind == "man" then
-		round(bar(f, 0, 0, 9, 9, 0, INK, z)) round(bar(f, 0, 0, 7, 7, 0, col, z + 1))
-	elseif kind == "air" then
-		bar(f, 0, 0, 5, 17, 0, INK, z) bar(f, 0, 0, 17, 6, 0, INK, z)
-		bar(f, 0, 0, 3, 15, 0, col, z + 1) bar(f, 0, 0, 15, 4, 0, col, z + 1) bar(f, 0, 6, 7, 3, 0, col, z + 1)
-	else
-		bar(f, 0, 1, 10, 14, 0, INK, z) bar(f, 0, 1, 8, 12, 0, col, z + 1) bar(f, 0, -8, 2, 8, 0, col, z + 1)
+-- свои: техника с людьми и пехота
+local function friends(): { any }
+	local r, mine = {}, D.mac
+	local side = me:GetAttribute("Side")
+	local aboard = {}
+	for _, q in MW.All do
+		if #q.seats > 0 then for _, u in q.seats do aboard[u] = true end if q.side == side and not q.dead and q ~= mine then table.insert(r, { m = q }) end end
 	end
-	return f
+	for _, p in Players:GetPlayers() do
+		local ch = p ~= me and p:GetAttribute("Side") == side and not aboard[p.UserId] and p.Character
+		local h = ch and ch:FindFirstChildOfClass("Humanoid")
+		if h and h.Health > 0 and h.RootPart and not ch:GetAttribute("Hall") and not ch:GetAttribute("Hangar") then table.insert(r, { p = h.RootPart.Position }) end
+	end
+	return r
 end
-local function kindOf(m): string return m == nil and "man" or m.c.air and "air" or "car" end
+
+-- ---------- прибор ----------
+local function layer(dock, name, z) return Ui.img(dock, name, 0, 0, W, W, { ZIndex = z, ScaleType = Enum.ScaleType.Stretch }) end
+-- силуэт из листа: у каждой машины свой, нос вверх
+local function sign(dock, z)
+	return Ui.img(dock, "d_marks", 0, 0, 24, 24, { AnchorPoint = MID, ZIndex = z, Visible = false })
+end
+local function shape(s, id: string)
+	local k = Marks.at[id] or Marks.at.man
+	s.ImageRectSize = V2(Marks.cell, Marks.cell) s.ImageRectOffset = V2(k % Marks.cols * Marks.cell, k // Marks.cols * Marks.cell)
+end
+local function span(m): number return m == nil and 13 or m.c.air and (m.c.big and 34 or 29) or m.c.kind == "tank" and 27 or 23 end
 
 function Compass.start()
 	local gui = Ui.gui("Компас", 6)
-	local dock = Ui.hang(gui, 1, 0, -14, 12, SIZE, SIZE)
-	local disc = round(Ui.new("Frame", dock, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C3(20, 28, 32), BackgroundTransparency = 0.5, BorderSizePixel = 0 }))
-	Ui.new("UIStroke", disc, { Thickness = 2, Color = C3(168, 182, 184), Transparency = 0.45 })
-	local in_ = round(Ui.new("Frame", dock, { AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = U(R * 2 - 34, R * 2 - 34), BackgroundTransparency = 1 }))
-	Ui.new("UIStroke", in_, { Thickness = 1, Color = C3(168, 182, 184), Transparency = 0.6 })
-	local face = Ui.new("Frame", dock, { AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = U(1, 1), BackgroundTransparency = 1 })
-	local cuts, words = {}, {}
-	for i = 0, 23 do if i % 6 ~= 0 then cuts[i * 15] = bar(face, 0, 0, i % 3 == 0 and 2 or 1, i % 3 == 0 and 9 or 5, 0, PALE) cuts[i * 15].BackgroundTransparency = 0.3 end end
-	for a, s in LETTER do words[a] = Ui.text(face, s, -11, -11, 22, 22, { max = 17, heavy = true, color = a == 0 and C3(150, 178, 255) or PALE, z = 2 }) end
-	-- куда смотрим: две тонкие линии от игрока
-	local rays = {} for i, s in { -1, 1 } do rays[i] = { s, bar(face, 0, 0, 1, R - 18, 0, PALE) } rays[i][2].BackgroundTransparency = 0.45 end
-	-- луч разведчика с хвостом
-	local beam = {} for i = 0, 7 do beam[i + 1] = bar(face, 0, 0, 2, R - 18, 0, C3(120, 214, 128)) beam[i + 1].BackgroundTransparency = 0.25 + i * 0.09 end
-	local own, ownKind = nil, nil
-	local pool: { [string]: { any } } = { man = {}, air = {}, car = {} }
-	local sweep = 0
-	local function arm(f, a: number, len: number) f.Position = UDim2.new(0.5, math.sin(a) * len / 2, 0.5, -math.cos(a) * len / 2) f.Rotation = math.deg(a) end
+	local dock = Ui.hang(gui, 1, 0, -14, 12, W, W)
+	layer(dock, "d_face", 1)
+	-- куда смотрим: светлый сектор из двух половин, угол вырезает переход прозрачности
+	local fans = {}
+	for i, s in { 1, -1 } do
+		local half = Ui.new("Frame", dock, { Position = U(s > 0 and W / 2 or 0, 0), Size = U(W / 2, W), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 2 })
+		local q = Ui.img(half, "d_view", s > 0 and -W / 2 or 0, 0, W, W, { ScaleType = Enum.ScaleType.Stretch })
+		local cut = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.495, 0), NumberSequenceKeypoint.new(0.505, 1), NumberSequenceKeypoint.new(1, 1) })
+		fans[i] = Ui.new("UIGradient", q, { Transparency = cut })
+	end
+	local rose = layer(dock, "d_rose", 3)
+	local beam = layer(dock, "d_beam", 4)
+	layer(dock, "d_case", 20)
+	local own = sign(dock, 12) own.Position = U(W / 2, W / 2) own.ImageColor3 = PALE own.Visible = true
+	local pool, sweep = {}, 0
+	local mates, matesAt = {}, 0
 	Run:BindToRenderStep("compass", Enum.RenderPriority.Camera.Value + 6, function(dt)
 		local ch = me.Character
 		local on = ch ~= nil and me:GetAttribute("Side") ~= nil and not me:GetAttribute("Hangar") and not ch:GetAttribute("Hangar") and not ch:GetAttribute("Hall")
@@ -100,35 +111,45 @@ function Compass.start()
 		local l = cam.CFrame.LookVector
 		if l.X * l.X + l.Z * l.Z < 1e-6 then l = cam.CFrame.UpVector end
 		local head = math.atan2(l.X, -l.Z)
-		for a, q in words do local z = math.rad(a) - head q.Position = U(math.sin(z) * (R - 11) - 11, -math.cos(z) * (R - 11) - 11) end
-		for a, q in cuts do local z = math.rad(a) - head q.Position = UDim2.new(0.5, math.sin(z) * (R - 9), 0.5, -math.cos(z) * (R - 9)) q.Rotation = math.deg(z) end
-		local half = math.atan(math.tan(math.rad(cam.FieldOfView / 2)) * cam.ViewportSize.X / cam.ViewportSize.Y)
-		for _, q in rays do arm(q[2], q[1] * half, R - 18) end
+		rose.Rotation = -math.deg(head) % 360
+		local half = math.deg(math.atan(math.tan(math.rad(cam.FieldOfView / 2)) * cam.ViewportSize.X / cam.ViewportSize.Y))
+		fans[1].Rotation = half fans[2].Rotation = 180 - half
 		local scout = m ~= nil and m.c.radar or nil
-		sweep = (sweep + dt * 150) % 360
-		for i, q in beam do q.Visible = scout ~= nil if scout then arm(q, math.rad(sweep - (i - 1) * 2), R - 18) end end
+		sweep = (sweep + dt * (scout and 210 or 120)) % 360
+		beam.Rotation = sweep
 		-- сам игрок
-		local k = kindOf(m)
-		if k ~= ownKind then if own then own:Destroy() end own = sign(face, k, BLUE, 6) own.Position = UDim2.fromScale(0.5, 0.5) ownKind = k end
+		shape(own, m and m.c.id or "me")
+		local z = m and span(m) or 17 own.Size = U(z, z)
 		local from = m and m.cf or cam.CFrame
-		if m then local f = m.cf.LookVector own.Rotation = math.deg(math.atan2(f.X, -f.Z) - head) end
-		-- враги
-		local far = (scout or m and 2000 or 600) * Cat.M
-		local n = { man = 0, air = 0, car = 0 }
-		for _, e in Compass.list() do
-			local kind = kindOf(e.m)
+		if m then local f = m.cf.LookVector own.Rotation = math.deg(math.atan2(f.X, -f.Z) - head) else own.Rotation = 0 end
+		-- кто вокруг
+		local far = scout or m and 2000 or 600
+		local n = 0
+		local function mark(e, col, foe: boolean)
 			local p = e.m and e.m.cf.Position or e.p
 			local dx, dz = p.X - from.X, p.Z - from.Z
+			local d = math.sqrt(dx * dx + dz * dz) / Cat.M / far
+			if not foe and d > 1 then return end
 			local a = math.atan2(dx, -dz) - head
-			local r = 15 + math.sqrt(math.min(math.sqrt(dx * dx + dz * dz) / far, 1)) * (R - 39) -- ближние разнесены шире, чтобы не слипались у середины
-			n[kind] += 1
-			local s = pool[kind][n[kind]]
-			if not s then s = sign(face, kind, RED, 4) pool[kind][n[kind]] = s end
+			local r = NEAR + math.sqrt(math.min(d, 1)) * (EDGE - NEAR) -- ближние разнесены шире, чтобы не слипались у середины
+			n += 1
+			local s = pool[n] if not s then s = sign(dock, 6) pool[n] = s end
 			s.Visible = true
-			s.Position = UDim2.new(0.5, math.sin(a) * r, 0.5, -math.cos(a) * r)
-			if e.m then local f = e.m.cf.LookVector s.Rotation = math.deg(math.atan2(f.X, -f.Z) - head) end
+			s.ZIndex = foe and 8 or 6
+			shape(s, e.m and e.m.c.id or "man")
+			s.Position = U(W / 2 + math.sin(a) * r, W / 2 - math.cos(a) * r)
+			-- луч прошёл: вспышка, потом метка понемногу гаснет
+			local since = (sweep - math.deg(a)) % 360
+			local ping = math.max(1 - since / 40, 0)
+			s.ImageColor3 = col:Lerp(WHITE, ping * 0.55)
+			s.ImageTransparency = (foe and 0 or 0.12) + since / 360 * (foe and 0.3 or 0.38)
+			local k = span(e.m) * (foe and 1 or 0.86) * (1 + ping * 0.12) s.Size = U(k, k)
+			if e.m then local f = e.m.cf.LookVector s.Rotation = math.deg(math.atan2(f.X, -f.Z) - head) else s.Rotation = 0 end
 		end
-		for kind, q in pool do for i = n[kind] + 1, #q do q[i].Visible = false end end
+		if os.clock() > matesAt then matesAt = os.clock() + 0.3 mates = friends() end
+		for _, e in mates do if not e.m or not e.m.dead then mark(e, BLUE, false) end end
+		for _, e in Compass.list() do mark(e, RED, true) end
+		for i = n + 1, #pool do pool[i].Visible = false end
 	end)
 end
 return Compass

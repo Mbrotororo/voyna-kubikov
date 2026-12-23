@@ -247,27 +247,27 @@ function Hud.start()
 			Ui.img(q.b, q.pic, 18 * w / 126, 27, w - 36 * w / 126, 40, { ZIndex = 2 })
 			q.count = Ui.text(q.b, "", w - 66, 11, 54, 21, { max = 19, right = true, z = 3, low = true })
 			Ui.text(q.b, q.name, 12, 66, w - 24, 19, { max = 15, z = 3, color = C.dim })
-			Ui.tag(q.b, q.key, 10, 10, 20, { ZIndex = 3 })
+			q.tag = Ui.tag(q.b, q.key, 10, 10, 20, { ZIndex = 3 })
+			if m.c.air and q.n then q.go = Ui.tag(q.b, Keys.label(p .. "second"), 10, 10, 20, { ZIndex = 3, Visible = false }) end -- у выбранной ракеты написано, чем её пускать
 			q.b.Activated:Connect(function() if q.n then D.pick(q.n) elseif q.g == 1 and #G[1].shells > 1 then D.pick(q.s) end end)
 			slots[i] = q
 		end
 	end
 
-	-- итог попадания: строки под прицелом, новая снизу
-	local feed = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 46), Size = U(420, 170), BackgroundTransparency = 1 })
-	Ui.fit(feed)
-	Ui.new("UIListLayout", feed, { HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder })
+	-- итог попадания: журнал слева над схемой, новая строка снизу. Прицел остаётся чистым (просьба 1DEX1)
+	local feed = Ui.hang(gui, 0, 1, 18, -324, 420, 130)
+	Ui.new("UIListLayout", feed, { HorizontalAlignment = Enum.HorizontalAlignment.Left, VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder })
 	local order, live = 0, {}
 	local function say(text, color, big)
 		order += 1
-		local t = Ui.text(feed, text, 0, 0, 420, big and 30 or 24, { max = big and 27 or 21, color = color, heavy = big }) t.LayoutOrder = order
+		local t = Ui.text(feed, text, 0, 0, 420, big and 30 or 24, { max = big and 27 or 21, color = color, heavy = big, left = true }) t.LayoutOrder = order
 		table.insert(live, t)
 		if #live > 4 then table.remove(live, 1):Destroy() end
 		Ui.pop(t, 0.7)
 		task.delay(2.4, function() local i = table.find(live, t) if i then table.remove(live, i) t:Destroy() end end)
 	end
 	Hud.say = say
-	local WORD = { rico = { "Рикошет", C.dim }, no = { "Не пробил", C.dim }, era = { "Сработала защита", C.amber }, pen = { "Пробитие", C.green }, arm = { "Подвеска взорвана", C.green } }
+	local WORD = { rico = { "Рикошет", C.dim }, no = { "Не пробил", C.dim }, pen = { "Пробитие", C.green }, arm = { "Подвеска взорвана", C.green } }
 	D.onResult = function(res, info, dead)
 		if WORD[res] then say(WORD[res][1], WORD[res][2], true) end
 		if not dead or #(info or {}) < 5 then
@@ -309,7 +309,7 @@ function Hud.start()
 			local n = m.ammo[q.g][q.s] or 0
 			q.count.Text = tostring(n)
 			q.count.TextColor3 = n > 0 and C.bone or C.red
-			if m.c.air then Ui.set(q.b, q.n and q.g == Fly.weapon and "slotOn" or "slot") continue end
+			if m.c.air then local on = q.n ~= nil and q.g == Fly.weapon Ui.set(q.b, on and "slotOn" or "slot") if q.go then q.go.Visible, q.tag.Visible = on, not on end continue end
 			Ui.set(q.b, n > 0 and q.g == 1 and q.s == D.shell and #m.c.guns[1].shells > 1 and "slotOn" or "slot")
 		end
 	end
@@ -320,6 +320,12 @@ function Hud.start()
 		local m = D.mac
 		if Hud.quiet() ~= wasQuiet then wasQuiet = not wasQuiet refresh() end
 		opt.Visible = m ~= nil and D.sight and m.c.kind ~= "heli" and not (m.c.kind == "plane" and not (Fly.mark and m.c.guns[Fly.weapon] and m.c.guns[Fly.weapon].shells[1].bomb))
+		left.Visible = m ~= nil and not wasQuiet and not opt.Visible -- в снайперском прицеле схемы и названия нет
+		-- схема стоит так, как техника повёрнута к взгляду: верх это куда смотрит игрок
+		if m then
+			local nose, look = m.cf.LookVector, cam.CFrame.LookVector
+			field.Rotation = math.deg(math.atan2(nose.X, -nose.Z) - math.atan2(look.X, -look.Z))
+		end
 		local fx = D.fixing
 		fix.Visible = fx ~= nil and os.clock() - fx.t < 1.4
 		if fix.Visible then ft.Text = Ui.up("Чиним: " .. (Cat.ModName[fx.id] or "")) setFix(fx.k, C.green) end

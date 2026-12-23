@@ -234,7 +234,7 @@ function Gun.start()
 	if ch() then task.spawn(spawned, ch()) end
 
 	UIS.InputBegan:Connect(function(i, gp)
-		if gp or Gun.away() or Keys.open then return end
+		if Keys.lost(i, gp) or Gun.away() or Keys.open then return end
 		if Keys.is(i, "g_fire") then Gun.press(true)
 		elseif Keys.is(i, "g_aim") then Gun.setAim(true)
 		elseif Keys.is(i, "g_reload") then Gun.reload()

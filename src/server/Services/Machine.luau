@@ -455,7 +455,7 @@ end
 
 -- выстрел: g номер орудия, s номер снаряда
 -- vel: скорость самолёта в миг пуска, tg: номер захваченной машины
-function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir: Vector3, seed: number, vel: Vector3?, tg: number?): boolean
+function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir: Vector3, seed: number, vel: Vector3?, tg: number?, far: number?): boolean
 	local w = m.c.guns[g]
 	local sh = w and w.shells[s]
 	if not sh or m.dead or (m.ammo[g][s] or 0) <= 0 or workspace:GetAttribute("Hold") then return false end
@@ -478,9 +478,12 @@ function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir:
 		Machine.nuke.drop(m, from, vel or Vector3.zero)
 		return true
 	end
-	m.shots[seq] = { t = t, from = from, dir = dir, s = sh, vel = vel, tg = tg, seed = seed }
+	if w.mg or w.hang or sh.kind == "atgm" then far = nil end
+	local v0, grav = nil, nil
+	if not w.mg and not w.hang and sh.kind ~= "atgm" then v0, grav = Cat.launch(sh, dir, far) end
+	m.shots[seq] = { t = t, from = from, dir = dir, s = sh, vel = vel, tg = tg, seed = seed, v0 = v0, grav = grav }
 	if tg then table.insert(Machine.homing, { t = t, tg = tg, seed = seed, seek = sh.seek, life = sh.reach / (sh.v * M) + 2 }) end
-	tell("shot", m.id, g, s, from, dir, seed, vel, tg)
+	tell("shot", m.id, g, s, from, dir, seed, vel, tg, far)
 	return true
 end
 Machine.homing = {} -- ракеты, которые сейчас за кем-то летят
@@ -505,7 +508,7 @@ end
 function Machine.land(q, pos: Vector3, by: Model?, mc: any?, part: string?, cell: Vector3?, man: Model?, limb: string?): (string, { string })
 	local s = q.s
 	local dist = (pos - q.from).Magnitude
-	local dir = s.kind == "atgm" and (q.last or (pos - q.from).Unit) or (pos - q.from).Magnitude > 4 and (pos - q.from).Unit or q.dir
+	local dir = q.v0 and q.last or s.kind == "atgm" and (q.last or (pos - q.from).Unit) or (pos - q.from).Magnitude > 4 and (pos - q.from).Unit or q.dir
 	local res, info = "", {}
 	if mc then res, info = Machine.strike(mc, part, cell, dir, s, dist, by) end
 	if s.r >= 1.6 and s.kind ~= "ap" then
@@ -600,14 +603,14 @@ function Machine.start()
 	function A.enter(p, _, id) if num(id) then Machine.enter(p, id) end end
 	function A.leave(p, m, _) local s = p.Character:GetAttribute("Seat") if m and (s ~= 1 or m.c.air or math.abs(m.v) < 12) then Machine.leave(m, p) if s == 1 and m.c.air and not m.dead and Machine.up(m) > 9 then m.last = nil kill(m, "left") end end end
 	function A.swap(p, m) if m then Machine.change(m, p) end end
-	function A.shot(p, m, g, s, seq, from, dir, seed, vel, tg)
+	function A.shot(p, m, g, s, seq, from, dir, seed, vel, tg, far)
 		if m and num(g) and num(s) and num(seq) and vec(from) and vec(dir) and num(seed) and m.c.guns[g] then
 			-- у каждого места своё оружие
 			local seat = p.Character:GetAttribute("Seat")
 			local need = m.c.guns[g].hang and 1 or m.c.guns[g].roof and 2 or m.c.second == "main" and m.seats[2] and 2 or 1
 			if seat ~= need then return end
 			seq = seq * 100 + seat
-			if not Machine.shoot(m, g, s, seq, from, dir, seed, vec(vel) and vel or nil, num(tg) and tg or nil) then Ev:FireClient(p, "ammo", m.id, m.ammo) end
+			if not Machine.shoot(m, g, s, seq, from, dir, seed, vec(vel) and vel or nil, num(tg) and tg or nil, num(far) and far or nil) then Ev:FireClient(p, "ammo", m.id, m.ammo) end
 		end
 	end
 	function A.hit(p, m, seq, pos, mc, part, cell, man, limb)
@@ -620,7 +623,13 @@ function Machine.start()
 		local own = q.vel and q.vel.Magnitude or 0
 		if q.s.max and d.Magnitude > q.s.max * M * 1.08 + 30 then return end
 		if d.Magnitude > (q.s.v * M + own) * (t + 0.35) * 1.15 + 30 + (q.s.bomb and 30 * t * t or 0) then return end
-		if q.s.kind ~= "atgm" and not q.s.bomb and d.Magnitude > 20 and d.Unit:Dot(q.dir) < 0.97 then return end
+		if q.v0 then -- снаряд пушки: точка должна лежать на его дуге
+			local flat = d * V(1, 0, 1)
+			local go = q.v0 * V(1, 0, 1)
+			local s1 = flat.Magnitude / math.max(go.Magnitude, 1)
+			if d.Magnitude > 40 and (flat.Unit:Dot(go.Unit) < 0.98 or math.abs(d.Y - (q.v0.Y * s1 - q.grav * s1 * s1 / 2)) > 14 + d.Magnitude * 0.05) then return end
+			q.last = (q.v0 - V(0, q.grav * s1, 0)).Unit -- как он падает: сверху в крышу или прямо в лоб
+		elseif q.s.kind ~= "atgm" and not q.s.bomb and d.Magnitude > 20 and d.Unit:Dot(q.dir) < 0.97 then return end
 		local to = num(mc) and All[mc] or nil
 		if to and (not vec(cell) or type(part) ~= "string" or (to.cf.Position - pos).Magnitude > (to.c.air and 130 or 40)) then to = nil end
 		if typeof(man) ~= "Instance" or not man:IsA("Model") or not CS:HasTag(man, "Man") or type(limb) ~= "string" then man = nil end

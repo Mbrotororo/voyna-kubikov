@@ -179,13 +179,13 @@ function E.hang(id, j, ammo)
 end
 function E.load(id, ammo, fl, broken) local m = All[id] if not m then return end m.ammo = ammo m.fl = fl m.broken = broken A.hang(m) if MW.onEvent then MW.onEvent("ammo", id, ammo) end end
 function E.fire(id, on) local m = All[id] if m then m.onFire = on MFx.fire(m, on) end end
-function E.shot(id, g, s, from, dir, seed, vel, tg)
+function E.shot(id, g, s, from, dir, seed, vel, tg, far)
 	local m = All[id] if not m or MW.own == m and MW.ownGun[g] then return end
-	MW.shot(m, g, s, from, dir, seed, nil, nil, vel, tg)
+	MW.shot(m, g, s, from, dir, seed, nil, nil, vel, tg, far)
 	if m.c.guns[g].hang and m.ammo and m.ammo[g] then m.ammo[g][s] = math.max((m.ammo[g][s] or 0) - 1, 0) A.hang(m) end
 end
 -- выстрел виден всем: снаряд, огонь, пыль, откат
-function MW.shot(m, g, s, from, dir, seed, seq, onHit, vel, tg)
+function MW.shot(m, g, s, from, dir, seed, seq, onHit, vel, tg, far) -- far: на какую дальность взят прицел пушки
 	local w = m.c.guns[g]
 	if w.hang then return A.launch(m, g, s, from, dir, seed, vel, tg, seq, onHit, { Fx.home, cam, home }) end
 	local sh = w.shells[s]
@@ -194,8 +194,9 @@ function MW.shot(m, g, s, from, dir, seed, seq, onHit, vel, tg)
 	local heavy = not w.mg
 	if g == 1 then m.back = math.max(m.back, w.back or 0) end
 	local tow = sh.kind == "atgm"
-	local b = { pos = from, from = mz.Position, reach = (sh.max or 2000) * Cat.M, vel = dir * sh.v * Cat.M, g = { id = tow and "tow" or m.kind, kind = tow and "launch" or "shell" }, skip = { Fx.home, cam, home }, own = m.id, mine = onHit ~= nil, onHit = onHit, seq = seq, sh = sh,
+	local b = { pos = from, from = mz.Position, reach = (sh.max or 2000) * Cat.M, vel = dir * sh.v * Cat.M, g = { id = tow and "tow" or m.kind, kind = tow and "launch" or "shell" }, skip = { Fx.home, cam, home }, own = m.id, mine = onHit ~= nil, onHit = onHit, cal = heavy and 4 or w.big and (sh.r > 0 and 3 or 2) or 1, fire = w.big and sh.r > 0, seq = seq, sh = sh,
 		tracer = heavy or w.big and (seed % 2 == 0 or sh.r > 0) or seed % 3 == 0, fat = heavy and 0.3 or w.big and 0.1 or nil, color = sh.kind == "he" and Color3.fromRGB(255, 170, 90) or sh.kind == "ap" and Color3.fromRGB(255, 236, 190) or nil }
+	if heavy and not tow then local T b.vel, b.grav, T = Cat.launch(sh, dir, far) b.life = T * 1.6 + 1.5 end
 	Fx.shot(b)
 	Snd.gun(m, w, mz.Position, m == MW.mine, tow and "big")
 	if tow then Fx.backblast(mz, 7) else MFx.blast(mz, heavy and 1 or w.big and 0.32 or 0.15, heavy and Ground.height(mz.X, mz.Z)) end

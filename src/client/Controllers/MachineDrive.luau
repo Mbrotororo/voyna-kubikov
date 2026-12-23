@@ -151,8 +151,9 @@ function D.fire(g)
 	if m.c.kind == "plane" and w.mg then dir = (CFrame.lookAt(Vector3.zero, dir) * CFrame.Angles((math.random() - 0.5) * 0.005, (math.random() - 0.5) * 0.005, 0)).LookVector
 	elseif w.mg then local a, k = math.random() * 6.28, math.random() * 0.0035 dir = (cf * CFrame.Angles(math.sin(a) * k, math.cos(a) * k, 0)).LookVector end
 	local seed = math.random(1, 1e6)
-	ev:FireServer("shot", g, s, seqN, from, dir, seed)
-	local b = MW.shot(m, g, s, from, dir, seed, seqN, D.land)
+	local far = g == 1 and not w.mg and not w.hang and w.shells[s].kind ~= "atgm" and D.far or nil
+	ev:FireServer("shot", g, s, seqN, from, dir, seed, nil, nil, far)
+	local b = MW.shot(m, g, s, from, dir, seed, seqN, D.land, nil, nil, far)
 	-- ракета по проводу идёт туда, куда смотрит прицел
 	if b.sh.kind == "atgm" then b.guide = function(q, dt)
 		local aim = D.mac == m and D.aim or nil
@@ -176,22 +177,50 @@ function D.pick(n)
 	if w.shells[n] and D.shell ~= n then D.shell = n if not w.mg then nextMain = math.max(nextMain, os.clock() + w.reload * 0.6) D.reload = { t = os.clock(), T = w.reload * 0.6 } end changed:Fire() end
 end
 
--- куда на самом деле смотрит дуло: первая преграда на линии ствола. Там стоят метка пушки и кольцо перезарядки
+-- куда на самом деле прилетит: первая преграда на пути снаряда. Там стоят метка пушки и кольцо перезарядки
 local function gunAt(m, roof)
 	local mz = muzzle(m, roof)
-	local far = mz.LookVector * 7600
-	local r = Ray.any(mz.Position, far, D.rpl or {})
-	local to = r and r.Position or mz.Position + far
-	local _, h = MW.ray(mz.Position, to, m.id)
-	return h and h.pos or to
+	local w = m.c.guns[1]
+	local sh = not roof and w.shells[D.shell or 1] or w.shells[1]
+	local p = mz.Position
+	local function seg(to)
+		local r = Ray.any(p, to - p, D.rpl or {})
+		local e = r and r.Position or to
+		local _, h = MW.ray(p, e, m.id)
+		return h and h.pos or r and e
+	end
+	if roof or w.mg or w.hang or sh.kind == "atgm" then local to = p + mz.LookVector * 7600 return seg(to) or to end
+	local v, g, T = Cat.launch(sh, mz.LookVector, D.far)
+	local n = D.far and D.far > Cat.LOB * Cat.M and 10 or 3 -- прямой выстрел почти прямой, дуга точнее
+	local dt = T * 1.3 / n
+	for _ = 1, n do
+		local to = p + v * dt - V(0, g * dt * dt / 2, 0)
+		local h = seg(to)
+		if h then return h end
+		p, v = to, v - V(0, g * dt, 0)
+	end
+	return p
 end
 -- пушка догоняет точку прицела
 function D.swing(m, aim, dt)
 	local c = m.c
+	-- поправка на дальность: ствол поднимается сам, дальше 1 км навесом
+	local w = c.guns[1]
+	local sh = w.shells[D.shell or 1] or w.shells[1]
+	if D.far and not w.mg and not w.hang and sh.kind ~= "atgm" then
+		local L = math.clamp(D.far, 20, (sh.max or 2000) * Cat.M)
+		aim += V(0, (aim - muzzle(m).Position).Magnitude * Cat.arc(sh, L) / L, 0)
+	end
 	local tl = (mount(m, 0) or Mech.bases(m.spec, { cf = m.cf, yaw = 0, pitch = 0 }).turret):PointToObjectSpace(aim)
 	local wy = math.atan2(-tl.X, -tl.Z)
 	local slow = (m.mods.gunner or 1) <= 0 and 0.4 or 1
-	local dy = c.arc and Cat.yaw(c, wy) - m.yaw or (wy - m.yaw + math.pi) % (2 * math.pi) - math.pi
+	local want = c.arc and Cat.yaw(c, wy) or wy
+	if c.arc then
+		-- цель сзади: башня не мечется от упора к упору, пока цель не подойдёт к другому борту
+		if want * m.yaw < 0 and math.abs(m.yaw) > math.rad(c.arc) - 0.05 and math.abs(wy) > math.rad(c.arc + 45) then want = m.yaw end
+		D.stop, D.past = m.yaw < 0 and -1 or 1, math.abs(wy) - math.rad(c.arc) -- на каком упоре и насколько взгляд дальше него
+	end
+	local dy = c.arc and want - m.yaw or (wy - m.yaw + math.pi) % (2 * math.pi) - math.pi
 	m.yaw += math.clamp(dy, -math.rad(c.tur) * dt * slow, math.rad(c.tur) * dt * slow)
 	local gl = (mount(m, m.yaw) or Mech.bases(m.spec, { cf = m.cf, yaw = m.yaw, pitch = 0 }).gun):PointToObjectSpace(aim)
 	local wp = math.clamp(math.atan2(gl.Y, math.sqrt(gl.X * gl.X + gl.Z * gl.Z)), math.rad(c.lo), math.rad(c.hi))
@@ -232,7 +261,7 @@ function D.start()
 	local function group() local c = D.mac.c return c.kind == "plane" and "p_" or c.air and "h_" or "t_" end
 	D.group = group
 	UIS.InputBegan:Connect(function(i, gp)
-		if gp or Keys.open then return end
+		if Keys.lost(i, gp) or Keys.open then return end
 		if Keys.is(i, "use") then D.use() return end
 		if not D.mac then return end
 		local p = group()
@@ -284,9 +313,15 @@ function D.start()
 		if st then
 			local b = m.spec.parts[1].b
 			if Keys.on("t_fix") and thr == 0 and math.abs(st.v) < 1 and os.clock() > (D.fixT or 0) then D.fixT = os.clock() + 1 ev:FireServer("fix") end
+			local was = st.yaw
 			local hit = Drive.step(st, c, { thr = thr, steer = steer, brake = Keys.on("t_brake"), left = mods.trackL <= 0, right = mods.trackR <= 0, dead = mods.engine <= 0 or mods.driver <= 0 }, dt, W, b.nz * m.spec.cell * 0.42, b.nx * m.spec.cell * 0.4)
 			if hit > 12 then Fx.shake = math.max(Fx.shake or 0, math.min(hit / 24, 1.6)) if hit > 27 then ev:FireServer("fall", hit) end end
 			m.cf = Drive.cf(st) m.v = st.v
+			-- башня Абрамса или Леопарда упёрлась, а корпус поворачивают туда же: башня и взгляд едут вместе с корпусом. Мышь назад, и башня снова держит точку
+			if c.arc and D.hold == "main" and steer ~= 0 and not D.locked and D.stop then
+				local d = (st.yaw - was + math.pi) % (2 * math.pi) - math.pi
+				if d * D.stop > 0 and math.abs(m.yaw) > math.rad(c.arc) - 0.02 and D.past > -0.02 then yaw += D.stop * math.clamp(math.abs(d) - (D.past - 0.01), 0, math.abs(d)) end
+			end
 		end
 		-- взгляд
 		UIS.MouseBehavior = Keys.open and Enum.MouseBehavior.Default or Enum.MouseBehavior.LockCenter
@@ -325,6 +360,8 @@ function D.start()
 		local om, oh = MW.ray(start, aim, m.id)
 		if oh then aim = oh.pos end
 		D.aim = aim D.over = om
+		-- дальность для пушки: до того, на что смотрим. Прицел соскочил в небо: ещё немного держим прежнюю
+		if r or oh then D.far, D.farT = (aim - muzzle(m).Position).Magnitude, os.clock() elseif D.far and os.clock() - D.farT > 0.7 then D.far = nil end
 		-- башня или пулемёт догоняет взгляд
 		D.gun, D.off = nil, 0
 		D.locked = not c.air and D.hold ~= nil and Keys.on("t_lock") -- ПКМ зажата: башня и пулемёт стоят, осматривается только камера

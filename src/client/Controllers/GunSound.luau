@@ -225,11 +225,11 @@ end
 
 -- ---------- попадания ----------
 local lastHit = 0
-function Snd.hit(pos, metal, big)
+function Snd.hit(pos, metal, big, earth)
 	local t = os.clock()
-	if t - lastHit < 0.025 or (pos - cam.CFrame.Position).Magnitude > 420 then return end
+	if t - lastHit < 0.025 or (pos - cam.CFrame.Position).Magnitude > (big and 1000 or 420) then return end
 	lastHit = t
-	Snd.at(pos, metal and "metal" or "stone", big and 260 or 150, big and 0.8 or 1, 16)
+	Snd.at(pos, metal and "metal" or earth and "rock" or "stone", (big and 260 or 150) * (earth and 0.8 or 1), earth and (big and 0.62 or 0.85) or big and 0.8 or 1, big and 40 or 16)
 	if metal and rnd:NextNumber() < 0.35 then Snd.at(pos, "ricochet", 110, 1, 20) end
 end
 function Snd.armor(pos, big)

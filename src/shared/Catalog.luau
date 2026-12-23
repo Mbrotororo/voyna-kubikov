@@ -108,6 +108,27 @@ function C.pen(s: any, dist: number): number
 	return s.pen * s.far ^ math.max(0, (dist / M - 100) / 700)
 end
 
+-- ---------- полёт снаряда пушки ----------
+-- До 1 км прямой выстрел: ствол сам поднимается на обычное падение снаряда. Дальше стрельба навесом: чем дальше цель, тем выше дуга и тем дольше снаряд летит.
+C.LOB = 1000 -- метров, отсюда начинается навес
+local G = 9.81 * M
+-- s: снаряд, L: стадов до цели. Отдаёт подъём над целью в стадах, время полёта и тяготение для этого выстрела
+function C.arc(s: any, L: number): (number, number, number)
+	L = math.max(L, 20)
+	local k = math.clamp((L / M - C.LOB) / 1000, 0, 1)
+	local T0 = L / (s.v * M)
+	local rise = G * T0 * T0 / 2 + L * 0.27 * k ^ 0.7
+	local T = T0 / (1 - 0.5 * k)
+	return rise, T, 2 * rise / (T * T)
+end
+-- скорость на вылете и тяготение: dir куда смотрит дуло, L на какую дальность взят прицел (nil: в небо)
+function C.launch(s: any, dir: Vector3, L: number?): (Vector3, number, number)
+	if not L then return dir * s.v * M, G, 3 end
+	L = math.clamp(L, 20, (s.max or 2000) * M)
+	local rise, T, g = C.arc(s, L)
+	return dir * ((rise * dir.Y + math.sqrt(math.max(rise * rise * dir.Y * dir.Y - rise * rise + L * L, 1))) / T), g, T
+end
+
 -- новые модели: kind -> файл Machines/<файл>.data. Работают, когда в ReplicatedStorage.MachineArt лежит собранная модель (tools/studio/machines.luau)
 C.Data = { t90m = "t90", btr80 = "btr", btr82 = "btr", m1151t = "m1151" } :: { [string]: string }
 local RUN: { [string]: number } = {} -- запись кубиков: буква = номер, число = сколько подряд

@@ -22,9 +22,9 @@ function Menu.start()
 	cx.Activated:Connect(function() Menu.show(false) end)
 
 	local cur, wait, rows = Keys.Groups[1], nil, {}
+	local again = false -- клавиша была занята, ждём другую
 	local tabs = {}
 	local body = Ui.box(win, 286, 98, 776, 446, { ZIndex = 2 })
-	local HINT = "Нажми на строку, потом на свою клавишу"
 	local function tip(s, bad) note.Text = Ui.up(s) note.TextColor3 = bad and C.red or C.amber end
 	local function paint()
 		for id, r in rows do
@@ -74,7 +74,7 @@ function Menu.start()
 				for _, z in body:GetChildren() do if z:IsA("ImageButton") then z.ZIndex = 3 z:FindFirstChildOfClass("TextLabel").ZIndex = 4 end end
 			end
 		end
-		tip(HINT) paint()
+		tip("") paint()
 	end
 	for i, g in Keys.Groups do local _, _, set = Ui.button(win, g.name, 54, 102 + (i - 1) * 50, 214, 45, function() cur = g build() end) tabs[i] = set end
 	Ui.button(win, "Сбросить раздел", 286, 560, 250, 45, function() Keys.reset(cur) build() end)
@@ -85,34 +85,37 @@ function Menu.start()
 		local n = Keys.name(i)
 		if Menu.open and wait then
 			if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement or n == "Unknown" then return end
-			local id = wait
-			wait = nil freshAt = os.clock()
-			if n == "Escape" then tip(HINT) paint() return end
+			local id, was = wait, again
+			wait, again = nil, false
+			-- после отказа щелчок мышью снова работает как щелчок: можно выбрать другую строку или закрыть окно
+			if was and n == "MouseButton1" then tip("") paint() return end
+			freshAt = os.clock()
+			if n == "Escape" then tip("") paint() return end
 			local ok, word = Keys.bind(id, n == "Backspace" and "" or n)
-			if not ok then tip(word, true) elseif word then tip("Осталось без клавиши: " .. word, true) else tip(HINT) end
+			if not ok then tip(word, true) wait, again = id, true else tip("") end -- занята: сказали чем и ждём другую
 			task.defer(function() paint() end)
 			return
 		end
 		if os.clock() - freshAt < 0.1 then return end
-		if (Menu.open or not gp) and Keys.is(i, "keys") then Menu.show(not Menu.open) end
+		if (Menu.open or not Keys.lost(i, gp)) and Keys.is(i, "keys") then Menu.show(not Menu.open) end
 	end)
 	UIS.InputChanged:Connect(function(i) if pull and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then pull(i.Position.X) end end)
 	UIS.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then pull = nil end end)
 	function Menu.show(on)
 		if on == Menu.open then return end
 		Menu.open, Keys.open, gui.Enabled = on, on, on
-		pull, wait = nil, nil
+		pull, wait, again = nil, nil, false
 		Gun.press(false) Gun.setAim(false)
 		if on then build() Ui.pop(win, 0.95) end
 	end
 	-- кнопка на экране бойца, под «Ангаром»
 	if Ui.touch then return end
 	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка управления", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-	local ob = Ui.hang(open, 1, 0, -14, 482, 196, 44.6)
+	local ob = Ui.hang(open, 1, 0, -14, 534, 196, 44.6)
 	local b = Ui.button(ob, "Управление", 0, 0, 196, 44.6, function() Menu.show(true) end)
 	b:FindFirstChildOfClass("TextLabel").Size = U(120, 30) b:FindFirstChildOfClass("TextLabel").Position = U(56, 7)
 	Ui.live(b, "keys", 24, 11, 22, { ZIndex = 2 })
 	Run.Heartbeat:Connect(function() open.Enabled = not Menu.open and not Gun.away() end)
-	Menu.test = function(cmd, a, b2) if cmd == "group" then cur = Keys.Groups[a] build() elseif cmd == "wait" then wait = a paint() elseif cmd == "bind" then local ok, w = Keys.bind(a, b2) if Menu.open then build() if w then tip(ok and "Осталось без клавиши: " .. w or w, true) end end return ok, w end end
+	Menu.test = function(cmd, a, b2) if cmd == "group" then cur = Keys.Groups[a] build() elseif cmd == "wait" then wait = a paint() elseif cmd == "bind" then local ok, w = Keys.bind(a, b2) if Menu.open then build() if w then tip(w, true) end end return ok, w end end
 end
 return Menu
