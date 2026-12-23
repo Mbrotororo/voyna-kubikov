@@ -52,9 +52,11 @@ end
 
 -- ---------- захват ----------
 local function seek(m, sh, look, dt)
-	if not sh or sh.bomb or not (sh.seek == "ir" or sh.seek == "rad") then F.lock = nil return end
+	F.cone = nil
+	if not sh or sh.bomb or not (sh.seek == "ir" or sh.seek == "rad") or (m.ammo[F.weapon][1] or 0) <= 0 then F.lock = nil return end
 	local from = m.cf.Position + V(0, m.c.mid, 0)
 	local cone = sh.seek == "ir" and 0.982 or 0.965
+	F.cone = (not F.st.ground or m.c.kind == "heli") and cone or nil -- круг головки на экране
 	local old = F.lock
 	local best, bs, bd = nil, 0, 0
 	for _, q in MW.All do
@@ -106,7 +108,7 @@ local function impact(m, w)
 end
 function F.vel()
 	local s = F.st
-	return F.mac.c.kind == "heli" and s.vel or s.cf.LookVector * s.v
+	return F.mac.c.kind == "heli" and s.vel or Sim.dir(s) * s.v
 end
 
 -- ---------- пуск ----------
@@ -214,7 +216,7 @@ function F.step(m, dt, keys)
 		if to.Magnitude > 5 then see = l.Rotation end
 	elseif D.sight and not plane then from = D.mount(m, m.yaw).Position + V(0, -1.2, 0) - m.cf.LookVector * 1
 	else
-		local focus = m.cf.Position + V(0, c.mid, 0) + see.UpVector * c.cam * 0.17
+		local focus = m.cf.Position + V(0, c.mid, 0) + see.UpVector * c.cam * 0.175
 		from = focus - see.LookVector * c.cam
 		local g = Ground.height(from.X, from.Z) + 2
 		if from.Y < g then from = V(from.X, g, from.Z) end
@@ -262,6 +264,11 @@ function F.step(m, dt, keys)
 	local space = keys[K.Space] or false
 	if space and w and (not down or sh.rocket or sh.bomb and not sh.nuke) then F.launch(m) end
 	down = space
+	if keys[K.Z] and not F.zDown and plane then
+		local no = Sim.canCobra(s, c)
+		if not no then Sim.cobra(s) Fx.shake = math.max(Fx.shake or 0, 0.8) A.vapor(m) elseif no == "slow" then F.note("Мало скорости") elseif no == "fast" then F.note("Слишком быстро, сбрось газ") end
+	end
+	F.zDown = keys[K.Z] or false
 	if keys[K.X] and os.clock() > (F.flT or 0) then F.flT = os.clock() + 0.95 if (m.fl or 0) > 0 then ev:FireServer("flare") end end
 	F.threat = A.threat(m.id, m.cf.Position)
 	MW.place(m)

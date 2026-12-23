@@ -211,7 +211,6 @@ function Hud.start()
 				if Cat.ModName[id] then say(Cat.ModName[id] .. (id:find("track") and " сбита" or (id == "ammo" or id == "rack") and " горит" or id == "fuel" and " пробит" or " выбит"), C.amber) end
 			end
 		end
-		if dead then say("Уничтожен", C.red, true) end
 	end
 
 	-- подсказка «сесть»

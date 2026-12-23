@@ -6,7 +6,7 @@ local V = Vector3.new
 local KMH = (require(script.Parent.Air) :: any).KMH
 local G = 20
 Fly.KMH = KMH
-export type State = { cf: CFrame, v: number, thr: number, ground: boolean, wp: number, wr: number, wy: number, vel: Vector3, yaw: number, spin: number, tp: number, tr: number, g: number }
+export type State = { cf: CFrame, v: number, thr: number, ground: boolean, wp: number, wr: number, wy: number, vel: Vector3, yaw: number, spin: number, tp: number, tr: number, g: number, cobra: any? }
 -- engine: доля живых двигателей 0..1; wl, wr: целы ли крылья (у вертолёта rotor и trotor), tail: цел ли хвост
 export type Input = { want: Vector3, thr: number, roll: number, up: number, brake: boolean?, engine: number, wl: boolean, wr: boolean, tail: boolean, height: (number, number, number) -> number }
 
@@ -16,8 +16,45 @@ function Fly.new(cf: CFrame, v: number?, ground: boolean?): State
 	return { cf = cf, v = v or 0, thr = v and v > 30 and 0.8 or 0, ground = ground ~= false, wp = 0, wr = 0, wy = 0, vel = l * (v or 0), yaw = math.atan2(-l.X, -l.Z), spin = ground == false and 1 or 0, tp = 0, tr = 0, g = 1 }
 end
 
+-- кобра: нос встаёт за вертикаль, а самолёт по инерции летит вперёд и быстро тормозит, потом нос возвращается. Умеют все «Сушки» (c.cobra)
+Fly.COBRA = { up = 0.75, hold = 0.35, down = 0.95, deg = 112 }
+-- можно ли начать: "fast" слишком быстро, "slow" мало скорости, "no" не умеет, nil можно
+function Fly.canCobra(s: State, c: any): string?
+	local ks = s.v / (c.stall / KMH)
+	if not c.cobra or s.ground or s.cobra then return "no" end
+	if ks < 1.15 then return "slow" elseif s.v > c.vmax / KMH * 0.72 then return "fast" end
+	return nil
+end
+function Fly.cobra(s: State, long: boolean?)
+	local l = s.cf.LookVector
+	s.cobra = { t = 0, rot = s.cf.Rotation, dir = l, v0 = s.v }
+end
+local function smooth(x: number): number x = clamp(x, 0, 1) return x * x * (3 - 2 * x) end
+local function snake(s: State, c: any, i: Input, dt: number): string?
+	local q, B = s.cobra, Fly.COBRA
+	q.t += dt
+	local k = q.t < B.up and smooth(q.t / B.up) or q.t < B.up + B.hold and 1 or 1 - smooth((q.t - B.up - B.hold) / B.down)
+	-- поперёк потока машина тормозит всем брюхом
+	s.v = math.max(s.v - s.v * (0.12 + 0.62 * k) * dt, 12)
+	s.g = 1 + 6 * (q.t < B.up and math.sin(q.t / B.up * math.pi) or 0)
+	q.dir = (q.dir + V(0, (0.16 * k - 0.05) * dt, 0)).Unit
+	local p = s.cf.Position + q.dir * s.v * dt
+	s.cf = (CFrame.new(p) * q.rot * CFrame.Angles(math.rad(B.deg) * k, 0, 0)):Orthonormalize()
+	s.wp, s.wr, s.wy = 0, 0, 0
+	if p.Y <= i.height(p.X, p.Z, p.Y) + 1 then s.cobra = nil return "crash" end
+	if q.t >= B.up + B.hold + B.down then
+		local r = CFrame.lookAt(Vector3.zero, q.dir, q.rot.UpVector)
+		s.cf = CFrame.new(p) * r.Rotation
+		s.cobra = nil
+	end
+	return nil
+end
+-- куда на самом деле летит самолёт: в кобре не туда, куда смотрит нос
+function Fly.dir(s: State): Vector3 return s.cobra and s.cobra.dir or s.cf.LookVector end
+
 -- шаг самолёта. Ответ: "crash" разбился, "land" сел, "up" оторвался или nil
 function Fly.plane(s: State, c: any, i: Input, dt: number): string?
+	if s.cobra then return snake(s, c, i, dt) end
 	local vm, st = c.vmax / KMH, c.stall / KMH
 	local cf = s.cf
 	local f, r = cf.LookVector, cf.RightVector

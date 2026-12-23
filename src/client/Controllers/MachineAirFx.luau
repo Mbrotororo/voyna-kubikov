@@ -5,6 +5,7 @@ local Air = require(RS.Shared.Air)
 local Cat = require(RS.Shared.Catalog)
 local Ground = require(RS.Shared.Ground)
 local Parts = require(RS.Shared.GunParts)
+local Art = require(RS.Shared.AirArt)
 local Fx = require(script.Parent.GunFx)
 local A = { seeds = {}, all = nil } -- seeds: летящие ракеты по номеру выстрела, all: вся техника (ставит MachineWorld)
 local V, C3 = Vector3.new, Color3.fromRGB
@@ -158,6 +159,15 @@ function A.flare(m)
 		table.insert(flares, { p = p, pos = cf.Position, v = vel * 0.75 + cf.RightVector * (i < 3 and -1 or 1) * (18 + i % 2 * 16) - V(0, 14 + i % 2 * 6, 0), t = -(i % 2) * 0.12 })
 	end
 end
+-- облако пара над крылом при резком рывке (кобра)
+function A.vapor(m)
+	local root = m.box[1]
+	for _, x in { -0.3, -0.12, 0.12, 0.3 } do
+		local a = Instance.new("Attachment") a.CFrame = root.at:Inverse() * CFrame.new(m.c.wing * x, m.c.mid + 1.2, m.c.len * (0.02 + math.abs(x) * 0.25)) a.Parent = root.p
+		local e = emit(a, { Texture = SMOKE, Color = CS(C3(250, 252, 255)), Size = seq(0, 2, 0.4, 6.5, 1, 9), Transparency = seq(0, 0.55, 0.4, 0.72, 1, 1), Lifetime = NR(0.35, 0.7), Rate = 70, Speed = NR(4, 10), SpreadAngle = Vector2.new(60, 60), LightInfluence = 0.8, RotSpeed = NR(-30, 30), VelocityInheritance = 0.75, Enabled = true })
+		task.delay(1.0, function() e.Enabled = false end) Debris:AddItem(a, 2)
+	end
+end
 -- ---------- оторванные куски ----------
 local pieces = {}
 local LOST = { wingL = true, wingR = true, tail = true, rotor = true, trotor = true }
@@ -228,11 +238,26 @@ local function make(m)
 	m.airfx = f
 	for _, j in m.c.jets do
 		local r = j[2]
-		local a = Instance.new("Attachment") a.CFrame = root.at:Inverse() * CFrame.new(j[1] + V(0, 0, 0.6)) a.Parent = root.p
-		local B = Enum.NormalId.Back
-		local core = emit(a, { Texture = img("glow"), Color = CS(C3(255, 190, 120), C3(255, 104, 30)), Size = seq(0, r * 1.25, 0.35, r * 1.05, 1, r * 0.2), Transparency = seq(0, 0.35, 0.6, 0.6, 1, 1), Lifetime = NR(0.07, 0.1), Rate = 0, Speed = NR(r * 75), EmissionDirection = B, LockedToPart = true, LightEmission = 1, LightInfluence = 0, Brightness = 5, Enabled = true })
-		local blue = emit(a, { Texture = img("glow"), Color = CS(C3(180, 200, 255), C3(255, 170, 90)), Size = seq(0, r * 0.75, 1, r * 0.25), Transparency = seq(0, 0.45, 1, 1), Lifetime = NR(0.1, 0.14), Rate = 0, Speed = NR(r * 82), EmissionDirection = B, LockedToPart = true, LightEmission = 1, LightInfluence = 0, Brightness = 4, Enabled = true })
-		table.insert(f.jets, { core = core, blue = blue })
+		local function att(z) local a = Instance.new("Attachment") a.CFrame = root.at:Inverse() * CFrame.new(j[1] + V(0, 0, z)) * CFrame.Angles(0, -math.pi / 2, 0) a.Parent = root.p return a end -- ось X назад, вдоль струи
+		local L = r * 15
+		local a, b, c = att(-0.25 * r), att(L), att(L * 1.12)
+		local function beam(name, to, w, e, z)
+			local q = Instance.new("Beam")
+			q.Attachment0, q.Attachment1, q.Texture, q.TextureMode, q.TextureLength, q.TextureSpeed = a, to, "rbxassetid://" .. string.format("%d", Art[name]), Enum.TextureMode.Stretch, 1, 0
+			q.FaceCamera, q.LightInfluence, q.LightEmission, q.Segments, q.CurveSize0, q.CurveSize1, q.ZOffset = true, 0, e, 1, 0, 0, z
+			q.Width0, q.Width1, q.Transparency, q.Enabled = w, w, NS(0), false
+			q.Parent = root.p
+			return q
+		end
+		-- диски поперёк струи: сзади видно нутро сопла и ромбы, а не край плоской картинки
+		local function disc(name, z, size, tr, e)
+			local p = att(z * r)
+			return emit(p, { Texture = "rbxassetid://" .. string.format("%d", Art[name]), Orientation = Enum.ParticleOrientation.VelocityPerpendicular, EmissionDirection = Enum.NormalId.Right, Speed = NR(0.02), LockedToPart = true, Lifetime = NR(0.09, 0.12), Rate = 0, Size = NS(size * r * 2), Transparency = seq(0, tr + 0.25, 0.3, tr, 0.7, tr, 1, tr + 0.25), LightEmission = e, LightInfluence = 0, RotSpeed = NR(0), Enabled = true })
+		end
+		local l = Instance.new("PointLight") l.Color, l.Range, l.Brightness, l.Enabled = C3(255, 150, 70), r * 7, 0, false l.Parent = att(1.2 * r)
+		table.insert(f.jets, { r = r, plume = beam("plume", b, r * 1.9, 0.4, 0.1), sheath = beam("sheath", c, r * 2.25, 0.25, 0), light = l, k = 0,
+			hot = { disc("burner", 0.12, 0.96, 0, 0.6), disc("shock", 1.7, 0.9, 0.3, 0.5), disc("shock", 3.2, 0.8, 0.45, 0.5), disc("shock", 4.7, 0.66, 0.6, 0.5), disc("shock", 6.2, 0.5, 0.72, 0.5) },
+			dry = disc("burner", -0.2, 0.8, 0.62, 0.3), smoke = m.c.smoky and emit(att(r * 2), { Texture = SMOKE, Color = CS(C3(58, 54, 50), C3(120, 116, 112)), Size = seq(0, r * 0.9, 1, r * 4.5), Transparency = seq(0, 0.82, 0.4, 0.88, 1, 1), Lifetime = NR(1.2, 2.1), Rate = 0, Speed = NR(0, 2), EmissionDirection = Enum.NormalId.Right, RotSpeed = NR(-20, 20), Enabled = true }) or nil })
 	end
 	if m.c.kind == "plane" then
 		for _, s in { -1, 1 } do
@@ -267,7 +292,7 @@ function A.step(m, dt)
 		m.dirty = true
 	end
 	if m.dead then
-		for _, j in f.jets do j.core.Rate, j.blue.Rate = 0, 0 end
+		if f.thr ~= 0 then f.thr = 0 for _, j in f.jets do j.plume.Enabled, j.sheath.Enabled, j.light.Enabled, j.dry.Rate = false, false, false, 0 for _, e in j.hot do e.Rate = 0 end if j.smoke then j.smoke.Rate = 0 end end end
 		for _, t in f.tips do t.Enabled = false end
 		return
 	end
@@ -281,15 +306,32 @@ function A.step(m, dt)
 	end
 	show(m, h > 11)
 	local thr = me and me.thr or crew and (math.abs(m.v or 0) > 4 and 0.85 or 0.25) or 0
-	if f.thr ~= thr then
-		f.thr = thr
-		local E = m.mods
+	local E = m.mods
+	local key = thr * 8 + ((E.engine or 0) > 0 and 4 or 0) + ((E.engineL or 0) > 0 and 2 or 0) + ((E.engineR or 0) > 0 and 1 or 0)
+	if f.thr ~= key then
+		f.thr = key
 		for i, j in f.jets do
 			local live = E.engine and E.engine > 0 or (E.engineL or 0) > 0 and i % 2 == 1 or (E.engineR or 0) > 0 and i % 2 == 0
-			local hot = m.c.burner and thr > 0.8
-			j.core.Rate = live and thr > 0.02 and (hot and 60 or 14) or 0
-			j.blue.Rate = live and hot and 45 or 0
-			j.core.Brightness = hot and 2.4 or 0.8
+			j.live, j.burn = live and thr > 0.02, live and m.c.burner and thr > 0.8
+			for q, e in j.hot do e.Rate = j.burn and (q == 1 and 34 or 26) or 0 end
+			j.dry.Rate = j.live and not j.burn and 26 or 0
+			if j.smoke then j.smoke.Rate = j.live and not j.burn and h > 8 and 34 or 0 end
+		end
+	end
+	-- пламя разгорается и дрожит
+	for i, j in f.jets do
+		j.k += ((j.burn and 1 or 0) - j.k) * math.min(dt * 6, 1)
+		local on = j.k > 0.03
+		if j.plume.Enabled ~= on then j.plume.Enabled, j.sheath.Enabled = on, on end
+		j.light.Enabled = on
+		if on then
+			local n = os.clock() * 31 + i * 7
+			local w = 1 + math.noise(n, i * 3.7) * 0.22 + (math.random() - 0.5) * 0.1
+			j.plume.Attachment1.CFrame = CFrame.new(j.plume.Attachment0.CFrame.Position + j.plume.Attachment0.CFrame.RightVector * j.r * 15 * j.k * (0.94 + math.noise(n * 0.7, 5, i) * 0.16)) * j.plume.Attachment0.CFrame.Rotation
+			j.plume.Width0, j.plume.Width1 = j.r * 1.9 * w, j.r * 1.7 * w
+			j.sheath.Width0, j.sheath.Width1 = j.r * 2.25, j.r * 2.5 * (2 - w)
+			j.plume.Brightness, j.sheath.Brightness = 1.5 + math.random() * 0.35, 1.1 + math.random() * 0.25
+			j.light.Brightness = (3 + math.random()) * j.k
 		end
 	end
 	local turn = me and math.abs(me.g or 1) > 2.6 or not me and math.abs(m.v or 0) > 200 and (m.bank or 0) > 0.5

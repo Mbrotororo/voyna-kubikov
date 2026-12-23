@@ -4,7 +4,7 @@ local Tween = game:GetService("TweenService")
 local Goods = require(RS.Shared.Goods) :: any
 local Ui = require(script.Parent.Ui)
 local Earn = { order = 72 }
-local WHY = { man = "Боец", head = "В голову", machine = "Техника уничтожена", module = "Модуль выбит", heal = "Помощь своему" }
+local WHY = { man = "Боец", head = "В голову", module = "Модуль выбит", heal = "Помощь своему" }
 function Earn.start()
 	local gui = Ui.gui("Награды", 7)
 	local box = Ui.dock(gui, 0.5, 0.5, 0, 150, 420, 96)
@@ -16,6 +16,7 @@ function Earn.start()
 		local f = Ui.box(box, 0, 0, 420, 30)
 		local icon = Ui.img(f, "k_dog", 118, 1, 28, 28)
 		local a = Ui.text(f, "+" .. coin, 150, 2, 66, 26, { max = 24, left = true, heavy = true, color = Ui.C.amber })
+		if not WHY[why] then icon.Position += UDim2.fromOffset(44, 0) a.Position += UDim2.fromOffset(44, 0) end -- без слов: кто кого, видно в ленте
 		local b = Ui.text(f, WHY[why] or "", 216, 3, 200, 24, { max = 19, left = true })
 		table.insert(list, 1, f)
 		if #list > 3 then table.remove(list):Destroy() end
