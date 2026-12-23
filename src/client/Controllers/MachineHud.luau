@@ -2,6 +2,7 @@
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
 local Cat = require(RS.Shared.Catalog)
+local Keys = require(script.Parent.UiKeys)
 local Ui = require(script.Parent.Ui)
 local D = require(script.Parent.MachineDrive)
 local Fly = require(script.Parent.MachineFly)
@@ -77,8 +78,10 @@ function Hud.start()
 		local busy = 0 for _, id in m.seats do if id ~= 0 then busy += 1 end end
 		word(Cat.seat(m.c, D.seat or 1), C.amber)
 		if not D.hold and D.seat ~= 1 then word("занято " .. busy .. " из " .. #m.seats, C.dim) end
-		if m.c.seats > 1 then key("F") word("пересесть") end
-		key("E") word(m.c.air and "выйти, в воздухе держать" or "выйти")
+		local p = D.group()
+		if m.c.seats > 1 and p ~= "p_" then key(Keys.label(p .. "seat")) word("пересесть") end
+		key(Keys.label("use")) word(m.c.air and "выйти, в воздухе держать" or "выйти")
+		if not Ui.touch then key(Keys.label("keys")) word("управление") end
 	end
 	-- слева: шильдик с именем и скоростью, под ним схема
 	local left = Ui.touch and Ui.dock(gui, 0, 0, 14, 62, 284, 298) or Ui.dock(gui, 0, 1, 14, -14, 284, 298)
@@ -90,23 +93,39 @@ function Hud.start()
 	local fire = Ui.text(plate, "Пожар", 176, 184, 84, 26, { max = 22, right = true, color = C.red, heavy = true, z = 9 }) fire.Visible = false
 	local bits: { [string]: any } = {}
 	local turret, shown = nil, nil
-	local function tone(v, full) return v <= 0 and C.red or v < full * 0.99 and C.amber or nil end
+	-- жёлтый: повреждено, чем хуже, тем рыжее; красный: пробито насквозь и не работает
+	local function tone(v, full) return v <= 0 and C.red or v < full * 0.99 and C3(250, 206, 48):Lerp(C3(240, 96, 40), math.clamp(1 - v / full, 0, 1) ^ 1.6) or nil end
+	-- светящийся кусок схемы: k место в сетке 4 в ряд (tools/icons/scheme.py)
+	local function glow(p, id, k, x, y, w, z)
+		local i = Ui.img(p, "x_" .. id, x, y, w, w, { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = z, Visible = false })
+		i.ImageRectOffset, i.ImageRectSize = Vector2.new((k - 1) % 4 * 256, math.floor((k - 1) / 4) * 256), Vector2.new(256, 256)
+		return i
+	end
+	local dots, spot = 0, nil :: any
+	-- в какой кусок попала пробоина
+	local function whose(m, part, p)
+		local c = m.c
+		if c.kind == "plane" and math.abs(p.X) > c.wing * 0.15 and p.Z > -c.len * 0.2 then return p.Z > c.len * 0.34 and "tail" or p.X < 0 and "wingL" or "wingR" end
+		if c.kind == "tank" and part == "hull" and math.abs(p.X) > m.spec.parts[1].b.nx / 2 * S - 2 then return p.X < 0 and "trackL" or "trackR" end
+		local best, id = 1e9, nil
+		for _, q in c.mods do
+			if (q.part == "hull") ~= (part == "hull") or c.air and (q.id:sub(1, 4) == "wing" or q.id == "tail" or q.id == "rotor") then continue end
+			local a = q.at * m.spec.cell
+			local d = Vector2.new(a.X - p.X, a.Z - p.Z).Magnitude - q.r * m.spec.cell * 0.9
+			if d < best then best, id = d, q.id end
+		end
+		return id
+	end
 	local function buildScheme(m)
-		field:ClearAllChildren() bits = {}
+		field:ClearAllChildren() bits = {} dots = 0
 		local id = m.c.id
 		turret = nil
 		if m.c.air then
 			local z = TOP[id] or { m.c.len * 1.1, 0, 0 }
 			local kf = 191 / z[1]
 			Ui.img(field, "h_" .. id, 120, 95.5, 191, 191, { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 2 })
-			for _, q in m.c.mods do
-				local g = q.crew and { "m_crew", 17 } or GLYPH[q.id]
-				local w = g and math.min(g[2], 20) or 16
-				local f = Ui.new("Frame", field, { AnchorPoint = Vector2.new(0.5, 0.5), Position = U(120 + (q.at.X * m.spec.cell - z[2]) * kf, 95.5 + (q.at.Z * m.spec.cell - z[3]) * kf), Size = U(w + 6, w + 6), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 6 })
-				Ui.new("UICorner", f, { CornerRadius = UDim.new(1, 0) })
-				if g then local ic = Ui.img(f, g[1], 0, 0, w, w, { ZIndex = 7, AnchorPoint = Vector2.new(0.5, 0.5) }) ic.Position = UDim2.fromScale(0.5, 0.5) end
-				bits[q.id] = { f }
-			end
+			for k, q in m.c.mods do bits[q.id] = { glow(field, id, k, 120, 95.5, 191, 3) } end
+			spot = function(_, p) return field, 120 + (p.X - z[2]) * kf, 95.5 + (p.Z - z[3]) * kf end
 			return
 		end
 		local h, t = m.spec.parts[1].b, m.spec.parts[2].pivot.Z * S
@@ -120,42 +139,54 @@ function Hud.start()
 		for i, side in { "trackL", "trackR" } do
 			local sx = i == 1 and -1 or 1
 			local l = {}
-			if WHEELS[id] then
-				local W = WHEELS[id]
-				for j = 1, #W - 1 do local w = at(field, "m_wheel", cx + sx * W[#W] * S * kf, cy + W[j] * S * kf, 3.4 * S * kf, 11.5 * S * kf, 3, { ScaleType = Enum.ScaleType.Stretch }) table.insert(l, w) end
-			else
-				local w = Ui.new("Frame", field, { AnchorPoint = Vector2.new(0.5, 0.5), Position = U(cx + sx * (h.nx / 2 - 3) * S * kf, cy), Size = U(5.6 * S * kf, h.nz * 0.9 * S * kf), BorderSizePixel = 0, ZIndex = 3 })
-				Ui.new("UICorner", w, { CornerRadius = UDim.new(0, 4) })
-				at(w, "m_track", 0, 0, 0, 0, 4, { ScaleType = Enum.ScaleType.Stretch, ImageTransparency = 0.35 })
-				w.ImageLabel.Position = UDim2.fromScale(0.5, 0.5) w.ImageLabel.Size = UDim2.fromScale(0.8, 1)
-				table.insert(l, w)
-			end
+			local W = WHEELS[id]
+			if W then for j = 1, #W - 1 do table.insert(l, at(field, "m_wheel", cx + sx * W[#W] * S * kf, cy + W[j] * S * kf, 3.4 * S * kf, 11.5 * S * kf, 3, { ScaleType = Enum.ScaleType.Stretch })) end
+			else l[1] = glow(field, id, #m.c.mods + i, cx, cy, 34 * kf, 3) end
 			bits[side] = l
 		end
 		turret = Ui.box(field, cx, cy + t * kf, 0, 0, { ZIndex = 5 })
 		at(turret, "t_" .. id, 0, 0, 42 * kf, 42 * kf, 5)
-		for _, q in m.c.mods do
+		spot = function(part, p) if part == "hull" then return field, cx + p.X * kf, cy + p.Z * kf elseif part == "turret" then return turret, p.X * kf, p.Z * kf end return nil, 0, 0 end
+		for k, q in m.c.mods do
+			local on = q.part ~= "hull"
+			bits[q.id] = { on and glow(turret, id, k, 0, 0, 42 * kf, 6) or glow(field, id, k, cx, cy, 34 * kf, 3) }
 			local g = q.crew and { "m_crew", 19 } or GLYPH[q.id]
 			if not g then continue end
-			local on = q.part ~= "hull"
 			local x, z = q.at.X * S * kf, q.at.Z * S * kf
 			if m.c.kind == "wheel" and q.crew and q.part == "hull" and #m.c.mods > 5 then x *= 1.15 end
 			local w = g[2] * (m.c.kind == "tank" and 1 or 1.1)
 			local f = Ui.new("Frame", on and turret or field, { AnchorPoint = Vector2.new(0.5, 0.5), Position = on and U(x, z - t * kf) or U(cx + x, cy + z), Size = U(w + 7, w + 7), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = on and 7 or 6 })
 			Ui.new("UICorner", f, { CornerRadius = UDim.new(1, 0) })
 			local ic = Ui.img(f, g[1], 0, 0, 0, 0, { ZIndex = 2, AnchorPoint = Vector2.new(0.5, 0.5) }) ic.Position = UDim2.fromScale(0.5, 0.5) ic.Size = U(w, w)
-			bits[q.id] = { f }
 		end
 	end
 	local function paint(m)
-		for _, q in m.c.mods do
-			local b = bits[q.id]
-			if b then local c = tone(m.mods[q.id] or q.hp, q.hp) b[1].BackgroundTransparency = c and 0.12 or 1 if c then b[1].BackgroundColor3 = c end end
+		-- новые пробоины: красная метка на своём месте, кусок обшивки желтеет, даже если внутри всё цело
+		while m.marks and dots < #m.marks do
+			dots += 1
+			local r = m.marks[dots]
+			local id = whose(m, r[1], r[2])
+			if id and bits[id] then bits[id].holed = true bits[id].kick = os.clock() end
+			local p, x, y = spot(r[1], r[2])
+			if p and dots <= 60 then
+				local f = Ui.new("Frame", p, { AnchorPoint = Vector2.new(0.5, 0.5), Position = U(x, y), Size = U(7, 7), BackgroundColor3 = C.red, BorderSizePixel = 0, ZIndex = 8 }) Ui.new("UICorner", f, { CornerRadius = UDim.new(1, 0) })
+				local d = Ui.new("Frame", f, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(3, 3), BackgroundColor3 = C3(20, 14, 12), BorderSizePixel = 0, ZIndex = 9 }) Ui.new("UICorner", d, { CornerRadius = UDim.new(1, 0) })
+			end
 		end
-		if m.c.air then return end
-		for _, id in { "trackL", "trackR" } do
-			local c = tone(m.mods[id], 100)
-			for _, w in bits[id] do if w:IsA("Frame") then w.Visible = c ~= nil if c then w.BackgroundColor3 = c end else w.ImageColor3 = c or C3(92, 94, 90) end end
+		for id, b in bits do
+			local full = 100 for _, q in m.c.mods do if q.id == id then full = q.hp end end
+			local v = m.mods[id] or full
+			if b.v and v > b.v then b.holed = false end -- починили
+			if b.v and v < b.v then b.kick = os.clock() end
+			b.v = v
+			local c = tone(v, full) or b.holed and C3(250, 206, 48) or nil
+			local t = os.clock() - (b.kick or 0)
+			for _, w in b do
+				if typeof(w) ~= "Instance" then continue end
+				if w.Name == "m_wheel" or WHEELS[m.c.id] and id:sub(1, 5) == "track" then w.ImageColor3 = c or C3(92, 94, 90) continue end
+				w.Visible = c ~= nil
+				if c then w.ImageColor3 = c w.ImageTransparency = t < 0.9 and 0.45 + 0.45 * math.cos(t * 21) or 0.08 end -- свежее попадание мигает
+			end
 		end
 	end
 	local function buildShells(m)
@@ -163,19 +194,20 @@ function Hud.start()
 		slots = {}
 		local all = {}
 		local G = m.c.guns
+		local p = D.group()
 		if m.c.air then
-			if D.hold == "main" and G[1].ammo[1] > 0 then table.insert(all, { g = 1, s = 1, sh = G[1].shells[1], key = "ЛКМ", name = G[1].name, pic = G[1].shells[1].r >= 0.9 and "sh_auto" or "sh_mg" }) end
+			if D.hold == "main" and G[1].ammo[1] > 0 then table.insert(all, { g = 1, s = 1, sh = G[1].shells[1], key = Keys.label(p .. "fire"), name = G[1].name, pic = G[1].shells[1].r >= 0.9 and "sh_auto" or "sh_mg" }) end
 			if D.seat == 1 then
 				for k, g in Fly.list(m) do
 					local s = G[g].shells[1]
-					table.insert(all, { g = g, s = 1, sh = s, key = tostring(k), n = k, name = G[g].name, pic = Ui.has("a_" .. G[g].hang) and "a_" .. G[g].hang or s.bomb and "sh_he" or s.rocket and "sh_heat" or "sh_atgm" })
+					table.insert(all, { g = g, s = 1, sh = s, key = Keys.label(p .. k), n = k, name = G[g].name, pic = Ui.has("a_" .. G[g].hang) and "a_" .. G[g].hang or s.bomb and "sh_he" or s.rocket and "sh_heat" or "sh_atgm" })
 				end
 			end
 		elseif D.hold == "main" then
-			for i, s in G[1].shells do table.insert(all, { g = 1, s = i, sh = s, key = tostring(i), name = #G[1].shells == 1 and G[1].name or SHORT[s.name] or s.name, pic = G[1].mg and G[1].name:find("30") and "sh_auto" or ICON[s.kind] }) end
-			if G[2] then table.insert(all, { g = 2, s = 1, sh = G[2].shells[1], key = "Пробел", name = G[2].name, pic = "sh_mg" }) end
-		elseif D.hold == "mg" and G[3] then table.insert(all, { g = 3, s = 1, sh = G[3].shells[1], key = "ЛКМ", name = G[3].name, pic = "sh_mg" }) end
-		if #all == 1 and not all[1].n then all[1].key = "ЛКМ" end
+			for i, s in G[1].shells do table.insert(all, { g = 1, s = i, sh = s, key = Keys.label(p .. i), name = #G[1].shells == 1 and G[1].name or SHORT[s.name] or s.name, pic = G[1].mg and G[1].name:find("30") and "sh_auto" or ICON[s.kind] }) end
+			if G[2] then table.insert(all, { g = 2, s = 1, sh = G[2].shells[1], key = Keys.label(p .. "second"), name = G[2].name, pic = "sh_mg" }) end
+		elseif D.hold == "mg" and G[3] then table.insert(all, { g = 3, s = 1, sh = G[3].shells[1], key = Keys.label(p .. "fire"), name = G[3].name, pic = "sh_mg" }) end
+		if #all == 1 and not all[1].n then all[1].key = Keys.label(p .. "fire") end
 		local w = math.min(126, math.floor(664 / math.max(#all, 1)) - 6)
 		local x0 = 330 - (#all * (w + 6) - 6) / 2
 		for i, q in all do
@@ -216,7 +248,7 @@ function Hud.start()
 	-- подсказка «сесть»
 	local hint = Ui.dock(gui, 0.5, 1, 0, -92, 290, 63)
 	Ui.plate(hint, "feed", 0, 0, 290, 63)
-	Ui.tag(hint, "E", 24, 18, 27, { ZIndex = 2 })
+	Ui.live(hint, "use", 24, 18, 27, { ZIndex = 2 })
 	local ht = Ui.text(hint, "", 68, 17, 200, 29, { max = 21, left = true, z = 2 })
 	hint.Visible = false
 	-- ремонт
@@ -227,6 +259,7 @@ function Hud.start()
 	fix.Visible = false
 
 	local lastSeat = nil
+	Keys.changed:Connect(function() lastSeat = nil end)
 	local function refresh()
 		local m = D.mac
 		hint.Visible = not m and D.near ~= nil

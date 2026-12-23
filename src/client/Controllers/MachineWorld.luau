@@ -60,7 +60,8 @@ local function add(d)
 		for _, q in { "wingL", "wingR", "tail", "rotor", "trotor" } do if (m.mods[q] or 1) <= 0 then A.lose(m, q, true, true) end end
 		A.hang(m)
 	end
-	for _, r in d.marks or {} do View.hit(v, r[3], (Mech.bases(spec, m)[r[3]]) * r[4], Mech.bases(spec, m)[r[3]]:VectorToWorldSpace(r[5]), r[6], r[7], r[8]) end
+	m.marks = {}
+	for _, r in d.marks or {} do table.insert(m.marks, { r[3], r[4] }) View.hit(v, r[3], (Mech.bases(spec, m)[r[3]]) * r[4], Mech.bases(spec, m)[r[3]]:VectorToWorldSpace(r[5]), r[6], r[7], r[8]) end
 	for _, q in { "trackL", "trackR" } do if (m.mods[q] or 1) <= 0 then MW.track(m, q == "trackL", true) end end
 	if d.dead then MFx.wreck(m, d.dead, 1, true) m.dead = d.dead end
 	if d.fire then m.onFire = true MFx.fire(m, true) end
@@ -133,7 +134,7 @@ function E.mark(id, part, lp, ld, deep, r, seed)
 	if seed == 0 then Fx.armor(pos, -dir, dir, r > 0.3) end
 	if seed == 0 and r < 0.3 then return end -- пуля не пробила: только искры
 	local n = View.hit(m.view, part, pos - dir * 0.3, dir, deep, r, seed)
-	if n > 0 then MFx.chips(pos, -dir, math.min(n, 26), m.c) end
+	if n > 0 then MFx.chips(pos, -dir, math.min(n, 26), m.c) table.insert(m.marks, { part, lp }) end -- пробоина: её видно и на схеме
 	if r > 0.6 then MFx.smokeHole(m, part, lp) end
 end
 function E.era(id, part, lp, ld, seed)
@@ -154,10 +155,10 @@ function E.track(id, left, gone, at)
 end
 function E.dead(id, how, seed, vel)
 	local m = All[id] if not m then return end
-	m.dead = how MFx.fire(m, false) MFx.wreck(m, how, seed, false)
-	if m.c.air then if vel then A.fall(m, vel) elseif how == "crash" then A.ground(m, m.to.cf.Position) MW.place(m) end end
+	m.dead = how MFx.fire(m, false) MFx.wreck(m, how, seed, false, m.c.air and vel ~= nil)
+	if m.c.air then if vel then A.fall(m, vel) elseif how == "crash" then A.ground(m, m.to.cf.Position, m.vel or m.cf.LookVector * (m.v or 0)) MW.place(m) end end
 end
-function E.crash(id, p) local m = All[id] if m then A.ground(m, p) MW.place(m) end end
+function E.crash(id, p, v) local m = All[id] if m then MFx.char(m) A.ground(m, p, v) MW.place(m) end end
 function E.lose(id, part, gone) local m = All[id] if m then A.lose(m, part, gone) end end
 function E.flare(id, n) local m = All[id] if m then m.fl = n A.flare(m) end end
 function E.decoy(seed, p) A.decoy(seed, p) end

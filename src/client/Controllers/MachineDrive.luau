@@ -11,12 +11,12 @@ local MW = require(script.Parent.MachineWorld)
 local Fx = require(script.Parent.GunFx)
 local Gun = require(script.Parent.Gun)
 local Air = require(RS.Shared.Air)
+local Keys = require(script.Parent.UiKeys)
 local Fly = require(script.Parent.MachineFly)
 local D = { order = 56, mac = nil, shell = 1, sight = false, near = nil, aim = nil, ready = 1, result = nil }
 local V = Vector3.new
 local cam = workspace.CurrentCamera
 local ev, pos
-local keys = {}
 local yaw, pitch, zoom = 0, -0.12, 1
 local st, seqN = nil, 0
 local nextMain, nextMg, lastSend, ramT = 0, 0, 0, 0
@@ -93,7 +93,7 @@ local function sit(m, seat)
 		op.FilterDescendantsInstances = world() ip.FilterDescendantsInstances = op.FilterDescendantsInstances
 		rp.FilterDescendantsInstances = { Fx.home, cam, MW.home, me.Character }
 	end
-	D.sight = false D.trigger = false table.clear(keys)
+	D.sight = false D.trigger = false
 	nextMain = os.clock() + 1
 	role(m, seat)
 	changed:Fire()
@@ -105,7 +105,6 @@ local function stand()
 	Fly.stop()
 	m.to = { cf = m.cf, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch, t = os.clock() } m.v = 0
 	D.mac, D.seat, D.hold, MW.mine, MW.own, MW.hold, MW.ownGun, st = nil, nil, nil, nil, nil, nil, {}, nil
-	table.clear(keys)
 	cam.CameraType = Enum.CameraType.Custom cam.FieldOfView = 70
 	UIS.MouseBehavior = Enum.MouseBehavior.Default UIS.MouseDeltaSensitivity = 1
 	Gun.setOff(false)
@@ -214,27 +213,25 @@ function D.start()
 			task.delay(0.9, function() if D.eject == t and D.mac == m then D.eject = nil ev:FireServer("leave") end end)
 		elseif D.mac then ev:FireServer("leave") elseif D.near then ev:FireServer("enter", D.near.id) end
 	end
+	local function group() local c = D.mac.c return c.kind == "plane" and "p_" or c.air and "h_" or "t_" end
+	D.group = group
 	UIS.InputBegan:Connect(function(i, gp)
-		if gp then return end
-		local k = i.KeyCode
-		if k == Enum.KeyCode.E then D.use() return end
+		if gp or Keys.open then return end
+		if Keys.is(i, "use") then D.use() return end
 		if not D.mac then return end
-		if k == Enum.KeyCode.F then ev:FireServer("swap") return end
-		keys[k] = true
-		if i.UserInputType == Enum.UserInputType.MouseButton1 then D.trigger = true
-		elseif i.UserInputType == Enum.UserInputType.MouseButton2 then D.sight = D.hold ~= nil zoom = 1
-		elseif D.mac.c.air and D.seat == 1 and k.Value >= 49 and k.Value <= 57 then D.pick(k.Value - 48)
-		elseif D.hold == "main" and k.Value >= 49 and k.Value <= 52 then
-			D.pick(k.Value - 48)
-		end
+		local p = group()
+		if Keys.is(i, p .. "seat") then ev:FireServer("swap") return end
+		if Keys.is(i, p .. "fire") then D.trigger = true
+		elseif Keys.is(i, p .. "aim") then D.sight = D.hold ~= nil zoom = 1
+		elseif D.hold == "main" or D.mac.c.air and D.seat == 1 then for n = 1, 6 do if Keys.is(i, p .. n) then D.pick(n) end end end
 	end)
 	UIS.InputEnded:Connect(function(i)
-		keys[i.KeyCode] = nil
-		if i.KeyCode == Enum.KeyCode.E then D.eject = nil end
-		if i.UserInputType == Enum.UserInputType.MouseButton1 then D.trigger = false elseif i.UserInputType == Enum.UserInputType.MouseButton2 then D.sight = false end
+		if Keys.is(i, "use") then D.eject = nil end
+		local p = D.mac and group() or "t_"
+		if Keys.is(i, p .. "fire") then D.trigger = false elseif Keys.is(i, p .. "aim") then D.sight = false end
 	end)
 	UIS.InputChanged:Connect(function(i) if D.mac and i.UserInputType == Enum.UserInputType.MouseWheel then zoom = math.clamp(zoom + (i.Position.Z > 0 and 1 or -1), 1, 3) end end)
-	D.key = function(k, on) keys[k] = on or nil end -- кнопки телефона и проверка
+	D.key = function(k, on) Keys.down[type(k) == "string" and k or k.Name] = on or nil end -- кнопки телефона и проверка
 	D.look = function(y, p) if Fly.mac then return Fly.look(y, p) end if y then yaw, pitch = y, p end return yaw, pitch end
 
 	Run:BindToRenderStep("drive", Enum.RenderPriority.Camera.Value + 3, function(dt)
@@ -249,24 +246,25 @@ function D.start()
 			return
 		end
 		if cam.CameraType ~= Enum.CameraType.Scriptable then cam.CameraType = Enum.CameraType.Scriptable end -- зал или меню могли вернуть обычную камеру
-		if Fly.mac == m and D.seat == 1 then Fly.step(m, dt, keys) return end
-		local K = Enum.KeyCode
+		if Fly.mac == m and D.seat == 1 then Fly.step(m, dt) return end
 		local mods, c = m.mods, m.c
-		local thr = (keys[K.W] and 1 or 0) - (keys[K.S] and 1 or 0)
-		local steer = (keys[K.A] and 1 or 0) - (keys[K.D] and 1 or 0)
+		local thr = Keys.axis("t_fwd", "t_back")
+		local steer = Keys.axis("t_left", "t_right")
 		if st then
 			local b = m.spec.parts[1].b
-			if keys[K.R] and thr == 0 and math.abs(st.v) < 1 and os.clock() > (D.fixT or 0) then D.fixT = os.clock() + 1 ev:FireServer("fix") end
-			local hit = Drive.step(st, c, { thr = thr, steer = steer, brake = keys[K.LeftControl], left = mods.trackL <= 0, right = mods.trackR <= 0, dead = mods.engine <= 0 or mods.driver <= 0 }, dt, W, b.nz * m.spec.cell * 0.42, b.nx * m.spec.cell * 0.4)
+			if Keys.on("t_fix") and thr == 0 and math.abs(st.v) < 1 and os.clock() > (D.fixT or 0) then D.fixT = os.clock() + 1 ev:FireServer("fix") end
+			local hit = Drive.step(st, c, { thr = thr, steer = steer, brake = Keys.on("t_brake"), left = mods.trackL <= 0, right = mods.trackR <= 0, dead = mods.engine <= 0 or mods.driver <= 0 }, dt, W, b.nz * m.spec.cell * 0.42, b.nx * m.spec.cell * 0.4)
 			if hit > 12 then Fx.shake = math.max(Fx.shake or 0, math.min(hit / 24, 1.6)) if hit > 27 then ev:FireServer("fall", hit) end end
 			m.cf = Drive.cf(st) m.v = st.v
 		end
 		-- взгляд
-		UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
+		UIS.MouseBehavior = Keys.open and Enum.MouseBehavior.Default or Enum.MouseBehavior.LockCenter
 		local fov = D.sight and (zoom == 1 and 26 or zoom == 2 and 13 or 7) or 70
 		local dm = UIS:GetMouseDelta()
-		local sens = math.rad(0.28) * fov / 70
-		yaw -= dm.X * sens pitch = math.clamp(pitch - dm.Y * sens, -0.9, 1.1)
+		local G = group()
+		local sens = math.rad(0.28) * fov / 70 * Keys.sens(G)
+		local turn = math.rad(75) * math.min(fov / 70 * 1.4, 1) * dt -- стрелками
+		yaw += Keys.axis(G .. "ll", G .. "lr") * turn - dm.X * sens pitch = math.clamp(pitch + Keys.axis(G .. "lu", G .. "ld") * turn - dm.Y * sens * Keys.flip(G), -0.9, 1.1)
 		local look = CFrame.fromOrientation(pitch, yaw, 0)
 		local bs = Mech.bases(m.spec, MW.pose(m))
 		local from
@@ -297,8 +295,8 @@ function D.start()
 		D.gun, D.off = nil, 0
 		if D.hold == "main" then
 			D.swing(m, aim, dt)
-			if D.trigger or keys[K.ButtonR2] then D.fire(1) end
-			if keys[K.Space] then D.fire(2) end
+			if D.trigger or Keys.down.ButtonR2 then D.fire(1) end
+			if Keys.on("t_second") then D.fire(2) end
 			if not c.guns[1].mg and D.trigger and nextMain > os.clock() then D.trigger = false end
 		elseif D.hold == "mg" then -- пулемёт на крыше крутится кругом
 			local p = MW.pose(m) p.myaw = 0 p.mpitch = 0

@@ -49,7 +49,9 @@ function MFx.chips(pos, out, n, c)
 	local main = c and c.color or C3(92, 98, 70)
 	for _ = 1, n do
 		local q = table.remove(pool) or { p = bit(V(0.357, 0.357, 0.357), main) }
-		q.p.Color = math.random() < 0.55 and C3(38, 36, 34) or main
+		q.p.Color = math.random() < (c and c.air and 0.3 or 0.55) and C3(38, 36, 34) or main
+		local z = c and c.air and (c.big and 1.1 or 0.62) or 0.357
+		q.p.Size = V(z, z, z)
 		q.p.Material = math.random() < 0.3 and Enum.Material.Neon or Enum.Material.SmoothPlastic
 		if q.p.Material == Enum.Material.Neon then q.p.Color = C3(255, 140, 50) end
 		q.p.Parent = Fx.home
@@ -125,8 +127,16 @@ function MFx.fire(m, on)
 end
 
 -- гибель: копоть, столб дыма; если рванула боеукладка, башня улетает
-function MFx.wreck(m, how, seed, quiet)
+-- обгорел: обшивка и кубики под ней чернеют
+function MFx.char(m)
+	if m.black then return end
+	m.black = true
+	local pal = {} for i, k in m.spec.pal do local z = table.clone(k) z.c = k.c:Lerp(C3(22, 20, 19), 0.72) pal[i] = z end m.spec.pal = pal -- кубики, которые откроются потом, тоже горелые
 	for _, list in m.view.parts do for _, e in list do if e.p:FindFirstChildOfClass("SurfaceAppearance") then e.p:FindFirstChildOfClass("SurfaceAppearance").Color = C3(58, 52, 48) elseif e.p.Transparency < 1 then e.p.Color = e.p.Color:Lerp(C3(22, 20, 19), 0.72) e.p.Reflectance = 0 if e.p.Material == Enum.Material.Neon or e.p.Material == Enum.Material.Glass then e.p.Material = Enum.Material.SmoothPlastic end end end end
+end
+-- fly: сбит в воздухе, краска ещё цела, почернеет после удара
+function MFx.wreck(m, how, seed, quiet, fly)
+	if not fly then MFx.char(m) end
 	local a = spotAt(m, "hull", m.c.air and V(0, m.c.mid + 1, 2) or V(0, 14, 2) * m.spec.cell)
 	emit(a, { Texture = SMOKE, Color = CS(C3(20, 18, 17), C3(64, 60, 56)), Size = seq(0, 3, 0.4, 11, 1, 22), Transparency = seq(0, 0.2, 0.6, 0.5, 1, 1), Lifetime = NR(5, 9), Rate = 9, Speed = NR(9, 15), Acceleration = V(1.6, 1.5, 0), RotSpeed = NR(-14, 14), Enabled = true })
 	emit(a, { Texture = FIRE, Color = CS(C3(255, 220, 140), C3(210, 64, 14)), Size = seq(0, 2, 0.5, 4.5, 1, 1), Transparency = seq(0, 0.2, 1, 1), Lifetime = NR(0.5, 1.2), Rate = 30, Speed = NR(4, 11), SpreadAngle = Vector2.new(30, 30), LightEmission = 0.9, LightInfluence = 0, Brightness = 3, Enabled = true })

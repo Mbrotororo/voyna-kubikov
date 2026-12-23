@@ -6,7 +6,8 @@ function Dev.start()
 	local D, MW = require(script.Parent.MachineDrive), require(script.Parent.MachineWorld)
 	local f = Instance.new("BindableFunction") f.Name = "MachineTest" f.Parent = RS
 	f.OnInvoke = function(cmd, a, b)
-		if cmd == "key" then D.key(Enum.KeyCode[a], b)
+		if cmd == "key" then D.key(a, b)
+		elseif cmd == "keys" then local K = require(script.Parent.MenuKeys) if a == "show" then K.show(b) else return K.test(a, b[1], b[2]) end
 		elseif cmd == "look" then return D.look(a, b)
 		elseif cmd == "at" then local m = D.mac local f = D.sight and workspace.CurrentCamera.CFrame.Position or m.cf.Position + Vector3.new(0, m.c.kind == "tank" and 10.5 or 11.5, 0) local d = (a - f).Unit D.look(math.atan2(-d.X, -d.Z), math.asin(d.Y))
 		elseif cmd == "free" then D.free = a and CFrame.lookAt(a, b) or nil

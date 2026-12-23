@@ -127,26 +127,58 @@ local function kill(m, how: string)
 	for _, q in in_ do if q[1].Parent then Gun.man(q[1], "body", (how == "ammo" or how == "crash" or m.c.air and how == "crew" and q[2] == 1) and 999 or vel and 20 or 65, 999, m.last, nil, nil, nil, m.with) end end
 	Score.machine(m.kind, m.c.name or m.kind, m.side, m.last, m.with or Gun.tool(m.last))
 	if vel then Machine.drop(m, vel)
-	elseif how == "crash" then Gun.boom(m.cf.Position + V(0, 3, 0), m.c.big and 16 or 9, 200, true, m.last, nil, m.with)
+	elseif how == "crash" then Machine.slam(m, m.cf.Position, m.vel or m.cf.LookVector * m.v)
 	elseif how == "ammo" then Gun.boom(m.cf.Position + V(0, 6, 0), 5, 120, true, m.last, nil, m.with) end
 	task.delay(45, function() Machine.remove(m.id) end)
 	if Machine.onDead then Machine.onDead(m) end
+end
+-- удар о землю или дом: взрыв, а быстрая тяжёлая машина ещё и пробивает дом насквозь
+function Machine.slam(m, p: Vector3, vel: Vector3)
+	local r = m.c.big and 16 or 9
+	Gun.boom(p + V(0, 2.5, 0), r, 200, true, m.last, nil, m.with)
+	local go = vel * V(1, 0, 1)
+	if go.Magnitude < 45 then return end
+	for i = 1, m.c.big and 4 or 2 do task.delay(0.07 * i, World.blast, p + go.Unit * r * 0.8 * i + V(0, 2, 0), r * (0.85 - 0.13 * i), false) end
+end
+-- дыра в обшивке самолёта от взрыва рядом: осколки летят от точки взрыва
+local function shred(m, pos: Vector3, r: number)
+	local n = 0
+	for _ = 1, 9 do
+		if n >= math.clamp(math.floor(r * 0.9), 2, 5) or #m.marks > 60 then break end
+		local z = m.c.mods[math.random(#m.c.mods)]
+		local to = m.cf * (z.at * m.spec.cell + V(math.random() * 8 - 4, math.random() * 2 - 1, math.random() * 8 - 4))
+		local d = (to - pos).Unit
+		local h = Mech.ray(m.spec, nil, pose(m), pos - d * 6, to + d * 8)
+		if not h then continue end
+		n += 1
+		local b = Mech.bases(m.spec, pose(m))[h.part]
+		local rec = { "mark", m.id, h.part, b:PointToObjectSpace(h.pos), b:VectorToObjectSpace(d), 2.4, math.max(0.8 + math.random() * math.min(r * 0.12, 0.9), m.spec.cell * 1.1), math.random(1, 1e6) }
+		table.insert(m.marks, rec) tell(table.unpack(rec))
+	end
 end
 -- сбитый самолёт летит до земли или дома и взрывается там
 function Machine.drop(m, vel: Vector3)
 	task.spawn(function()
 		local p, v = m.cf.Position, vel
+		local rot = m.cf.Rotation
+		local tip = rot.RightVector * V(1, 0, 1) * (m.c.wing or 0) * 0.33 -- крылом тоже цепляет дома
 		for _ = 1, 260 do
 			local dt = task.wait(0.05)
 			v += V(0, -20, 0) * dt
 			local d = v * dt
-			local hit = d.Magnitude > 0.05 and Machine.march(p, d.Unit, d.Magnitude) or nil
+			local hit = nil
+			if d.Magnitude > 0.05 then
+				for _, o in { Vector3.zero, tip, -tip } do
+					local h = Machine.march(p + o, d.Unit, d.Magnitude)
+					if h then hit = h - o break end
+				end
+			end
 			p = hit or p + d
-			m.cf = CFrame.new(p)
+			m.cf = rot + p
 			if hit or p.Y <= Ground.height(p.X, p.Z) + 1 then break end
 		end
-		tell("crash", m.id, p)
-		Gun.boom(p + V(0, 2, 0), m.c.big and 16 or 9, 180, true, m.last, nil, m.with)
+		tell("crash", m.id, p, v)
+		Machine.slam(m, p, v)
 	end)
 end
 local LOSE = { wingL = true, wingR = true, tail = true, rotor = true, trotor = true }
@@ -254,7 +286,9 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 	if res == "no" then tell("mark", m.id, part, lp, dl, 0.36, s.kind == "mg" and 0.18 or 0.5, 0) return #info > 0 and "era" or "no", info end
 	-- пробил: конус осколков внутри ранит начинку
 	local small = s.kind == "mg" or s.r <= 2 and s.dmg < 60
-	local rec = { "mark", m.id, part, lp, dl, small and 0.8 or 2.2, small and 0.3 or chem and 0.8 or 1.05, math.random(1, 1e6) }
+	local hole = small and 0.3 or chem and 0.8 or 1.05
+	if m.c.air then hole = small and s.r < 0.5 and 0.3 or math.max(small and 0.62 + s.r * 0.6 or 1.9, m.spec.cell * (small and 0.95 or 1.5)) end -- тонкая обшивка: снаряд пушки рвёт дыру
+	local rec = { "mark", m.id, part, lp, dl, small and hole < 0.6 and 0.8 or 2.2, hole, math.random(1, 1e6) }
 	if #m.marks < 60 then table.insert(m.marks, rec) end
 	tell(table.unpack(rec))
 	if s.kind == "he" and s.r >= 5 and m.c.kind ~= "tank" then -- фугас внутри лёгкой машины: осколки не оставляют никого
@@ -302,6 +336,7 @@ function Machine.wave(pos: Vector3, r: number, by: Model?, skip: any?)
 					if harm(m, q.id, 27 * r * (1 - math.max(d, 0) / R) * (q.crew and 0.5 or 1) * (0.7 + math.random() * 0.6)) and (q.id == "fuel" or q.id:sub(1, 6) == "engine") and math.random() < 0.5 then burn(m) end
 				end
 			end
+			if any then shred(m, pos, r) end
 			if any and crew(m) == 0 then kill(m, "crew") end
 			continue
 		end
@@ -604,7 +639,7 @@ function Machine.start()
 		local f = type(kind) == "string" and A[kind]
 		if f and ch then f(p, m, ...) end
 	end)
-	Pos.OnServerEvent:Connect(function(p, cf, yaw, pitch, v)
+	Pos.OnServerEvent:Connect(function(p, cf, yaw, pitch, v, thr)
 		local ch = p.Character
 		local m = ch and All[ch:GetAttribute("In") or 0]
 		if m and not m.dead and cf == "aim" then -- второй игрок крутит свой пулемёт или башню
@@ -621,6 +656,7 @@ function Machine.start()
 		if ((cf.Position - m.cf.Position) * V(1, 0, 1)).Magnitude > m.c.vmax * 1.5 * dt + 6 then Ev:FireClient(p, "back", m.id, m.cf) return end
 		if m.c.air then m.vel = ((cf.Position - m.cf.Position) / dt):Lerp(m.vel or Vector3.zero, 0.4) end
 		m.cf, m.v, m.dirty = cf, v, true
+		if m.c.kind == "plane" then m.myaw = num(thr) and math.clamp(thr, 0, 1) or 0 end -- пулемёта на крыше нет, здесь едет тяга: по ней у всех горит огонь
 		if not (m.c.second == "main" and m.seats[2]) then m.yaw, m.pitch = Cat.yaw(m.c, yaw), math.clamp(pitch, math.rad(m.c.lo) - 0.05, math.rad(m.c.hi) + 0.05) end
 	end)
 	game.Players.PlayerRemoving:Connect(function(p) for _, m in All do Machine.leave(m, p) end end)

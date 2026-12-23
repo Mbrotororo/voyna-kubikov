@@ -15,6 +15,7 @@ local Suits = require(RS.Shared.Suits)
 local Ups = require(RS.Shared.Ups)
 local Ui = require(script.Parent.Ui)
 local Gun = require(script.Parent.Gun)
+local Keys = require(script.Parent.UiKeys)
 local MView = require(script.Parent.MachineView)
 local Room = require(script.Parent.MenuRoom)
 local Field = require(script.Parent.MenuField)
@@ -196,12 +197,13 @@ function Menu.start()
 	Ui.text(wt, "Везут со склада", 24, 15, 252, 34, { max = 24, z = 2 })
 	function Menu.busy(v) wt.Visible = v end
 	-- разделы
-	local side = Ui.dock(gui, 0, 0, 14, 138, 214, 410)
+	local side = Ui.dock(gui, 0, 0, 14, 138, 214, 460)
 	local tabSet = {}
 	for i, t in TABS do local _, _, set = Ui.button(side, t[2], 0, (i - 1) * 49, 214, 45, function() Menu.pick(t[1]) end) tabSet[t[1]] = set end
 	Ui.button(side, "Свой прицел", 0, #TABS * 49, 214, 45, function() Sight.show(true) end)
-	local out = Ui.button(side, "Сменить сторону", 0, #TABS * 49 + 63, 214, 45, function() RS.Hall:FireServer("out") end) -- из боя обратно в начальную комнату
-	local home = Ui.button(side, "Назад", 0, #TABS * 49 + 112, 214, 45, function() Menu.show(false) end)
+	Ui.button(side, "Управление", 0, #TABS * 49 + 49, 214, 45, function() require(script.Parent.MenuKeys).show(true) end)
+	local out = Ui.button(side, "Сменить сторону", 0, #TABS * 49 + 112, 214, 45, function() RS.Hall:FireServer("out") end) -- из боя обратно в начальную комнату
+	local home = Ui.button(side, "Назад", 0, #TABS * 49 + 161, 214, 45, function() Menu.show(false) end)
 	local function inHall() return me.Character ~= nil and me.Character:GetAttribute("Hall") == true end
 	Prof.build(gui)
 	-- карточка вещи
@@ -461,7 +463,7 @@ function Menu.start()
 			ev:FireServer("hangar", true)
 			for _, g in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat } do pcall(SG.SetCoreGuiEnabled, SG, g, false) end
 			out.Visible = RS:FindFirstChild("HallArt") ~= nil and not RS:GetAttribute("NoHangar") and not inHall()
-			home.Position = UDim2.fromOffset(0, #TABS * 49 + (out.Visible and 112 or 63))
+			home.Position = UDim2.fromOffset(0, #TABS * 49 + (out.Visible and 161 or 112))
 			if tab then first = false Menu.pick(tab, tab == Menu.tab and Menu.id or nil) elseif first then first = false Menu.pick(Menu.tab, Menu.id) elseif Menu.tab == "profile" then Menu.pick("profile") else Menu.choose(Menu.id) end
 			if not workspace:GetAttribute("hangar") then task.delay(2.6, function() workspace:SetAttribute("hangar", true) end) end
 			Run:BindToRenderStep("hangar", Enum.RenderPriority.Camera.Value + 5, frame)
@@ -480,7 +482,7 @@ function Menu.start()
 	me.CharacterAdded:Connect(function(ch) watch(ch) if Menu.open then ch:WaitForChild("HumanoidRootPart", 8) task.wait(0.6) ev:FireServer("hangar", true) Gun.setOff(true) end end)
 	if me.Character then watch(me.Character) end
 	UIS.InputBegan:Connect(function(i, gp)
-		if i.KeyCode ~= Enum.KeyCode.H or gp or Sight.open then return end
+		if not Keys.is(i, "hangar") or gp or Sight.open or Keys.open then return end
 		if Menu.open then Menu.show(false) elseif not Gun.off or inHall() then Menu.show(true) end
 	end)
 	-- кнопка на экране бойца
@@ -488,7 +490,7 @@ function Menu.start()
 	local ob = Ui.dock(open, 1, 0, -14, 112, 196, 44.6)
 	local b = Ui.button(ob, "Ангар", 0, 0, 196, 44.6, function() Menu.show(true) end)
 	b:FindFirstChildOfClass("TextLabel").Size = UDim2.fromOffset(120, 30) b:FindFirstChildOfClass("TextLabel").Position = UDim2.fromOffset(56, 7)
-	Ui.tag(b, "H", 24, 11, 22, { ZIndex = 2 })
+	Ui.live(b, "hangar", 24, 11, 22, { ZIndex = 2 })
 	Run.Heartbeat:Connect(function() open.Enabled = not Menu.open and not Gun.off and not Sight.open end)
 	if STUDIO then
 		local t = Instance.new("BindableFunction") t.Name = "MenuTest" t.Parent = RS

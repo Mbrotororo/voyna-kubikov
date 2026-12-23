@@ -1,6 +1,7 @@
 -- Жетоны, звания и покупки. Кто чем владеет: признак own_<товар> у игрока; жетоны coin, опыт xp, запас stock_bandage и stock_medkit.
 -- Награды зовут отсюда: Shop.earn(игрок, "man"). Свой прицел хранится в признаке sight, видит и рисует его только сам игрок.
 local Players = game:GetService("Players")
+local Http = game:GetService("HttpService")
 local MP = game:GetService("MarketplaceService")
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
@@ -76,6 +77,7 @@ local function join(p: Player)
 	if not has and g.pass > 0 then local ok, r = pcall(function() return MP:UserOwnsGamePassAsync(p.UserId, g.pass) end) has = ok and r end
 	if has then give(p, "sight") else p:SetAttribute("own_sight", false) end
 	if d.sight and Sight.read(d.sight) then p:SetAttribute("sight", d.sight) end
+	if d.keys then p:SetAttribute("keys", d.keys) end
 	show(p, d)
 	p:SetAttribute("shop", true)
 end
@@ -176,6 +178,8 @@ function Shop.start()
 		elseif what == "go" and Shop.go then local r = Shop.go(p, a) if r ~= "ok" then ev:FireClient(p, "buy", r, a) end
 		elseif what == "ride" and Shop.ride then Shop.ride(p, a)
 		elseif what == "hangar" and Shop.hangar then Shop.hangar(p, a == true)
+		elseif what == "keys" then -- свои клавиши игрока
+			if type(a) == "string" and #a < 4000 and pcall(Http.JSONDecode, Http, a) then d.keys = a p:SetAttribute("keys", a) end
 		elseif what == "sight" then
 			if a == nil then d.sight = nil p:SetAttribute("sight", nil) return end -- вернуть обычный
 			if Shop.owns(p, "sight") and Sight.read(a) then d.sight = a p:SetAttribute("sight", a) end

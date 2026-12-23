@@ -59,7 +59,7 @@ end
 -- подбита машина: отдельная строка в ленте
 function Score.machine(kind: string, title: string, mside: string?, by: Model?, with: string?)
 	local kp = player(by)
-	ev:FireAllClients(by and name(by) or nil, side(by), with or "blood", title, mside, false, kp and kp.UserId or 0, 0, kind)
+	ev:FireAllClients(by and name(by) or nil, side(by), with or "fall", title, mside, false, kp and kp.UserId or 0, 0, kind)
 	local s = kp and mside ~= side(by) and stat(kp)
 	if s then s.mach += 1 show(kp) end
 end

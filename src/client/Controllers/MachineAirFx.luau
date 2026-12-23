@@ -7,6 +7,8 @@ local Ground = require(RS.Shared.Ground)
 local Parts = require(RS.Shared.GunParts)
 local Art = require(RS.Shared.AirArt)
 local Fx = require(script.Parent.GunFx)
+local MFx = require(script.Parent.MachineFx)
+local View = require(script.Parent.MachineView)
 local A = { seeds = {}, all = nil } -- seeds: летящие ракеты по номеру выстрела, all: вся техника (ставит MachineWorld)
 local V, C3 = Vector3.new, Color3.fromRGB
 local NS, CS, NR = NumberSequence.new, ColorSequence.new, NumberRange.new
@@ -170,7 +172,51 @@ function A.vapor(m)
 end
 -- ---------- оторванные куски ----------
 local pieces = {}
-local LOST = { wingL = true, wingR = true, tail = true, rotor = true, trotor = true }
+local rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude
+local show
+local LOST = { wingL = true, wingR = true, tail = true, rotor = true, trotor = true, nose = true }
+-- какой части принадлежит место p (стады от середины машины)
+local function side(m, id, p)
+	if id == "tail" then return p.Z > m.c.len * 0.3 end
+	if id == "nose" then return p.Z < m.c.len * -0.2 and math.abs(p.X) < m.c.wing * 0.15 end
+	return (p.X < 0) == (id == "wingL") and math.abs(p.X) > m.c.wing * 0.15 and p.Z < m.c.len * 0.34
+end
+-- кубики оторванной части пропадают из сетки (или возвращаются после ремонта), чтобы пули летели мимо, а дыры не рисовались в пустоте
+local function clear(m, id, back)
+	if id == "rotor" or id == "trotor" then return end
+	local pt, s = m.spec.parts[1], m.spec.cell
+	local b, src = pt.b, back and Cat.spec(m.kind).parts[1].b.v
+	local o = pt.at - pt.pivot + V(0.5, 0.5, 0.5)
+	for z = 0, b.nz - 1 do for x = 0, b.nx - 1 do
+		if not side(m, id, V((x + o.X) * s, 0, (z + o.Z) * s)) then continue end
+		for y = 0, b.ny - 1 do local i = x + b.nx * (z + b.nz * y) buffer.writeu8(b.v, i, src and buffer.readu8(src, i) or 0) end
+	end end
+end
+-- рваный край на месте отрыва: обшивка рассыпается на кубики
+local function tear(m, id)
+	if id == "rotor" or id == "trotor" then return end
+	local pt, s = m.spec.parts[1], m.spec.cell
+	local b = pt.b
+	local o = pt.at - pt.pivot + V(0.5, 0.5, 0.5)
+	local list = {}
+	local wing = id == "wingL" or id == "wingR"
+	local at = wing and math.floor((id == "wingL" and -1 or 1) * m.c.wing * 0.15 / s - o.X) or math.floor((id == "tail" and 0.3 or -0.2) * m.c.len / s - o.Z)
+	for y = 0, b.ny - 1 do for q = 0, (wing and b.nz or b.nx) - 1 do
+		local x, z = wing and at or q, wing and q or at
+		if x < 0 or z < 0 or x >= b.nx or z >= b.nz or buffer.readu8(b.v, x + b.nx * (z + b.nz * y)) == 0 then continue end
+		local p = V((x + o.X) * s, (y + o.Y) * s, (z + o.Z) * s)
+		if wing and p.Z < m.c.len * 0.34 or not wing and math.abs(p.X) < m.c.wing * 0.15 then table.insert(list, p) end
+	end end
+	if #list == 0 then return end
+	table.sort(list, function(a, c) return (wing and a.Z or a.X) < (wing and c.Z or c.X) end)
+	for k = 1, 3 do
+		local p = list[math.clamp(math.floor(#list * (k * 2 - 1) / 6) + 1, 1, #list)]
+		local w = m.cf * p
+		local dir = wing and -m.cf.UpVector or (m.cf.RightVector * (k - 2) - m.cf.UpVector * 0.6).Unit
+		View.hit(m.view, "hull", w - dir * 1.2, dir, 2.4, math.max(1.5, s * 1.5), m.id * 31 + k)
+	end
+end
+A.tear = tear
 local function ofPart(m, id)
 	local r = {}
 	for it, e in m.view.parts.hull or {} do
@@ -178,25 +224,26 @@ local function ofPart(m, id)
 		local ok
 		if id == "rotor" then ok = it.spin and it.spin.axis == "y" elseif id == "trotor" then ok = it.spin and it.spin.axis == "x"
 		elseif it.spin or it.n and it.n:match("^gear") then ok = false
-		elseif id == "tail" then ok = p.Z > m.c.len * 0.3
-		else ok = (p.X < 0) == (id == "wingL") and math.abs(p.X) > m.c.wing * 0.15 and p.Z < m.c.len * 0.34 end
+		else ok = side(m, id, p) end
 		if ok then table.insert(r, e) end
 	end
 	return r
 end
-function A.lose(m, id, gone, quiet)
+function A.lose(m, id, gone, quiet, push, keep)
 	if not LOST[id] then return end
 	m.off = m.off or {}
-	if not gone then for _, e in m.off[id] or {} do e.p.Transparency = 0 e.p:SetAttribute("lost", nil) end m.off[id] = nil A.hang(m) return end
+	if not gone then for _, e in m.off[id] or {} do e.p.Transparency = 0 e.p:SetAttribute("lost", nil) end m.off[id] = nil clear(m, id, true) A.hang(m) return end
 	if m.off[id] then return end
+	if not quiet then tear(m, id) end
 	local list = ofPart(m, id)
 	m.off[id] = list
+	clear(m, id)
 	if #list == 0 then return end
 	local mid = Vector3.zero
 	for _, e in list do mid += e.o.Position end
 	mid /= #list
 	local pv = m.cf * CFrame.new(mid)
-	local q = { cf = pv, list = {}, v = (m.vel or m.cf.LookVector * (m.v or 0)) * 0.8 + pv.RightVector * math.sign(mid.X) * 14 + V(0, 8, 0), w = V(math.random() * 4 - 2, math.random() * 3 - 1.5, (mid.X < 0 and 1 or -1) * (2 + math.random() * 3)), t = 0 }
+	local q = { c = m.c, cf = pv, list = {}, v = (push or (m.vel or m.cf.LookVector * (m.v or 0)) * 0.8 + V(0, 8, 0)) + pv.RightVector * math.sign(mid.X) * 14 * (math.abs(mid.X) > 2 and 1 or 0), life = keep or 16, w = V(math.random() * 4 - 2, math.random() * 3 - 1.5, (mid.X < 0 and 1 or -1) * (2 + math.random() * 3)), t = 0 }
 	for _, e in list do
 		if not quiet and e.p.Transparency < 1 then
 			local c = e.p:Clone() c.Parent = Fx.home
@@ -208,8 +255,10 @@ function A.lose(m, id, gone, quiet)
 	local a = Instance.new("Attachment") a.Parent = q.list[1].p
 	emit(a, { Texture = SMOKE, Color = CS(C3(40, 36, 32), C3(110, 104, 98)), Size = seq(0, 2, 1, 9), Transparency = seq(0, 0.3, 1, 1), Lifetime = NR(1.5, 3), Rate = 40, Speed = NR(0, 2), Enabled = true })
 	emit(a, { Texture = FIRE, Color = CS(C3(255, 220, 140), C3(220, 80, 20)), Size = seq(0, 2.4, 1, 0.5), Lifetime = NR(0.2, 0.5), Rate = 50, Speed = NR(0, 3), LightEmission = 0.9, LightInfluence = 0, Enabled = true })
-	Fx.boom(pv.Position, 4)
+	if not push then Fx.boom(pv.Position, 4) end
+	MFx.chips(pv.Position, V(0, 1, 0), 24, m.c)
 	table.insert(pieces, q)
+	return q
 end
 
 -- ---------- гибель ----------
@@ -218,20 +267,55 @@ function A.fall(m, vel)
 	local r = Random.new(m.id * 7)
 	m.fall = { v = vel, w = V(r:NextNumber(-0.7, 0.2), r:NextNumber(-0.6, 0.6), (r:NextNumber() < 0.5 and -1 or 1) * r:NextNumber(1.2, 3)), t = 0 }
 end
-function A.ground(m, p)
+-- удар о землю или дом: взрыв, крылья, хвост и нос отлетают, корпус горит и проезжает по земле
+function A.ground(m, p, vel)
+	vel = vel or m.fall and m.fall.v or V(0, 0, 0)
 	m.fall = nil
 	local l = m.cf.LookVector * V(1, 0, 1)
 	l = l.Magnitude > 0.1 and l.Unit or V(0, 0, -1)
-	local at = V(p.X, math.max(p.Y, Ground.height(p.X, p.Z)) - m.c.mid * 0.35, p.Z)
+	local floor = Ground.height(p.X, p.Z) - m.c.mid * 0.35
+	local wall = p.Y > floor + m.c.mid + 7 -- врезался в дом, а не в землю
+	local at = V(p.X, math.max(p.Y, floor), p.Z)
 	m.cf = CFrame.lookAt(at, at + l) * CFrame.Angles(-0.12, 0, (m.id % 5 - 2) * 0.09)
-	m.v = 0 m.vel = nil
 	m.to.cf = m.cf
-	Fx.boom(at + V(0, 4, 0), m.c.big and 20 or 12)
-	Fx.shake = math.max(Fx.shake or 0, math.clamp(1.6 * (1 - (at - cam.CFrame.Position).Magnitude / 260), 0, 1.6))
+	show(m, true)
+	local go = vel * V(1, 0, 1)
+	if go.Magnitude > 130 then go = go.Unit * 130 end
+	if wall then go *= -0.08 end
+	local r = Random.new(m.id * 13)
+	local fast = vel.Magnitude > 26
+	local far = (at - cam.CFrame.Position).Magnitude
+	local bits = {}
+	for _, id in m.c.kind == "heli" and { "rotor", "trotor", "tail" } or { "wingL", "wingR", "tail", "nose" } do
+		if not fast and id ~= "rotor" and r:NextNumber() < 0.6 then continue end
+		local q = A.lose(m, id, true, false, go * r:NextNumber(0.3, 0.75) + V(r:NextNumber(-9, 9), r:NextNumber(12, 26), r:NextNumber(-9, 9)), 40)
+		if q then table.insert(bits, q) end
+	end
+	-- корпус смят: дыры в носу и в боку
+	for k = 1, 3 do
+		local a = m.cf * V(r:NextNumber(-1, 1), m.c.mid + 3, (k - 2) * m.c.len * 0.1)
+		View.hit(m.view, "hull", a, (m.cf * V(0, m.c.mid - 1, (k - 2) * m.c.len * 0.12) - a).Unit, 3, math.max(1.6, m.spec.cell * 1.7), m.id * 7 + k)
+	end
+	m.v = 0 m.vel = nil
+	m.skid = { v = go * 0.55 + V(0, wall and 2 or 5, 0), w = r:NextNumber(-1.4, 1.4), floor = floor }
+	local top = at + V(0, 3, 0)
+	Fx.boom(top, m.c.big and 26 or 15)
+	MFx.chips(top, V(0, 1, 0), 60, m.c)
+	if go.Magnitude > 10 then MFx.chips(top, (go.Unit + V(0, 0.5, 0)).Unit, 30, m.c) end
+	Fx.shake = math.max(Fx.shake or 0, math.clamp(2 * (1 - far / 340), 0, 2))
+	for k, q in bits do -- топливо и боекомплект рвутся следом
+		if far < 900 and r:NextNumber() < 0.6 then task.delay(0.25 + k * 0.3 + r:NextNumber() * 0.3, function() Fx.boom(q.cf.Position, m.c.big and 9 or 6) end) end
+	end
+	if not wall then
+		local s = bit(V(m.c.len * 0.9, 0.1, m.c.len * 0.9), C3(0, 0, 0)) s.Transparency = 1 s.CFrame = CFrame.new(at.X, floor + m.c.mid * 0.35 + 0.02, at.Z) * CFrame.Angles(0, m.id, 0)
+		local d = Instance.new("Decal") d.Face = Enum.NormalId.Top d.Texture = img("soot") d.Color3 = C3(20, 18, 16) d.Parent = s
+		s.Parent = Fx.home Debris:AddItem(s, 60)
+	end
 end
 
 -- ---------- каждый кадр ----------
 local G = V(0, -34, 0)
+local LONG, RINGS = 14, 10 -- длина пламени в радиусах сопла и сколько в нём колец
 local function make(m)
 	local root = m.box[1]
 	local f = { jets = {}, tips = {} }
@@ -239,25 +323,27 @@ local function make(m)
 	for _, j in m.c.jets do
 		local r = j[2]
 		local function att(z) local a = Instance.new("Attachment") a.CFrame = root.at:Inverse() * CFrame.new(j[1] + V(0, 0, z)) * CFrame.Angles(0, -math.pi / 2, 0) a.Parent = root.p return a end -- ось X назад, вдоль струи
-		local L = r * 15
-		local a, b, c = att(-0.25 * r), att(L), att(L * 1.12)
-		local function beam(name, to, w, e, z)
-			local q = Instance.new("Beam")
-			q.Attachment0, q.Attachment1, q.Texture, q.TextureMode, q.TextureLength, q.TextureSpeed = a, to, "rbxassetid://" .. string.format("%d", Art[name]), Enum.TextureMode.Stretch, 1, 0
-			q.FaceCamera, q.LightInfluence, q.LightEmission, q.Segments, q.CurveSize0, q.CurveSize1, q.ZOffset = true, 0, e, 1, 0, 0, z
-			q.Width0, q.Width1, q.Transparency, q.Enabled = w, w, NS(0), false
-			q.Parent = root.p
-			return q
-		end
 		-- диски поперёк струи: сзади видно нутро сопла и ромбы, а не край плоской картинки
 		local function disc(name, z, size, tr, e)
 			local p = att(z * r)
-			return emit(p, { Texture = "rbxassetid://" .. string.format("%d", Art[name]), Orientation = Enum.ParticleOrientation.VelocityPerpendicular, EmissionDirection = Enum.NormalId.Right, Speed = NR(0.02), LockedToPart = true, Lifetime = NR(0.09, 0.12), Rate = 0, Size = NS(size * r * 2), Transparency = seq(0, tr + 0.25, 0.3, tr, 0.7, tr, 1, tr + 0.25), LightEmission = e, LightInfluence = 0, RotSpeed = NR(0), Enabled = true })
+			return emit(p, { Texture = "rbxassetid://" .. string.format("%d", Art[name]), Orientation = Enum.ParticleOrientation.VelocityPerpendicular, EmissionDirection = Enum.NormalId.Right, Speed = NR(0.02), LockedToPart = true, Lifetime = NR(0.1), Rate = 0, Rotation = NR(0), Size = NS(size * r * 2), Transparency = NS(tr), LightEmission = e, LightInfluence = 0, RotSpeed = NR(0), Enabled = true })
 		end
-		local l = Instance.new("PointLight") l.Color, l.Range, l.Brightness, l.Enabled = C3(255, 150, 70), r * 7, 0, false l.Parent = att(1.2 * r)
-		table.insert(f.jets, { r = r, plume = beam("plume", b, r * 1.9, 0.4, 0.1), sheath = beam("sheath", c, r * 2.25, 0.25, 0), light = l, k = 0,
-			hot = { disc("burner", 0.12, 0.96, 0, 0.6), disc("shock", 1.7, 0.9, 0.3, 0.5), disc("shock", 3.2, 0.8, 0.45, 0.5), disc("shock", 4.7, 0.66, 0.6, 0.5), disc("shock", 6.2, 0.5, 0.72, 0.5) },
-			dry = disc("burner", -0.2, 0.8, 0.62, 0.3), smoke = m.c.smoky and emit(att(r * 2), { Texture = SMOKE, Color = CS(C3(58, 54, 50), C3(120, 116, 112)), Size = seq(0, r * 0.9, 1, r * 4.5), Transparency = seq(0, 0.82, 0.4, 0.88, 1, 1), Lifetime = NR(1.2, 2.1), Rate = 0, Speed = NR(0, 2), EmissionDirection = Enum.NormalId.Right, RotSpeed = NR(-20, 20), Enabled = true }) or nil })
+		local blue = m.c.flame == "blue"
+		local N = blue and "nozzleb" or "nozzle"
+		local l = Instance.new("PointLight") l.Color, l.Range, l.Brightness, l.Enabled = blue and C3(90, 130, 255) or C3(255, 140, 80), r * 6, 0, false l.Parent = att(1.2 * r)
+		-- круглые кольца вдоль струи: каждое стоит на своём месте поперёк потока
+		local rings, puffs = {}, {}
+		for q = 1, RINGS do
+			local u = q / RINGS
+			local e = disc("halo", 0.2 + (q - 0.6) * LONG * 0.92 / RINGS, 0.98 + u * 0.14, 0, 0.2)
+			e.Color = CS(blue and C3(150, 190, 255):Lerp(C3(56, 84, 226), math.min(u * 1.6, 1)) or C3(255, 172, 104):Lerp(C3(216, 116, 94), math.min(u * 1.5, 1)))
+			rings[q] = e
+			local b = disc("halo", 0.2 + (q - 0.1) * LONG * 0.92 / RINGS, 1.0 + u * 0.16, 0, 0.2) -- круглый клуб между кольцами, чтобы и сбоку был столб
+			b.Orientation = Enum.ParticleOrientation.FacingCamera b.Color = e.Color
+			puffs[q] = b
+		end
+		table.insert(f.jets, { r = r, light = l, rings = rings, puffs = puffs,
+			core = disc(N, -0.45, 0.7, 0, 0), smoke = m.c.smoky and emit(att(r * 2), { Texture = SMOKE, Color = CS(C3(58, 54, 50), C3(120, 116, 112)), Size = seq(0, r * 0.9, 1, r * 4.5), Transparency = seq(0, 0.82, 0.4, 0.88, 1, 1), Lifetime = NR(1.2, 2.1), Rate = 0, Speed = NR(0, 2), EmissionDirection = Enum.NormalId.Right, RotSpeed = NR(-20, 20), Enabled = true }) or nil })
 	end
 	if m.c.kind == "plane" then
 		for _, s in { -1, 1 } do
@@ -270,7 +356,7 @@ local function make(m)
 		end
 	end
 end
-local function show(m, up)
+function show(m, up)
 	if m.gearUp == up then return end
 	m.gearUp = up
 	for it, e in m.view.parts.hull or {} do if it.n and it.n:match("^gear") then e.p.Transparency = up and 1 or 0 end end
@@ -291,8 +377,25 @@ function A.step(m, dt)
 		if q.t > 14 then m.fall = nil end
 		m.dirty = true
 	end
+	if m.skid then
+		local q = m.skid
+		q.v += V(0, -34, 0) * dt
+		local p = m.cf.Position + q.v * dt
+		local fl = Ground.height(p.X, p.Z) - m.c.mid * 0.35
+		local down = p.Y <= fl
+		if down then
+			p = V(p.X, fl, p.Z)
+			local k = math.exp(-2.1 * dt)
+			q.v = V(q.v.X * k, math.max(-q.v.Y * 0.25, 0), q.v.Z * k)
+			q.w *= k
+		end
+		m.cf = CFrame.new(p) * CFrame.Angles(0, q.w * dt, 0) * m.cf.Rotation
+		m.to.cf = m.cf
+		m.dirty = true
+		if down and q.v.Magnitude < 1 then m.skid = nil end
+	end
 	if m.dead then
-		if f.thr ~= 0 then f.thr = 0 for _, j in f.jets do j.plume.Enabled, j.sheath.Enabled, j.light.Enabled, j.dry.Rate = false, false, false, 0 for _, e in j.hot do e.Rate = 0 end if j.smoke then j.smoke.Rate = 0 end end end
+if not f.off then f.off = true for _, j in f.jets do j.light.Enabled, j.core.Rate = false, 0 for n, e in j.rings do e.Rate = 0 j.puffs[n].Rate = 0 end if j.smoke then j.smoke.Rate = 0 end end end
 		for _, t in f.tips do t.Enabled = false end
 		return
 	end
@@ -305,34 +408,38 @@ function A.step(m, dt)
 		return
 	end
 	show(m, h > 11)
-	local thr = me and me.thr or crew and (math.abs(m.v or 0) > 4 and 0.85 or 0.25) or 0
+	-- огонь на каждом уровне тяги свой: тлеет, светится, короткий факел, полный форсаж
+	local thr = me and me.thr or crew and (m.to.myaw or 0) or 0 -- у чужих тягу присылает сервер
 	local E = m.mods
-	local key = thr * 8 + ((E.engine or 0) > 0 and 4 or 0) + ((E.engineL or 0) > 0 and 2 or 0) + ((E.engineR or 0) > 0 and 1 or 0)
-	if f.thr ~= key then
-		f.thr = key
-		for i, j in f.jets do
-			local live = E.engine and E.engine > 0 or (E.engineL or 0) > 0 and i % 2 == 1 or (E.engineR or 0) > 0 and i % 2 == 0
-			j.live, j.burn = live and thr > 0.02, live and m.c.burner and thr > 0.8
-			for q, e in j.hot do e.Rate = j.burn and (q == 1 and 34 or 26) or 0 end
-			j.dry.Rate = j.live and not j.burn and 26 or 0
-			if j.smoke then j.smoke.Rate = j.live and not j.burn and h > 8 and 34 or 0 end
-		end
-	end
-	-- пламя разгорается и дрожит
+	local far = (m.cf.Position - cam.CFrame.Position).Magnitude > 900
 	for i, j in f.jets do
-		j.k += ((j.burn and 1 or 0) - j.k) * math.min(dt * 6, 1)
-		local on = j.k > 0.03
-		if j.plume.Enabled ~= on then j.plume.Enabled, j.sheath.Enabled = on, on end
-		j.light.Enabled = on
-		if on then
-			local n = os.clock() * 31 + i * 7
-			local w = 1 + math.noise(n, i * 3.7) * 0.22 + (math.random() - 0.5) * 0.1
-			j.plume.Attachment1.CFrame = CFrame.new(j.plume.Attachment0.CFrame.Position + j.plume.Attachment0.CFrame.RightVector * j.r * 15 * j.k * (0.94 + math.noise(n * 0.7, 5, i) * 0.16)) * j.plume.Attachment0.CFrame.Rotation
-			j.plume.Width0, j.plume.Width1 = j.r * 1.9 * w, j.r * 1.7 * w
-			j.sheath.Width0, j.sheath.Width1 = j.r * 2.25, j.r * 2.5 * (2 - w)
-			j.plume.Brightness, j.sheath.Brightness = 1.5 + math.random() * 0.35, 1.1 + math.random() * 0.25
-			j.light.Brightness = (3 + math.random()) * j.k
+		local live = E.engine and E.engine > 0 or (E.engineL or 0) > 0 and i % 2 == 1 or (E.engineR or 0) > 0 and i % 2 == 0
+		local t = live and thr or 0
+		j.t = (j.t or 0) + (t - (j.t or 0)) * math.min(dt * 5, 1)
+		local lit = m.c.burner and math.clamp((j.t - 0.55) / 0.45, 0, 1) or 0
+		local from = m.cf * m.c.jets[i][1] - cam.CFrame.Position
+		local along = lit > 0 and math.abs(from.Unit:Dot(m.cf.LookVector)) or 0 -- смотрим вдоль струи: кольца стоят друг за другом, каждое делаем прозрачнее
+		local step = math.floor(j.t * 40 + 0.5) + math.floor(along ^ 4 * 12 + 0.5) * 100 + (far and 10000 or 0)
+		if j.step ~= step then
+			j.step = step
+			local q = math.clamp(j.t, 0, 1)
+			j.core.Rate = q > 0.02 and 20 or 0
+			j.core.Transparency = NS(math.clamp(0.86 - q * 1.05, 0, 1))
+			j.core.Brightness = 0.55 + q * 0.75
+			j.core.Color = CS(C3(214, 84, 60):Lerp(C3(255, 255, 255), math.clamp(q * 1.5 - 0.35, 0, 1)))
+			local thin = (1 - 0.62 * along ^ 4) * (0.6 + 0.4 * lit)
+			for n, e in j.rings do
+				local a = math.clamp(lit * (RINGS + 2) - n + 1, 0, 1) -- сколько колец уже горит
+				local on = a > 0 and not far and 20 or 0
+				local w = (1 - n / (RINGS + 1.5)) ^ 0.9
+				e.Rate, j.puffs[n].Rate = on, on
+				e.Transparency = NS(1 - a * (0.06 + 0.5 * w) * thin)
+				j.puffs[n].Transparency = NS(1 - a * 0.4 * w * thin)
+			end
+			if j.smoke then j.smoke.Rate = q > 0.05 and lit < 0.3 and h > 8 and 34 or 0 end
+			j.light.Enabled = lit > 0.02
 		end
+		if lit > 0.02 then j.light.Brightness = (1.6 + math.noise(os.clock() * 23, 2, i)) * lit end
 	end
 	local turn = me and math.abs(me.g or 1) > 2.6 or not me and math.abs(m.v or 0) > 200 and (m.bank or 0) > 0.5
 	for _, t in f.tips do t.Enabled = h > 12 and turn end
@@ -359,13 +466,23 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 		q.t += dt
 		if not q.rest then
 			q.v = q.v * math.exp(-0.35 * dt) + G * dt
-			local p = q.cf.Position + q.v * dt
+			local was = q.cf.Position
+			local p = was + q.v * dt
 			local g = Ground.height(p.X, p.Z) + 1
+			rp.FilterDescendantsInstances = { Fx.home, cam }
+			local h = q.t > 0.15 and q.v.Magnitude > 6 and workspace:Raycast(was, p - was, rp)
+			if h and h.Normal.Y < 0.6 then p = was q.v = (q.v - 1.35 * q.v:Dot(h.Normal) * h.Normal) * 0.4 q.w *= 0.5 end
+			if p.Y < g then
+				p = V(p.X, g, p.Z)
+				q.v = V(q.v.X * 0.72, math.abs(q.v.Y) > 7 and -q.v.Y * 0.32 or 0, q.v.Z * 0.72)
+				q.w *= 0.55
+				if q.v.Magnitude > 9 then MFx.chips(p, V(0, 1, 0), 3, q.c) end
+			end
 			q.cf = CFrame.new(p) * CFrame.fromEulerAnglesXYZ(q.w.X * dt, q.w.Y * dt, q.w.Z * dt) * q.cf.Rotation
-			if p.Y < g then q.rest = true local _, y = q.cf:ToOrientation() q.cf = CFrame.new(p.X, g - 0.4, p.Z) * CFrame.Angles(0.06, y, 0.1) end
+			if p.Y <= g and q.v.Magnitude < 2.5 then q.rest = true local _, y = q.cf:ToOrientation() q.cf = CFrame.new(p.X, g - 0.6, p.Z) * CFrame.Angles(0.08, y, 0.12) end
 			for _, e in q.list do e.p.CFrame = q.cf * e.o end
 		end
-		if q.t > 16 then table.remove(pieces, i) for _, e in q.list do e.p:Destroy() end end
+		if q.t > q.life then table.remove(pieces, i) for _, e in q.list do e.p:Destroy() end end
 	end
 end)
 return A

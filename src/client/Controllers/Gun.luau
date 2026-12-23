@@ -9,6 +9,7 @@ local Ups = require(RS.Shared.Ups)
 local View = require(script.Parent.GunView)
 local Anim = require(script.Parent.GunAnim)
 local Fx = require(script.Parent.GunFx)
+local Keys = require(script.Parent.UiKeys)
 local Gun = { order = 50, id = "", ammo = {}, spare = {}, count = {}, aim = false, down = false, third = false }
 local V = Vector3.new
 local cam = workspace.CurrentCamera
@@ -213,21 +214,19 @@ function Gun.start()
 	me.CharacterAdded:Connect(spawned)
 	if ch() then task.spawn(spawned, ch()) end
 
-	local KEY = { [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three] = 3, [Enum.KeyCode.Four] = 4, [Enum.KeyCode.Five] = 5, [Enum.KeyCode.Six] = 6 }
 	UIS.InputBegan:Connect(function(i, gp)
-		if gp or Gun.off then return end
-		local k = i.KeyCode
-		if i.UserInputType == Enum.UserInputType.MouseButton1 then Gun.press(true)
-		elseif i.UserInputType == Enum.UserInputType.MouseButton2 then Gun.setAim(true)
-		elseif KEY[k] then Gun.slot(KEY[k])
-		elseif k == Enum.KeyCode.R then Gun.reload()
-		elseif k == Enum.KeyCode.LeftShift then sprint = true
-		elseif k == Enum.KeyCode.V then Gun.setThird(not Gun.third) end
+		if gp or Gun.off or Keys.open then return end
+		if Keys.is(i, "g_fire") then Gun.press(true)
+		elseif Keys.is(i, "g_aim") then Gun.setAim(true)
+		elseif Keys.is(i, "g_reload") then Gun.reload()
+		elseif Keys.is(i, "g_run") then sprint = true
+		elseif Keys.is(i, "g_third") then Gun.setThird(not Gun.third)
+		else for n = 1, 6 do if Keys.is(i, "g_" .. n) then Gun.slot(n) end end end
 	end)
 	UIS.InputEnded:Connect(function(i)
-		if i.UserInputType == Enum.UserInputType.MouseButton1 then Gun.press(false)
-		elseif i.UserInputType == Enum.UserInputType.MouseButton2 then Gun.setAim(false)
-		elseif i.KeyCode == Enum.KeyCode.LeftShift then sprint = false end
+		if Keys.is(i, "g_fire") then Gun.press(false)
+		elseif Keys.is(i, "g_aim") then Gun.setAim(false)
+		elseif Keys.is(i, "g_run") then sprint = false end
 	end)
 
 	local lastLook, lookT, step, stepSide = 9, 0, 0, 1
@@ -273,7 +272,7 @@ function Gun.start()
 		-- прицел приближает
 		local a = View.st.a
 		cam.FieldOfView = base + ((q and q.fov or base) - base) * a * a + (fast and sp > 15 and 4 or 0)
-		UIS.MouseDeltaSensitivity = 1 + ((q and q.fov or base) / base * 0.95 - 1) * a
+		UIS.MouseDeltaSensitivity = (1 + ((q and q.fov or base) / base * 0.95 - 1) * a) * Keys.sens("g_")
 		-- действие
 		if cur then
 			if not cur.frozen then cur.t += dt end

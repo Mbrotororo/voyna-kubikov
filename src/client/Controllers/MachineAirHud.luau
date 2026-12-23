@@ -56,7 +56,7 @@ function Hud.start()
 		if i == 3 then local _, set = Ui.bar(dock, 128, y + 5, 128, 20, { ZIndex = 2 }) row[i] = set
 		else row[i] = Ui.text(dock, "", 128, y + 1, 128, 28, { max = 23, right = true, low = true, z = 2 }) end
 	end
-	local tagX = Ui.tag(dock, "X", 128, 122, 22, { ZIndex = 2 })
+	local tagX = {} for _, g in { "p_", "h_" } do tagX[g] = Ui.box(dock, 0, 0, 1, 1, { ZIndex = 2 }) Ui.live(tagX[g], g .. "flare", 128, 122, 22, { ZIndex = 2 }) end
 	-- сверху: тревога и подсказки
 	local top = Ui.dock(gui, 0.5, 0, 0, 92, 460, 140)
 	local alarm = Ui.plate(top, "feed", 75, 0, 310, 58)
@@ -90,6 +90,7 @@ function Hud.start()
 		jump.Visible = D.eject ~= nil
 		if D.eject then setJump(math.clamp((os.clock() - D.eject) / 0.9, 0, 1), C.amber) end
 		dock.Visible, marks.Visible, top.Visible = on, on, on
+		if on then local g = m.c.kind == "plane" tagX.p_.Visible, tagX.h_.Visible = g, not g end
 		local q = F.say
 		note.Visible = on and q ~= nil and os.clock() - q.t < 1.6
 		if note.Visible then note.Text = Ui.up(q.s) end

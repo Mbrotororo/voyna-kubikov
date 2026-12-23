@@ -31,7 +31,7 @@ function Bar.start()
 		local b = Ui.plate(mid, "slotw", (n - 1) * (w + 4.8), 2, w, 55, { button = true })
 		local ic = Ui.img(b, "g_ak12", 25, 9, 71, 37, { ZIndex = 2 })
 		local ct = Ui.text(b, "", 66, 28, 30, 18, { max = 15, right = true, z = 3, low = true })
-		Ui.tag(b, tostring(n), 7, 7, 17, { ZIndex = 3 })
+		Ui.live(b, "g_" .. n, 7, 7, 17, { ZIndex = 3 })
 		b.Activated:Connect(function() if not Gun.off then Gun.slot(n) end end)
 		slot[n] = { b = b, ic = ic, ct = ct }
 		lastIn[n] = Gun.Slot[n] and Gun.Slot[n][1]

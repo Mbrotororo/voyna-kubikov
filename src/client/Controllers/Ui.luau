@@ -90,6 +90,14 @@ function Ui.tag(parent, key: string, x, y, h, p: any?)
 	Ui.text(f, key, w * 0.14, h * 0.14, w * 0.72, h * 0.72, { max = h * 0.66, line = 0, z = (p and p.ZIndex or 1) + 1 })
 	return f, w
 end
+-- клавиша действия id: сама меняется, когда игрок поставил свою. slim: место под длинное имя не нужно
+function Ui.live(parent, id: string, x, y, h, p: any?)
+	local Keys = require(script.Parent.UiKeys)
+	local f
+	local function draw() if f then f:Destroy() end f = Ui.tag(parent, Keys.label(id), x, y, h, p) end
+	draw()
+	local c c = Keys.changed:Connect(function() if parent.Parent then draw() else c:Disconnect() end end)
+end
 -- полоса из делений; set(доля, цвет)
 function Ui.bar(parent, x, y, w, h, p: any?)
 	local b = Ui.plate(parent, "bar", x, y, w, h, p)

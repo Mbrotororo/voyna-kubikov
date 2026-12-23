@@ -11,5 +11,13 @@
  "burner": "rbxassetid://139676402139807",
  "plume": "rbxassetid://119925664050967",
  "sheath": "rbxassetid://118006773098524",
- "shock": "rbxassetid://88841248337196"
+ "shock": "rbxassetid://88841248337196",
+ "flame": "rbxassetid://113116055463407",
+ "flameb": "rbxassetid://111989728663035",
+ "nozzle": "rbxassetid://103587860898519",
+ "nozzleb": "rbxassetid://131265713941123",
+ "column": "rbxassetid://114370446408247",
+ "columnb": "rbxassetid://99809154087427",
+ "ring": "rbxassetid://100424563513677",
+ "halo": "rbxassetid://127927605367636"
 }

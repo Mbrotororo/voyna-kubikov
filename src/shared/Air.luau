@@ -64,7 +64,7 @@ local function plane(o: any): any
 	table.insert(mods, { id = "tail", part = "hull", at = at(0, o.Y + 8, o.zt), r = (o.big and 18 or 11) / k, hp = 70 * soft })
 	local skin = { front = o.tough and 14 or 3, side = o.tough and 10 or 2, rear = 2, top = 2, low = o.tough and 14 or 2 }
 	return { id = o.id, name = o.name, kind = "plane", air = true, seats = 1, second = "", mass = o.mass, vmax = o.v, vback = 0, stall = o.stall or 250, acc = o.acc * 0.62, turn = o.turn, rollK = o.roll or 150, tur = 1, elev = 1, lo = -1, hi = 1,
-		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = jets, burner = o.burner ~= false, cobra = o.id:sub(1, 2) == "su", smoky = o.id == "f4" or o.id == "mig29" or o.id == "m3" or o.id == "mig23", flares = o.flares or 40, cam = o.cam or 62, big = o.big, wing = o.wing * D, len = o.len * D, mid = o.Y * D, stealth = o.stealth, once = o.once, bay = o.bay }
+		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = jets, burner = o.burner ~= false, cobra = o.id:sub(1, 2) == "su", flame = (o.id == "su57" or o.id == "tu160" or o.id == "f4" or o.id == "su24") and "blue" or nil, smoky = o.id == "f4" or o.id == "mig29" or o.id == "m3" or o.id == "mig23", flares = o.flares or 40, cam = o.cam or 62, big = o.big, wing = o.wing * D, len = o.len * D, mid = o.Y * D, stealth = o.stealth, once = o.once, bay = o.bay }
 end
 local function heli(o: any): any
 	local function at(x: number, y: number, z: number): Vector3 return V(x / 2, y / 2, z / 2) end

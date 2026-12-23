@@ -12,7 +12,9 @@ local A = require(script.Parent.MachineAirFx)
 local F = { mac = nil, st = nil, weapon = 0, lock = nil, mark = nil, lead = nil, warn = nil, LIMIT = 2600, TOP = 1400 }
 local V, rad = Vector3.new, math.rad
 local cam = workspace.CurrentCamera
-local K = Enum.KeyCode
+local Keys = require(script.Parent.UiKeys)
+local Beep = require(script.Parent.MachineBeep)
+task.spawn(Beep.warm)
 local rot, free, eye = CFrame.identity, nil, nil -- rot: куда ведёт мышь, free: оглядеться (C)
 local nextAt, down = {}, false
 local ev, pos, D, ip
@@ -148,18 +150,20 @@ function F.gunDir(m)
 end
 
 -- ---------- кадр ----------
-function F.step(m, dt, keys)
+function F.step(m, dt)
 	local s, c = F.st, m.c
 	local plane = c.kind == "plane"
+	local G = plane and "p_" or "h_" -- раздел клавиш
 	local w = m.c.guns[F.weapon]
 	local sh = w and w.shells[1]
-	UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
+	UIS.MouseBehavior = Keys.open and Enum.MouseBehavior.Default or Enum.MouseBehavior.LockCenter
 	local bombs = D.sight and sh and sh.bomb and not s.ground
 	local fov = D.sight and (bombs and 50 or D.zoom() == 1 and 34 or D.zoom() == 2 and 18 or 10) or 70 + math.clamp(s.v / (c.vmax / Sim.KMH), 0, 1) * 6
 	-- мышь
 	local dm = UIS:GetMouseDelta()
-	local sens = rad(plane and 0.17 or 0.24) * fov / 70
-	if keys[K.C] then
+	local sens = rad(plane and 0.17 or 0.24) * fov / 70 * Keys.sens(G)
+	dm = V(dm.X, dm.Y * Keys.flip(G), 0) + V(Keys.axis(G .. "lr", G .. "ll"), Keys.axis(G .. "ld", G .. "lu"), 0) * rad(62) * dt / sens -- мышь и стрелки
+	if Keys.on(G .. "look") then
 		free = free or { 0, 0 }
 		free[1] -= dm.X * sens * 1.6 free[2] = math.clamp(free[2] - dm.Y * sens * 1.6, -1.4, 1.4)
 	else
@@ -185,10 +189,10 @@ function F.step(m, dt, keys)
 	-- рычаги
 	local engine = m.mods.engine and (live(m, "engine") and 1 or 0) or (live(m, "engineL") and 0.5 or 0) + (live(m, "engineR") and 0.5 or 0)
 	if m.dead then engine = 0 end
-	local thr = (keys[K.W] and 1 or 0) - (keys[K.S] and 1 or 0)
-	local up = (keys[K.LeftShift] and 1 or 0) - (keys[K.LeftControl] and 1 or 0)
+	local thr = Keys.axis(G .. "fwd", G .. "back")
+	local up = plane and 0 or Keys.axis("h_up", "h_down")
 	if not plane and p0.Y > F.TOP * 0.6 then up = math.min(up, 0) end
-	local input = { want = want, thr = thr, roll = (keys[K.A] and 1 or 0) - (keys[K.D] and 1 or 0), up = up, brake = plane and keys[K.LeftControl], engine = engine, wl = live(m, plane and "wingL" or "rotor"), wr = live(m, plane and "wingR" or "trotor"), tail = live(m, "tail"), height = height }
+	local input = { want = want, thr = thr, roll = Keys.axis(G .. "left", G .. "right"), up = up, brake = plane and Keys.on("p_brake"), engine = engine, wl = live(m, plane and "wingL" or "rotor"), wr = live(m, plane and "wingR" or "trotor"), tail = live(m, "tail"), height = height }
 	if not F.gone then
 		local n = math.max(1, math.ceil(dt * 45))
 		for _ = 1, n do
@@ -205,7 +209,7 @@ function F.step(m, dt, keys)
 		m.cf, m.v = s.cf, plane and s.v or s.v
 		m.vel = F.vel()
 	end
-	if keys[K.R] and s.ground and thr == 0 and math.abs(s.v) < 1 and os.clock() > (F.fixT or 0) then F.fixT = os.clock() + 1 ev:FireServer("fix") end
+	if Keys.on(G .. "fix") and s.ground and thr == 0 and math.abs(s.v) < 1 and os.clock() > (F.fixT or 0) then F.fixT = os.clock() + 1 ev:FireServer("fix") end
 	-- камера
 	local see = free and rot * CFrame.fromOrientation(free[2], free[1], 0) or rot
 	local from
@@ -261,18 +265,19 @@ function F.step(m, dt, keys)
 	seek(m, sh, look, dt)
 	markT -= dt
 	if markT <= 0 then markT = 1 / 20 F.mark = w and (sh.bomb or sh.rocket) and (m.ammo[F.weapon][1] or 0) > 0 and (not s.ground or not plane) and impact(m, w) or nil end
-	local space = keys[K.Space] or false
+	local space = Keys.on(G .. "second")
 	if space and w and (not down or sh.rocket or sh.bomb and not sh.nuke) then F.launch(m) end
 	down = space
-	if keys[K.Z] and not F.zDown and plane then
+	if plane and Keys.on("p_cobra") and not F.zDown then
 		local no = Sim.canCobra(s, c)
 		if not no then Sim.cobra(s) Fx.shake = math.max(Fx.shake or 0, 0.8) A.vapor(m) elseif no == "slow" then F.note("Мало скорости") elseif no == "fast" then F.note("Слишком быстро, сбрось газ") end
 	end
-	F.zDown = keys[K.Z] or false
-	if keys[K.X] and os.clock() > (F.flT or 0) then F.flT = os.clock() + 0.95 if (m.fl or 0) > 0 then ev:FireServer("flare") end end
+	F.zDown = plane and Keys.on("p_cobra")
+	if Keys.on(G .. "flare") and os.clock() > (F.flT or 0) then F.flT = os.clock() + 0.95 if (m.fl or 0) > 0 then ev:FireServer("flare") end end
 	F.threat = A.threat(m.id, m.cf.Position)
+	Beep.tick(F.threat)
 	MW.place(m)
 	local t = os.clock()
-	if t - lastSend > 1 / 15 and not F.gone then lastSend = t pos:FireServer(m.cf, m.yaw, m.pitch, m.v) end
+	if t - lastSend > 1 / 15 and not F.gone then lastSend = t pos:FireServer(m.cf, m.yaw, m.pitch, m.v, s.thr) end
 end
 return F

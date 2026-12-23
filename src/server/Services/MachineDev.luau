@@ -20,6 +20,7 @@ function Dev.start()
 		elseif cmd == "leave" then local p = game.Players:GetPlayers()[1] Machine.leave(Machine.All[p.Character:GetAttribute("In")], p)
 		elseif cmd == "spawn" then return Machine.spawn(id, x, y)
 		elseif cmd == "move" then m.cf = x m.dirty = true
+		elseif cmd == "down" then m.cf, m.vel, m.dirty = x, y, true task.wait(0.15) m.vel = y Machine.wave((x * CFrame.new(0, 5, -m.c.len * 0.3)).Position, 9, nil) return m.dead -- сбить в воздухе на скорости y
 		elseif cmd == "order" then Machine.drive(id, x)
 		elseif cmd == "track" then Machine.track(m, x, 999)
 		elseif cmd == "hurt" then m.mods[x] = y m.modDirty = true
