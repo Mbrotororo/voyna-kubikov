@@ -115,15 +115,21 @@ def shade():
         big, fine, dot = ns(.18), ns(1.7, 6), ns(9, 2)
         if n in ("paint", "era"):
             c1, c2, c3 = [lin(q) for q in CAMO["c"]]; s = 1 / CAMO["size"]; e = ma("MULTIPLY", ma("SUBTRACT", fine, .5), .035); n1 = ma("ADD", ns(s, 1.2, (1, 1, .8), CAMO["seed"], .35), e); n2 = ma("ADD", ns(s * .9, 1.2, (1, 1, .8), CAMO["seed"] + 4, .35), e); a0, a1 = CAMO["t"]; k0 = mx(st(n1, a1 - .006, a1 + .006), c1, c2); k0 = mx(st(n2, a1 - .012, a1), k0, c3) if len(CAMO["c"]) > 2 else k0
+            if CAMO.get("belly"): k0 = mx(st(up, -.05, -.42), k0, lin(CAMO["belly"]))
         else: k0 = lin(col); q = nd("RGB"); q.outputs[0].default_value = k0; k0 = q.outputs[0]
         base = k0; k = mx(ma("ADD", ma("MULTIPLY", big, .55), ma("MULTIPLY", fine, .45)), [.70, .70, .69, 1], [1.28, 1.28, 1.26, 1]); c0 = mx(1.0, k0, k, "MULTIPLY"); c0 = mx(ma("MULTIPLY", st(up, .55, .95), .16 if n not in ("glass", "lens", "hole") else 0), c0, lin((196, 188, 160)))        # выгорела сверху
         bv = nd("Bevel", samples=4); bv.inputs["Radius"].default_value = .14; dt = nd("VectorMath", operation="DOT_PRODUCT"); L.new(geo.outputs["Normal"], dt.inputs[0]); L.new(bv.outputs[0], dt.inputs[1]); ed = ma("MULTIPLY", ma("MULTIPLY", ma("SUBTRACT", 1, dt.outputs["Value"]), 7, True), ma("MULTIPLY", ma("SUBTRACT", fine, .36), 4.5, True), True)
         ao = nd("AmbientOcclusion", samples=10); ao.inputs["Distance"].default_value = 3.2; occ = ma("SUBTRACT", 1, ao.outputs["AO"])
         if gr > 0:                              # подтёки вниз по бортам, грязь в углах, пыль снизу
-            drip = st(ns(.55, 5, (1, 1, .09), 2), .56, .74); c0 = mx(ma("MULTIPLY", ma("MULTIPLY", drip, ma("SUBTRACT", 1, st(up, .3, .8))), .42 * gr), c0, lin((44, 38, 30))); c0 = mx(ma("MULTIPLY", st(occ, .15, .85), .6 * gr), c0, lin((52, 44, 34)))
+            drip = st(ns(.55, 5, CAMO.get("drip", (1, 1, .09)), 2), .56, .74); c0 = mx(ma("MULTIPLY", ma("MULTIPLY", drip, ma("SUBTRACT", 1, st(up, .3, .8))), .42 * gr), c0, lin((44, 38, 30))); c0 = mx(ma("MULTIPLY", st(occ, .15, .85), .6 * gr), c0, lin((52, 44, 34)))
             hd = ma("SUBTRACT", 1, st(ma("ADD", H, ma("MULTIPLY", ma("SUBTRACT", big, .5), 9)), CAMO["mud"] * .35, CAMO["mud"] * 1.7)); c0 = mx(ma("MULTIPLY", hd, ma("ADD", .42 * gr, ma("MULTIPLY", fine, .4 * gr)), True), c0, lin(CAMO["dust"])); c0 = mx(ma("MULTIPLY", ma("MULTIPLY", st(ns(3.4, 7, off=5), .6, .72), hd), gr), c0, lin((84, 68, 50)))
         if ws > 0:
             wc = (168, 164, 156) if me > .3 else (58, 54, 50) if n in ("paint", "pdark", "era", "plain", "sand") else (96, 94, 90); c0 = mx(ma("MULTIPLY", ed, ws * .85), c0, lin(wc)); ch = ma("MULTIPLY", st(ns(4.6, 8, off=9), .69, .72), st(ns(.5, 2, off=3), .5, .62)); c0 = mx(ma("MULTIPLY", ch, ws * .9), c0, lin((62, 48, 40)))
+        if CAMO.get("panel") and n in ("paint", "plain", "pdark"):        # листы обшивки: сверху и снизу по x и z, с боков по y и z
+            fac = []
+            for iu in (0, 2):
+                cb = nd("CombineXYZ"); L.new(sp.outputs[1], cb.inputs[0]); L.new(sp.outputs[iu], cb.inputs[1]); bk = nd("TexBrick"); L.new(cb.outputs[0], bk.inputs["Vector"]); bk.inputs["Scale"].default_value = 1; bk.inputs["Brick Width"].default_value, bk.inputs["Row Height"].default_value = CAMO["panel"]; bk.offset, bk.offset_frequency, bk.squash, bk.squash_frequency = .37, 3, 1.7, 2; bk.inputs["Mortar Size"].default_value = .04; bk.inputs["Mortar Smooth"].default_value = .1; bk.inputs["Bias"].default_value = 0; bk.inputs[1].default_value = (.97, .97, .97, 1); bk.inputs[2].default_value = (1.03, 1.03, 1.03, 1); bk.inputs[3].default_value = (.6, .6, .61, 1); fac.append(bk.outputs[0])
+            c0 = mx(1.0, c0, mx(st(ma("ABSOLUTE", up), .5, .62), fac[1], fac[0]), "MULTIPLY")
         c0 = mx(1.0, c0, mx(st(occ, 0, 1), [1, 1, 1, 1], [.34, .34, .36, 1]), "MULTIPLY")
         rgh = ma("ADD", ma("ADD", rg, ma("MULTIPLY", ma("SUBTRACT", fine, .5), .3)), ma("MULTIPLY", ed, -.18 * ws), True)
         hg = ma("ADD", ma("MULTIPLY", dot, .3 if n not in ("glass", "lens") else 0), ma("MULTIPLY", big, .8 if n in ("paint", "era", "canv") else 0)); bp = nd("Bump"); bp.inputs["Strength"].default_value = .22; bp.inputs["Distance"].default_value = .12; L.new(hg, bp.inputs["Height"]); L.new(bv.outputs[0], bp.inputs["Normal"]); L.new(bp.outputs[0], pr.inputs["Normal"])
