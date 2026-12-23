@@ -109,7 +109,7 @@ function C.pen(s: any, dist: number): number
 end
 
 -- новые модели: kind -> файл Machines/<файл>.data. Работают, когда в ReplicatedStorage.MachineArt лежит собранная модель (tools/studio/machines.luau)
-C.Data = { t90m = "t90", btr80 = "btr", btr82 = "btr" } :: { [string]: string }
+C.Data = { t90m = "t90", btr80 = "btr", btr82 = "btr", m1151t = "m1151" } :: { [string]: string }
 local RUN: { [string]: number } = {} -- запись кубиков: буква = номер, число = сколько подряд
 for i = 1, 67 do RUN[("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-./:;"):sub(i, i)] = i - 1 end
 local function unrun(s: string, n: number): buffer

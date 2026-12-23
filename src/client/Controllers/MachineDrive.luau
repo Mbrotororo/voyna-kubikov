@@ -15,7 +15,9 @@ local Gun = require(script.Parent.Gun)
 local Air = require(RS.Shared.Air)
 local Keys = require(script.Parent.UiKeys)
 local Fly = require(script.Parent.MachineFly)
-local D = { order = 56, mac = nil, shell = 1, sight = false, near = nil, aim = nil, ready = 1, result = nil }
+local Cab = require(script.Parent.MachineCab)
+local Heat = require(script.Parent.MachineHeat)
+local D = { order = 56, back = 1, mac = nil, shell = 1, sight = false, near = nil, aim = nil, ready = 1, result = nil }
 local V = Vector3.new
 local cam = workspace.CurrentCamera
 local ev, pos
@@ -92,6 +94,7 @@ local function sit(m, seat)
 		D.mac = m
 		local _, y = m.cf:ToOrientation()
 		yaw, pitch, D.shell = y + m.yaw, -0.12, 1
+		D.awayNow = nil
 		Gun.setOff(true)
 		cam.CameraType = Enum.CameraType.Scriptable
 		D.rpl = { Fx.home, cam, MW.home, me.Character }
@@ -105,7 +108,7 @@ local function stand()
 	if not D.mac then return end
 	local m = D.mac
 	m.view.model.Parent = MW.home
-	Fly.stop()
+	Fly.stop() Cab.hide()
 	m.to = { cf = m.cf, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch, t = os.clock() } m.v = 0
 	D.mac, D.seat, D.hold, MW.mine, MW.own, MW.hold, MW.ownGun, st = nil, nil, nil, nil, nil, nil, {}, nil
 	cam.CameraType = Enum.CameraType.Custom cam.FieldOfView = 70
@@ -124,6 +127,8 @@ function D.land(b, r, man)
 	if type(r) == "table" and r.mc then ev:FireServer("hit", b.seq, r.Position, r.mc, r.part, r.cell) return end
 	ev:FireServer("hit", b.seq, man and r.Position or r.Position - r.Normal * 0.3, nil, nil, nil, man, man and r.Instance.Name)
 end
+-- как далеко камера сейчас: плавно едет за колёсиком
+function D.away(c, dt) local want = c.cam * D.back D.awayNow = (D.awayNow or want) + (want - (D.awayNow or want)) * math.min(dt * 10, 1) return D.awayNow end
 local function muzzle(m, roof) local p = MW.pose(m) return roof and Mech.roof(m.spec, p) or Mech.muzzle(m.spec, p) end
 function D.fire(g)
 	local m = D.mac
@@ -226,7 +231,9 @@ function D.start()
 		local p = group()
 		if Keys.is(i, p .. "seat") then ev:FireServer("swap") return end
 		if Keys.is(i, p .. "fire") then D.trigger = true
-		elseif Keys.is(i, p .. "aim") then D.sight = D.hold ~= nil zoom = 1
+		elseif Keys.is(i, p .. "aim") then D.sight = D.hold ~= nil or D.mac.c.kind == "plane" zoom = 1
+		elseif Keys.is(i, p .. "heat") then Heat.toggle()
+		elseif D.mac.c.air and Keys.is(i, p .. "cab") then if Cab.has(D.mac) then Cab.toggle() end
 		elseif D.hold == "main" or D.mac.c.air and D.seat == 1 then for n = 1, 6 do if Keys.is(i, p .. n) then D.pick(n) end end end
 	end)
 	UIS.InputEnded:Connect(function(i)
@@ -234,7 +241,12 @@ function D.start()
 		local p = D.mac and group() or "t_"
 		if Keys.is(i, p .. "fire") then D.trigger = false elseif Keys.is(i, p .. "aim") then D.sight = false end
 	end)
-	UIS.InputChanged:Connect(function(i) if D.mac and i.UserInputType == Enum.UserInputType.MouseWheel then zoom = math.clamp(zoom + (i.Position.Z > 0 and 1 or -1), 1, 3) end end)
+	-- колёсико: в прицеле меняет кратность, снаружи приближает и отдаляет камеру
+	UIS.InputChanged:Connect(function(i)
+		if not D.mac or Keys.open or i.UserInputType ~= Enum.UserInputType.MouseWheel then return end
+		D.wheel(i.Position.Z > 0 and 1 or -1)
+	end)
+	function D.wheel(n) if D.sight then zoom = math.clamp(zoom + n, 1, 3) else D.back = math.clamp(D.back * 0.9 ^ n, D.mac and D.mac.c.kind == "heli" and 0.86 or 0.72, 1.6) end end -- у вертолёта ближе нельзя: хвостовой винт лезет в камеру
 	D.key = function(k, on) Keys.down[type(k) == "string" and k or k.Name] = on or nil end -- кнопки телефона и проверка
 	D.look = function(y, p) if Fly.mac then return Fly.look(y, p) end if y then yaw, pitch = y, p end return yaw, pitch end
 
@@ -272,10 +284,13 @@ function D.start()
 		local look = CFrame.fromOrientation(pitch, yaw, 0)
 		local bs = Mech.bases(m.spec, MW.pose(m))
 		local from
-		if D.sight then from = D.hold == "mg" and bs.mg * V(0, 1.1, 0.6) or c.air and mount(m, m.yaw) * V(0, -1.2, -1) or bs.gun * V(0, 0.9, 1.2)
+		local cab = c.air and D.seat == 2 and D.hold == "main" and Cab.on and Cab.has(m) and not D.sight and not D.free -- стрелок вертолёта
+		if not cab then Cab.hide() end
+		if cab then from, look = Cab.view(m, look.LookVector, nil, dt)
+		elseif D.sight then from = D.hold == "mg" and bs.mg * V(0, 1.1, 0.6) or c.air and mount(m, m.yaw) * V(0, -1.2, -1) or bs.gun * V(0, 0.9, 1.2)
 		else
 			local focus = m.cf.Position + V(0, c.kind == "tank" and 10.5 or 11.5, 0)
-			from = focus - look.LookVector * c.cam
+			from = focus - look.LookVector * D.away(c, dt)
 			local g = Ground.height(from.X, from.Z) + 1.2
 			if from.Y < g then from = V(from.X, g, from.Z) end
 			local r = Ray.hit(focus, from - focus, true, true)
@@ -289,7 +304,7 @@ function D.start()
 		cam.FieldOfView += (fov - cam.FieldOfView) * math.min(dt * 14, 1)
 		-- точка прицела
 		local far = look.LookVector * 7600
-		local start = D.sight and from or from + look.LookVector * (c.cam * 0.7)
+		local start = D.sight and from or from + look.LookVector * ((D.awayNow or c.cam) * 0.7)
 		local r = Ray.any(start, far, D.rpl or {})
 		local aim = r and r.Position or start + far
 		local om, oh = MW.ray(start, aim, m.id)

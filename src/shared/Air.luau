@@ -26,6 +26,8 @@ Air.Hang = {
 Air.Hang.hellfire.n = 4 Air.Hang.ataka.n = 4
 -- ядерная бомба: одна, падает на парашюте (Air.chute), взрыв считает сервер (MachineNuke). На базе не пополняется
 Air.Hang.nuke = { kind = "he", name = "Ядерная", bomb = true, nuke = true, v = 1, turn = 0, reach = 2600, pen = 60, far = 1, dmg = 1, r = 5, n = 1, gap = 1 }
+-- «Царь-бомба» платного 3М: та же ядерная, но своя модель, волна дальше и гриб больше
+Air.Hang.tsar = table.clone(Air.Hang.nuke) Air.Hang.tsar.name, Air.Hang.tsar.tsar = "Царь-бомба", true
 Air.DROP = 34 -- с каким ускорением падают бомбы
 Air.LOW = 46 -- на какой высоте срабатывает ядерная
 function Air.chute(vel: Vector3, dt: number): Vector3
@@ -75,7 +77,7 @@ local function heli(o: any): any
 	}
 	local skin = { front = o.arm, side = o.arm, rear = o.arm * 0.6, top = 4, low = o.arm }
 	return { id = o.id, name = o.name, kind = "heli", air = true, seats = o.seats, second = "main", mass = o.mass, vmax = o.v, vback = 90, acc = o.acc * 0.62, turn = o.turn, tur = 120, elev = 90, lo = -60, hi = 15, arc = o.arc,
-		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = {}, flares = o.flares, cam = 44, wing = 60 * D, len = 180 * D, mid = o.Y * D, bay = o.bay }
+		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = {}, flares = o.flares, cam = o.cam or 68, wing = 60 * D, len = 180 * D, mid = o.Y * D, bay = o.bay }
 end
 
 local add = function(c: any) table.insert(Air.List, c) end
@@ -103,11 +105,11 @@ add(plane({ id = "b2", name = "Б-2", mass = 150, v = 980, stall = 240, acc = 26
 add(plane({ id = "sr71", name = "SR-71 Чёрный дрозд", mass = 60, v = 3000, stall = 330, acc = 74, turn = 26, roll = 90, Y = 24, zp = -116, wing = 169, len = 327, zw = 78, zt = 120, zf = -20, jet = { { 46, 24, 137, 6.8 } }, gun = gun("Без пушки", 60, 0, 1, 1, 0), flares = 60, cam = 92, radar = 1400, bay = { { "aim7", 2 } } }))
 
 -- 3М: 299 робуксов за один вылет, внутри одна ядерная и больше ничего. Ударная волна догоняет и его самого
-add(plane({ id = "m3", name = "3М", mass = 120, v = 940, stall = 250, acc = 27, turn = 17, roll = 50, k = 4, Y = 38, zp = -188, wing = 512, len = 520, zw = 20, zt = 210, jet = { { 26.4, 38, 66, 5.6 }, { 44.6, 38, 66, 5.6 } }, burner = false, gun = gun("Без пушки", 60, 0, 1, 1, 0), big = true, once = true, flares = 60, cam = 150, bay = { { "nuke", 1 } } }))
+add(plane({ id = "m3", name = "3М", mass = 120, v = 940, stall = 250, acc = 27, turn = 17, roll = 50, k = 4, Y = 38, zp = -188, wing = 512, len = 520, zw = 20, zt = 210, jet = { { 26.4, 38, 66, 5.6 }, { 44.6, 38, 66, 5.6 } }, burner = false, gun = gun("Без пушки", 60, 0, 1, 1, 0), big = true, once = true, flares = 60, cam = 150, bay = { { "tsar", 1 } } }))
 
 add(heli({ id = "mi24", name = "Ми-24 Крокодил", seats = 10, mass = 11, v = 335, acc = 34, turn = 62, Y = 15, zp = -34, zg = -48, xe = 5, ye = 34, ze = -8, yr = 42, yt = 42, zt = 104, arm = 16, arc = 60, gun = gun("12,7 мм ЯкБ", 2000, 1470, 22, 30, 0), flares = 96 }))
 add(heli({ id = "uh60", name = "Чёрный ястреб", seats = 14, mass = 9, v = 295, acc = 36, turn = 70, Y = 14, zp = -34, zg = -20, xe = 6, ye = 30, ze = 0, yr = 36, yt = 38, zt = 108, arm = 8, arc = 100, gun = gun("7,62 мм Миниган", 3000, 3000, 9, 24, 0), flares = 90 }))
-add(heli({ id = "ah64", name = "Апач", seats = 2, mass = 8, v = 293, acc = 38, turn = 74, Y = 15, zp = -24, zg = -38, xe = 9, ye = 30, ze = 6, yr = 38, yt = 43, zt = 92, arm = 14, arc = 86, gun = gun("30 мм М230", 620, 1200, 55, 50, 1.2), flares = 90 }))
+add(heli({ id = "ah64", name = "Апач", seats = 2, mass = 8, v = 293, acc = 38, turn = 74, Y = 15, zp = -24, zg = -38, xe = 9, ye = 30, ze = 6, yr = 38, yt = 43, zt = 92, arm = 14, arc = 86, gun = gun("30 мм М230", 620, 1200, 55, 50, 1.2), flares = 90, cam = 62 }))
 
 -- подвески из модели (или из отсека) складываем в оружие: одинаковые вместе. arms: список { вид, x, y, z, наклон } из Machines/<вид>.data
 function Air.load(c: any, arms: { any }?)

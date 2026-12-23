@@ -107,8 +107,8 @@ local function strike(q)
 	local mr = Fx.extra and Fx.extra({ pos = cam.CFrame.Position }, cam.CFrame.LookVector * 11, r and r.Distance or 11)
 	if mr then Fx.armor(mr.Position, mr.Normal, cam.CFrame.LookVector, false) if q.id ~= "saw" then Snd.at(mr.Position, q.id == "hammer" and "bang" or "clank", 260, 1, 30) end act:FireServer("melee", q.id, mr.Position) return end
 	if not r then return end
-	local m = not r.world and Fx.human(r.Instance) or nil
-	Fx.impact(r.world and r or r.Instance, r.Position, r.Normal, cam.CFrame.LookVector, q.id == "hammer")
+	local m = type(r) ~= "table" and Fx.human(r.Instance) or nil
+	Fx.impact(type(r) == "table" and r or r.Instance, r.Position, r.Normal, cam.CFrame.LookVector, q.id == "hammer")
 	if q.id == "hammer" then Snd.at(r.Position, "sledge", 320, 0.9, 40) elseif q.id == "wrench" then Snd.at(r.Position, "clank", 200, 1.2, 26) end
 	act:FireServer("melee", q.id, m and r.Position or r.Position - r.Normal * 0.4, m, m and r.Instance.Name)
 end

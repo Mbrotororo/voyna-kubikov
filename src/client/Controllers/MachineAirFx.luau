@@ -66,12 +66,12 @@ local function body(kind, rocket)
 		return p
 	end
 	local q = require(RS.Shared.Machines["arms.data"])[kind]
-	local own = kind == "nuke" and RS.MachineArt:FindFirstChild("nuke") -- ядерная бомба лежит отдельно, своей моделью
+	local own = (kind == "nuke" or kind == "tsar") and RS.MachineArt:FindFirstChild(kind) -- ядерная бомба лежит отдельно, своей моделью
 	local src = own and own:FindFirstChildOfClass("MeshPart") or q and RS.MachineArt.arms:FindFirstChild(q[1])
 	if not src then return bit(V(0.8, 0.8, 5), C3(96, 100, 92)) end
 	local p = src:Clone()
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
-	if kind == "nuke" then p.Size = p.Size * 1.25 end
+	if own then p.Size = p.Size * 1.25 end
 	return p
 end
 

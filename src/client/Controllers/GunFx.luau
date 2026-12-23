@@ -270,8 +270,8 @@ local function fly(b, dt)
 			if b.mine then (b.onHit or Fx.onHit)(b, r) end
 			return
 		end
-		local m = not r.world and human(r.Instance) or nil
-		if not m and not slow then Fx.impact(r.world and r or r.Instance, r.Position, r.Normal, d.Unit, b.id == "m82" or b.fat ~= nil) end
+		local m = type(r) ~= "table" and human(r.Instance) or nil
+		if not m and not slow then Fx.impact(type(r) == "table" and r or r.Instance, r.Position, r.Normal, d.Unit, b.id == "m82" or b.fat ~= nil) end
 		if b.mine then (b.onHit or Fx.onHit)(b, r, m) end
 		return
 	end

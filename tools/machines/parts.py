@@ -15,7 +15,7 @@ for f in sorted(glob.glob(ROOT + "/src/shared/Machines/*.data.luau")):
     F = os.path.basename(f)[:-10]; src = open(f, encoding="utf-8").read(); PL = json.load(open(A + "/%s_parts.json" % F)); PL.update({k: v for k, v in CUT.items() if k in PL})      # куски с прорезанными входами: место и размер после jets.py
     for m in re.finditer(r"^\t(\w+) = \{ (?:cell|cam) = ", src, re.M):
         k = m.group(1); body = src[m.start():]; body = body[:body.index("\n\t\t} },")] if "\n\t\t} }," in body else body
-        use = [q for q in PL if q.split("_", 1)[1] in set(re.findall(r'\{ "(\w+_\d+)", \d+', body)) | {g + "_1" for g in re.findall(r'\{ g = "(\w+)"', body)}] if k not in ("arms", "nuke", "jet") else list(PL)
+        use = [q for q in PL if q.split("_", 1)[1] in set(re.findall(r'\{ "(\w+_\d+)", \d+', body)) | {g + "_1" for g in re.findall(r'\{ g = "(\w+)"', body)}] if k not in ("arms", "nuke", "tsar", "jet", "cab", "cabg") else list(PL)
         L.append("\t%s = { parts = {" % k); sh = {}
         for q in use:
             p = PL[q]; i = ids.get(q)

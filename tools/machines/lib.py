@@ -229,3 +229,29 @@ def slats(g, p, a, d, y0, y1, n, posts, th=.14, out=None):
     for i in range(n): b(g, p, mx_, y0 + (y1 - y0) * i / (n - 1), mz, th, .34, L, ry, bev=0)
     for i in range(posts): t = i / (posts - 1); b(g, p, a[0] + (d[0] - a[0]) * t, (y0 + y1) / 2, a[1] + (d[1] - a[1]) * t, .3, y1 - y0 + .5, .3, ry, bev=0)
 def gun_smooth(g, p, x, y, z0, L_, segs, r0=1.0, n=22): return lathe(g, p, (x, y, z0), (0, 0, -1), segs, n)
+# ---------- помощники: лист сам разворачивается наружу, стенка вдоль линии, бойницы и решётки ----------
+def pl(g, p, pts, th, out, bev=.08, seg=1):
+    """Лист по углам в любом порядке обхода: толщина идёт в сторону out."""
+    P_ = [B(*q) for q in pts]; n = sum(((P_[i] - P_[0]).cross(P_[i + 1] - P_[0]) for i in range(1, len(P_) - 1)), V()); return plate(g, p, pts if n.dot(B(*out)) > 0 else pts[::-1], th, bev, seg)
+def wall(g, p, a, d, y, h, th, bev=.1, seg=1, rz=0):
+    """Коробка вдоль линии a → d в плане (x, z): середина по высоте y, высота h, толщина th."""
+    return b(g, p, (a[0] + d[0]) / 2, y, (a[1] + d[1]) / 2, th, h, math.dist(a, d), math.degrees(math.atan2(a[0] - d[0], a[1] - d[1])), 0, rz, bev, seg)
+def louv(g, x, y, z, sx, sy, n, face="z", s=1, tilt=35, p="paint", d=.55, frame=.45):
+    """Жалюзи в раме. face z: стенка смотрит вперёд или назад (s), x: вбок, y: вверх (sy вдоль z)."""
+    if face == "y":
+        b(g, "blk", x, y, z, sx, .2, sy, bev=0); [b(g, p, x, y + .22, z - sy / 2 + (i + .5) * sy / n, sx, .1, sy / n * .72, 0, tilt, 0, .02) for i in range(n)]; [b(g, p, x + q * sx / 2, y + .2, z, frame, .5, sy + frame, bev=.05) for q in (-1, 1)]; [b(g, p, x, y + .2, z + q * sy / 2, sx + frame, .5, frame, bev=.05) for q in (-1, 1)]
+    elif face == "z":
+        b(g, "blk", x, y, z, sx, sy, .2, bev=0); [b(g, p, x, y - sy / 2 + (i + .5) * sy / n, z + s * .25, sx, .1, d, 0, s * tilt, 0, .02) for i in range(n)]; [b(g, p, x + q * sx / 2, y, z + s * .22, frame, sy + frame, .6, bev=.05) for q in (-1, 1)]; [b(g, p, x, y + q * sy / 2, z + s * .22, sx + frame, frame, .6, bev=.05) for q in (-1, 1)]
+    else:
+        b(g, "blk", x, y, z, .2, sy, sx, bev=0); [b(g, p, x + s * .22, y - sy / 2 + (i + .5) * sy / n, z, d, .1, sx, 0, 0, s * tilt, .02) for i in range(n)]; [b(g, p, x + s * .2, y, z + q * sx / 2, .55, sy + frame, frame, bev=.05) for q in (-1, 1)]; [b(g, p, x + s * .2, y + q * sy / 2, z, .55, frame, sx + frame, bev=.05) for q in (-1, 1)]
+def tubes(g, x, y, z, ax, rows, cols, dx=1.3, dy=1.25, r=.55, L=2.6, right=(1, 0, 0)):
+    """Блок дымовых труб: rows на cols, смотрят вдоль ax."""
+    A = V(ax).normalized(); X = V(right).normalized(); Y = X.cross(A).normalized(); Y = Y if Y.y > 0 else -Y
+    for i in range(rows):
+        for j in range(cols): q = V((x, y, z)) + X * dx * (j - (cols - 1) / 2) + Y * dy * i; lathe(g, "pdark", tuple(q), tuple(A), [(0, .001), (0, r * .9), (.3, r), (L - .3, r), (L - .2, r * 1.14), (L, r * 1.14), (L, r * .84), (L - .3, .001)], 12); lathe(g, "rub", tuple(q + A * (L - .28)), tuple(A), [(0, r * .82), (.2, r * .8), (.3, .001)], 12)
+def m2(g, x, y, z, box=1):
+    """Крупнокалиберный пулемёт 12,7 мм: коробка до z, ствол вперёд. box: сторона короба с лентой, 0 без короба."""
+    b(g, "gun", x, y, z - 1.2, 1.05, 1.5, 6.4, bev=.1); b(g, "gun", x, y + .85, z - 1.6, .95, .4, 4.6, bev=.12); b(g, "steel", x, y + 1.15, z - 3.2, .5, .25, 1, bev=.05); [b(g, "gun", x + s * .62, y + .1, z - 2.2, .25, .7, 2.2, bev=.06) for s in (-1, 1)]
+    lathe(g, "gun", (x, y + .1, z - 4.4), (0, 0, -1), [(0, .62), (2.2, .6), (2.3, .42), (10.2, .34), (10.3, .5), (11.4, .52), (11.45, .3), (11.1, .2), (11.1, .001)], 14); [c(g, "hole", (x + .58 * math.cos(a), y + .1 + .58 * math.sin(a), z - 4.9 - i * .7), (x + .63 * math.cos(a), y + .1 + .63 * math.sin(a), z - 4.9 - i * .7), .2, n=8, bev=0) for i in range(3) for a in [q * pi / 3 for q in range(6)]]
+    c(g, "steel", (x + .5, y - .1, z - .6), (x + 1.3, y - .1, z - .6), .16, n=8)
+    if box: b(g, "plain", x + box * 1.7, y - .5, z - 2.6, 1.5, 2.2, 3.4, bev=.12); b(g, "pdark", x + box * 1.7, y + .66, z - 2.6, 1.6, .2, 3.5, bev=.05); [b(g, "yel", x + box * (.7 + i * .16), y + .52 + .1 * math.sin(i), z - 2.6, .1, .22, 1.1, bev=0) for i in range(5)]

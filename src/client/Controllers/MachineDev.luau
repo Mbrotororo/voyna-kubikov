@@ -30,6 +30,9 @@ function Dev.start()
 		elseif cmd == "result" then D.onResult(a, b, false) D.onResult("pen", { "engine", "trackL", "ammo" }, true) D.fixing = { t = os.clock() + 1, id = "engine", k = 0.6 }
 		elseif cmd == "swap" then RS.Machine:FireServer("swap")
 		elseif cmd == "sight" then D.sight = a
+		elseif cmd == "cab" then require(script.Parent.MachineCab).on = a
+		elseif cmd == "heat" then require(script.Parent.MachineHeat).on = a
+		elseif cmd == "wheel" then D.wheel(a) return { D.back, D.zoom() }
 		elseif cmd == "fire" then D.fire(a)
 		elseif cmd == "shell" then D.shell = a
 		elseif cmd == "list" then local r = {} for id, m in MW.All do r[tostring(id)] = { kind = m.kind, cf = m.cf, parts = m.view.count, driver = m.driver } end return r

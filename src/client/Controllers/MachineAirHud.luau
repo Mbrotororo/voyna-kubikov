@@ -8,6 +8,7 @@ local Ui = require(script.Parent.Ui)
 local D = require(script.Parent.MachineDrive)
 local F = require(script.Parent.MachineFly)
 local MW = require(script.Parent.MachineWorld)
+local Cab = require(script.Parent.MachineCab)
 local Hud = { order = 62 }
 local C, U = Ui.C, UDim2.fromOffset
 local C3 = Color3.fromRGB
@@ -27,7 +28,7 @@ function Hud.start()
 	local function line(p, x, y, w, h, color) return Ui.new("Frame", p, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x, 0.5, y), Size = U(w, h), BackgroundColor3 = color, BorderSizePixel = 0 }) end
 	local nose = ring(5, 2, MARK)
 	line(nose, -15, 0, 14, 2, MARK) line(nose, 15, 0, 14, 2, MARK) line(nose, 0, -12, 2, 8, MARK)
-	local aim = ring(15, 1.6, C.bone)
+	local aim, aimS = ring(15, 1.6, C.bone)
 	local lead = ring(9, 2, C.amber) line(lead, 0, 0, 3, 3, C.amber)
 	local bomb = ring(13, 2, MARK) line(bomb, 0, 0, 4, 4, MARK) line(bomb, 0, -20, 2, 12, MARK)
 	-- захват, как в War Thunder: большой круг это поле зрения головки ракеты. Цель внутри: круг стягивается на неё и мигает, поймал: красный с рисками
@@ -89,22 +90,28 @@ function Hud.start()
 		local on = m ~= nil and s ~= nil and not m.dead
 		jump.Visible = D.eject ~= nil
 		if D.eject then setJump(math.clamp((os.clock() - D.eject) / 0.9, 0, 1), C.amber) end
-		dock.Visible, marks.Visible, top.Visible = on, on, on
+		local cab = Cab.inside()
+		dock.Visible, marks.Visible, top.Visible = on and not cab and not (D.sight and m.c.kind == "heli"), on, on
+		top.Position = UDim2.new(0.5, 0, 0, (cab or D.sight) and on and m.c.kind == "heli" and 136 * (cam.ViewportSize.Y / 760) or 92) -- ниже ленты курса
 		if on then local g = m.c.kind == "plane" tagX.p_.Visible, tagX.h_.Visible = g, not g end
 		local q = F.say
 		note.Visible = on and q ~= nil and os.clock() - q.t < 1.6
 		if note.Visible then note.Text = Ui.up(q.s) end
 		if not on then return end
 		local plane = m.c.kind == "plane"
-		put(nose, plane and F.nose or nil)
+		local tone = cab and Color3.fromRGB(98, 255, 122) or C.bone -- глазами лётчика всё зелёное
+		if aimS.Color ~= tone then aimS.Color = tone seekS.Color = tone end
+		put(nose, plane and not cab and F.nose or nil)
 		aim.Visible = plane and not (D.sight and F.mark ~= nil)
 		aim.Position = UDim2.fromScale(0.5, 0.5)
+		if F.way then put(aim, F.way) end -- глазами лётчика голова смотрит не точно туда, куда ведёт мышь
+		local eyeAt = aim.Position
 		put(lead, F.lead) put(bomb, F.mark)
 		local l = F.lock
 		seekC.Visible = F.cone ~= nil and not (l and l.on)
 		if F.cone then
 			local q = math.tan(math.acos(F.cone)) / math.tan(math.rad(cam.FieldOfView / 2)) * cam.ViewportSize.Y
-			seekC.Size = U(q, q) seekC.Position = UDim2.fromScale(0.5, 0.5)
+			seekC.Size = U(q, q) seekC.Position = eyeAt
 		end
 		if l then
 			local p = l.m.cf.Position + Vector3.new(0, l.m.c.mid or 4, 0)
@@ -114,7 +121,7 @@ function Hud.start()
 			local big = seekC.Size.X.Offset
 			local z = l.on and 44 or big + (44 - big) * k
 			box.Size = U(z, z)
-			if box.Visible and not l.on then local c0, v = cam.ViewportSize / 2, box.Position box.Position = U(c0.X * (1 - k) + v.X.Offset * k, c0.Y * (1 - k) + v.Y.Offset * k) end
+			if box.Visible and not l.on then local c0, v = F.way and Vector2.new(eyeAt.X.Offset, eyeAt.Y.Offset) or cam.ViewportSize / 2, box.Position box.Position = U(c0.X * (1 - k) + v.X.Offset * k, c0.Y * (1 - k) + v.Y.Offset * k) end
 			local c = l.on and C.red or C.amber
 			boxS.Color = c boxS.Thickness = l.on and 2.6 or 1.8
 			boxS.Transparency = l.on and 0 or os.clock() % 0.22 < 0.12 and 0 or 0.55

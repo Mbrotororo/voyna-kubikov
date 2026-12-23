@@ -7,6 +7,7 @@ local Ui = require(script.Parent.Ui)
 local D = require(script.Parent.MachineDrive)
 local Fly = require(script.Parent.MachineFly)
 local Air = require(RS.Shared.Air)
+local Cab = require(script.Parent.MachineCab)
 local Hud = { order = 61 }
 local C, U = Ui.C, UDim2.fromOffset
 local C3 = Color3.fromRGB
@@ -14,8 +15,8 @@ local cam = workspace.CurrentCamera
 local S = 0.357 -- кубик техники в стадах
 local ICON = { ap = "sh_ap", he = "sh_he", heat = "sh_heat", atgm = "sh_atgm", mg = "sh_mg" }
 local SHORT = { ["Осколочно-фугасный"] = "Фугасный" }
-local REACH = { t90m = 21, m1a2 = 21, leo2 = 21, btr80 = 11.5, btr82 = 12.9, m1151 = 8.6, m1151t = 6.5 } -- ствол вперёд от оси башни на снимке
-local WHEELS = { btr80 = { -26, -10, 8, 24, 13.5 }, btr82 = { -26, -10, 8, 24, 13.5 }, m1151 = { -16, 16, 10.5 }, m1151t = { -16, 16, 10.5 } } -- места колёс вдоль, последнее число: вбок
+local REACH = { t90m = 21, m1a2 = 21, leo2 = 21, btr80 = 6.8, btr82 = 10.1, m1151 = 6.4, m1151t = 6.2 } -- ствол вперёд от оси башни на снимке
+local WHEELS = { btr80 = { -20, -6.5, 10.5, 24, 12.6 }, btr82 = { -20, -6.5, 10.5, 24, 12.6 }, m1151 = { -16.2, 16.8, 10 }, m1151t = { -16.2, 16.8, 10 } } -- места колёс вдоль, последнее число: вбок
 -- снимки авиации сверху: сторона кадра и сдвиг середины в стадах (art/icons/hud/top.json)
 local TOP = {
 	ah64 = { 64.69, 0, 6.63 },
@@ -83,6 +84,7 @@ function Hud.start()
 		if not D.hold and D.seat ~= 1 then word("занято " .. busy .. " из " .. #m.seats, C.dim) end
 		local p = D.group()
 		if m.c.seats > 1 and p ~= "p_" then key(Keys.label(p .. "seat")) word("пересесть") end
+		if m.c.air and Cab.has(m) and D.hold == "main" then key(Keys.label(p .. "cab")) word("вид") end
 		key(Keys.label("use")) word(m.c.air and "выйти, в воздухе держать" or "выйти")
 		if not Ui.touch then key(Keys.label("keys")) word("управление") end
 	end
@@ -92,6 +94,7 @@ function Hud.start()
 	local speed = Ui.text(head, "", 180, 17, 84, 28, { max = 22, right = true, z = 2, low = true })
 	local plate = Ui.plate(left, "status", 0, 63, 284, 235)
 	local field = Ui.box(plate, 22, 22, 240, 191, { ZIndex = 2 })
+	Hud.field = field -- глазами лётчика плашки нет, схему забирает MachineCabHud
 	local fire = Ui.text(plate, "Пожар", 176, 184, 84, 26, { max = 22, right = true, color = C.red, heavy = true, z = 9 }) fire.Visible = false
 	local bits: { [string]: any } = {}
 	local turret, shown = nil, nil
@@ -260,15 +263,18 @@ function Hud.start()
 	local _, setFix = Ui.bar(fix, 15, 68, 290, 21)
 	fix.Visible = false
 
-	local lastSeat = nil
+	-- глазами лётчика и в прицеле вертолёта свой зелёный прицел (MachineCabHud), плашки не нужны
+	function Hud.quiet() local m = D.mac return m ~= nil and m.c.air and (Cab.inside() or D.sight and m.c.kind == "heli") or false end
+	local lastSeat, wasQuiet = nil, false
 	Keys.changed:Connect(function() lastSeat = nil end)
 	local function refresh()
 		local m = D.mac
 		hint.Visible = not m and D.near ~= nil
 		if hint.Visible then ht.Text = Ui.up("Сесть: " .. D.near.c.name) end
-		mid.Visible, left.Visible = m ~= nil, m ~= nil
+		local quiet = Hud.quiet()
+		mid.Visible, left.Visible = m ~= nil, m ~= nil and not quiet -- иконки оружия остаются и под зелёным прицелом
 		if not m then shown, lastSeat = nil, nil aim.Visible, ring.Visible = false, false return end
-		aim.Visible = D.hold ~= nil ring.Visible = D.hold ~= nil
+		aim.Visible = D.hold ~= nil and not quiet ring.Visible = D.hold ~= nil
 		if shown ~= m then shown = m title.Text = Ui.up(m.c.name) buildScheme(m) lastSeat = nil end
 		local seat = (D.seat or 0) .. (D.hold or "")
 		if lastSeat ~= seat then lastSeat = seat buildShells(m) showRole(m) roleAt = os.clock() end
@@ -285,13 +291,15 @@ function Hud.start()
 	local acc = 0
 	Run:BindToRenderStep("machineHud", Enum.RenderPriority.Camera.Value + 4, function(dt)
 		local m = D.mac
-		opt.Visible = m ~= nil and D.sight and not (m.c.kind == "plane" and not (Fly.mark and m.c.guns[Fly.weapon] and m.c.guns[Fly.weapon].shells[1].bomb))
+		if Hud.quiet() ~= wasQuiet then wasQuiet = not wasQuiet refresh() end
+		opt.Visible = m ~= nil and D.sight and m.c.kind ~= "heli" and not (m.c.kind == "plane" and not (Fly.mark and m.c.guns[Fly.weapon] and m.c.guns[Fly.weapon].shells[1].bomb))
 		local fx = D.fixing
 		fix.Visible = fx ~= nil and os.clock() - fx.t < 1.4
 		if fix.Visible then ft.Text = Ui.up("Чиним: " .. (Cat.ModName[fx.id] or "")) setFix(fx.k, C.green) end
 		if not m then return end
 		if D.gun and D.hold then
 			local p, on = cam:WorldToViewportPoint(D.gun)
+			if on and wasQuiet then local s = cam.ViewportSize on = math.abs(p.X - s.X / 2) + math.abs(p.Y - s.Y / 2) > 16 end -- в зелёном прицеле кольцо видно, только пока пушка догоняет
 			ring.Visible = on
 			ring.Position = U(p.X, p.Y)
 			local ready = not D.reload or os.clock() - D.reload.t >= D.reload.T

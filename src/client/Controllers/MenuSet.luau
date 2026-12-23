@@ -16,6 +16,9 @@ function Set.of(id: string): string
 	local c = Cat.By[id]
 	return OF[id] or c and (c.class or c.kind == "heli" and "heli" or c.air and "fight" or c.kind == "tank" and "tank" or c.seats > 8 and "apc" or "car") or ""
 end
+-- одним словом, что это за техника
+local ONE = { tank = "Танк", apc = "БТР", car = "Бронемашина", sau = "САУ", arty = "Артиллерия", aa = "ПВО", fight = "Истребитель", strike = "Штурмовик", bomber = "Бомбардировщик", heli = "Вертолёт" }
+function Set.kind(id: string): string return id == "sr71" and "Разведчик" or ONE[Set.of(id)] or "" end
 function Set.tab(id: string): string local c = Cat.By[id] return c and "machine" or "gun" end
 -- полки, на которых что-то лежит
 function Set.shelves(tab: string, ids: { string }): { { string } }

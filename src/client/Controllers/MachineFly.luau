@@ -15,6 +15,7 @@ local V, rad = Vector3.new, math.rad
 local cam = workspace.CurrentCamera
 local Keys = require(script.Parent.UiKeys)
 local Beep = require(script.Parent.MachineBeep)
+local Cab = require(script.Parent.MachineCab)
 task.spawn(Beep.warm)
 local rot, free, eye = CFrame.identity, nil, nil -- rot: куда ведёт мышь, free: оглядеться (C)
 local nextAt, down = {}, false
@@ -32,7 +33,7 @@ function F.begin(m)
 	F.weapon = 0
 	for i, g in m.c.guns do if g.hang and F.weapon == 0 then F.weapon = i end end
 end
-function F.stop() if F.mac then F.mac.fly = nil end F.mac, F.st, F.lock, F.mark, F.lead = nil, nil, nil, nil, nil end
+function F.stop() Cab.hide() if F.mac then F.mac.fly = nil end F.mac, F.st, F.lock, F.mark, F.lead = nil, nil, nil, nil, nil end
 function F.back(cf, speed) if F.st then local v = speed or F.st.v F.st = Sim.new(cf, v, not speed and F.st.ground) F.mac.fly = F.st end end
 function F.look(y, p) if y then rot = CFrame.fromOrientation(p, y, 0) end local a, b = rot:ToOrientation() return b, a end
 -- подвески по порядку: { номер в c.guns, оружие }
@@ -157,6 +158,7 @@ function F.step(m, dt)
 	local sh = w and w.shells[1]
 	UIS.MouseBehavior = Keys.open and Enum.MouseBehavior.Default or Enum.MouseBehavior.LockCenter
 	local bombs = D.sight and sh and sh.bomb and not s.ground
+	local cab = Cab.on and Cab.has(m) and not D.free and not (D.sight and (not plane or bombs and F.mark ~= nil)) -- смотрим из кабины
 	local fov = D.sight and (bombs and 50 or D.zoom() == 1 and 34 or D.zoom() == 2 and 18 or 10) or 70 + math.clamp(s.v / (c.vmax / Sim.KMH), 0, 1) * 6
 	-- мышь
 	local dm = UIS:GetMouseDelta()
@@ -221,22 +223,27 @@ function F.step(m, dt)
 		local l = CFrame.lookAt(from, F.mark, (m.cf.LookVector * V(1, 0, 1)).Unit + V(0, 0.05, 0))
 		if to.Magnitude > 5 then see = l.Rotation end
 	elseif D.sight and not plane then from = D.mount(m, m.yaw).Position + V(0, -1.2, 0) - m.cf.LookVector * 1
+	elseif cab then
+		from, see = Cab.view(m, rot.LookVector, free, dt)
 	else
-		local focus = m.cf.Position + V(0, c.mid, 0) + see.UpVector * c.cam * 0.175
-		from = focus - see.LookVector * c.cam
+		local back = D.away(c, dt)
+		local focus = m.cf.Position + V(0, c.mid, 0) + see.UpVector * back * 0.175
+		from = focus - see.LookVector * back
 		local g = Ground.height(from.X, from.Z) + 2
 		if from.Y < g then from = V(from.X, g, from.Z) end
 		local r = Ray.hit(focus, from - focus, true, true)
 		if r then from = r.Position + r.Normal * 0.6 end
 	end
+	if not cab then Cab.hide() end
 	local inside = D.sight and (bombs and F.mark ~= nil or not plane)
 	if (m.view.model.Parent ~= nil) == inside then m.view.model.Parent = not inside and MW.home or nil end
 	local shake = (Fx.shake or 0) + (plane and s.g > 4 and (s.g - 4) * 0.05 or 0)
 	if D.free then cam.CFrame = D.free else cam.CFrame = CFrame.new(from) * see.Rotation * CFrame.Angles((math.random() - 0.5) * shake * 0.014, (math.random() - 0.5) * shake * 0.014, 0) end
 	cam.FieldOfView += (fov - cam.FieldOfView) * math.min(dt * 9, 1)
 	-- точка прицела
-	local look = see.LookVector
-	local start = from + look * (inside and 2 or c.cam * 0.8)
+	local look = cab and rot.LookVector or see.LookVector
+	F.way = cab and from + look * 1000 or nil -- где на экране точка мыши, если камера смотрит не туда
+	local start = from + look * ((inside or cab) and 2 or (D.awayNow or c.cam) * 0.8)
 	local r = Ray.any(start, look * 5200, D.rpl or {})
 	local aim = r and r.Position or start + look * 5200
 	local om, oh = MW.ray(start, aim, m.id)

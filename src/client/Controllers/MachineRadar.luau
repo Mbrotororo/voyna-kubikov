@@ -1,5 +1,5 @@
 -- Разведка на экране. Метки вражеской авиации, которую нашёл наш разведчик: видит вся сторона, и пехота тоже.
--- У самого разведчика ещё круглый экран: он в середине, верх экрана это его нос, враг красная точка.
+-- Круглый экран с точками врагов: MachineCompass.
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
 local Ui = require(script.Parent.Ui)
@@ -11,7 +11,6 @@ local C = Ui.C
 local V2, U = Vector2.new, UDim2.fromOffset
 local cam = workspace.CurrentCamera
 local me = game:GetService("Players").LocalPlayer
-local SIZE, FACE = 216, 216 * 0.5 * 0.716 -- рамка и стекло внутри неё
 
 function Radar.start()
 	local gui = Ui.gui("Разведка", 6)
@@ -27,25 +26,6 @@ function Radar.start()
 		for _, s in { -1, 1 } do bar(arrow, s * 4.6, 0, 13, 3, s * -45, C.red, 2) end
 		return { f = f, arrow = arrow, name = Ui.text(f, "", 0, 0, 150, 18, { max = 15 }), far = Ui.text(f, "", 0, 17, 150, 18, { max = 15, low = true, color = C.red }) }
 	end
-	-- экран разведчика
-	local dock = Ui.dock(gui, 1, 1, -48, -198, SIZE, SIZE)
-	Ui.plate(dock, "scope", 0, 0, SIZE, SIZE)
-	local face = Ui.new("Frame", dock, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(FACE * 2, FACE * 2), BackgroundTransparency = 1, ZIndex = 2 })
-	local beam = {}
-	for i = 0, 11 do -- луч с угасающим следом
-		local h = Ui.new("Frame", face, { AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(2.4, FACE * 1.97), BackgroundTransparency = 1, ZIndex = 2 })
-		Ui.new("Frame", h, { Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.fromRGB(120, 214, 128), BackgroundTransparency = 0.25 + i * 0.062, BorderSizePixel = 0, ZIndex = 2 })
-		beam[i + 1] = h
-	end
-	bar(face, 0, 0, 5, 5, 0, C.bone, 4) bar(face, 0, -8, 2, 12, 0, C.bone, 4)
-	local blips = {}
-	local function blip()
-		local f = Ui.new("Frame", face, { AnchorPoint = V2(0.5, 0.5), Size = U(30, 30), BackgroundTransparency = 1, ZIndex = 5 })
-		local halo = bar(f, 0, 0, 17, 17, 0, C.red, 5) Ui.new("UICorner", halo, { CornerRadius = UDim.new(1, 0) })
-		local d = bar(f, 0, 0, 9, 9, 0, Color3.fromRGB(255, 58, 44), 6) Ui.new("UICorner", d, { CornerRadius = UDim.new(1, 0) })
-		return { f = f, d = d, halo = halo }
-	end
-	local a = 0
 	Run:BindToRenderStep("radar", Enum.RenderPriority.Camera.Value + 6, function(dt)
 		local ch = me.Character
 		local side = me:GetAttribute("Side")
@@ -56,12 +36,6 @@ function Radar.start()
 		local from = cam.CFrame.Position
 		local view = cam.ViewportSize
 		local used = {}
-		local scout = on and m ~= nil and m.c.radar ~= nil
-		dock.Visible = scout
-		if scout then
-			a = (a + dt * 150) % 360
-			for i, h in beam do h.Rotation = a - (i - 1) * 1.7 end
-		end
 		if on then
 			for id, at in Radar.Seen do
 				local q = MW.All[id]
@@ -85,24 +59,9 @@ function Radar.start()
 				w.f.Visible = not far or m ~= nil -- пехоте стрелки по краям не нужны
 				w.f.Position = U(x, y)
 				w.far.Text = math.floor((q.cf.Position - from).Magnitude / Cat.M + 0.5) .. " м"
-				if scout then
-					local b = blips[id]
-					if not b then b = blip() blips[id] = b end
-					local _, yaw = m.cf:ToOrientation()
-					local r = CFrame.Angles(0, -yaw, 0)
-					local o = r * (q.cf.Position - m.cf.Position)
-					local z = V2(o.X, o.Z) / (m.c.radar * Cat.M) * FACE
-					if z.Magnitude > FACE - 6 then z = z.Unit * (FACE - 6) end
-					b.f.Position = UDim2.new(0.5, z.X, 0.5, z.Y)
-					-- точка вспыхивает, когда по ней прошёл луч, и медленно тускнеет
-					local old = (a - math.deg(math.atan2(z.X, -z.Y))) % 360 / 360
-					b.d.BackgroundTransparency = old * 0.45
-					b.halo.BackgroundTransparency = 0.5 + old * 0.5
-				end
 			end
 		end
 		for id, w in marks do if not used[id] then w.f:Destroy() marks[id] = nil end end
-		for id, b in blips do if not used[id] or not scout then b.f:Destroy() blips[id] = nil end end
 	end)
 end
 return Radar

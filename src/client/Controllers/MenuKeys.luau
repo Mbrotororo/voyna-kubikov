@@ -108,7 +108,7 @@ function Menu.start()
 	-- кнопка на экране бойца, под «Ангаром»
 	if Ui.touch then return end
 	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка управления", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-	local ob = Ui.dock(open, 1, 0, -14, 390, 196, 44.6)
+	local ob = Ui.hang(open, 1, 0, -14, 482, 196, 44.6)
 	local b = Ui.button(ob, "Управление", 0, 0, 196, 44.6, function() Menu.show(true) end)
 	b:FindFirstChildOfClass("TextLabel").Size = U(120, 30) b:FindFirstChildOfClass("TextLabel").Position = U(56, 7)
 	Ui.live(b, "keys", 24, 11, 22, { ZIndex = 2 })

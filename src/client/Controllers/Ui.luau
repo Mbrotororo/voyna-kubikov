@@ -40,6 +40,15 @@ function Ui.dock(gui, ax, ay, dx, dy, w, h)
 	Ui.fit(f)
 	return f
 end
+-- то же, но отступы растут вместе с экраном: для блоков, что стоят друг под другом
+function Ui.hang(gui, ax, ay, dx, dy, w, h)
+	local f = Ui.dock(gui, ax, ay, dx, dy, w, h)
+	local function set() f.Position = UDim2.new(ax, dx * k(), ay, dy * k()) end
+	set()
+	local c = workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(set)
+	f.Destroying:Connect(function() c:Disconnect() end)
+	return f
+end
 function Ui.box(parent, x, y, w, h, p: any?)
 	local f = new("Frame", parent, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundTransparency = 1, BorderSizePixel = 0 })
 	for a, b in p or {} do f[a] = b end
