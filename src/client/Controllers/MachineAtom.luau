@@ -22,12 +22,12 @@ function Atom.start()
 	local gui = Ui.gui("Ядерная угроза", 7)
 	local marks = {}
 	local function mark()
-		local f = Ui.new("Frame", gui, { AnchorPoint = V2(0.5, 0.5), Size = U(120, 92), BackgroundTransparency = 1 })
+		local f = Ui.new("Frame", gui, { AnchorPoint = V2(0.5, 0.5), Size = U(150, 112), BackgroundTransparency = 1 })
 		Ui.fit(f)
-		local s = Ui.img(f, "k_atom", 34, 0, 52, 52, { ZIndex = 2 })
-		local arrow = Ui.new("Frame", f, { AnchorPoint = V2(0.5, 0.5), Position = U(60, 26), Size = U(84, 84), BackgroundTransparency = 1 })
+		local s = Ui.img(f, "k_atom", 49, 0, 52, 52, { ZIndex = 2 })
+		local arrow = Ui.new("Frame", f, { AnchorPoint = V2(0.5, 0.5), Position = U(75, 26), Size = U(84, 84), BackgroundTransparency = 1 })
 		for _, k in { -1, 1 } do Ui.new("Frame", arrow, { AnchorPoint = V2(0.5, 0.5), Position = U(42 + k * 5, 79), Size = U(17, 5), Rotation = k * -45, BackgroundColor3 = Ui.C.red, BorderSizePixel = 0 }) end
-		return { f = f, s = s, arrow = arrow, far = Ui.text(f, "", 0, 56, 120, 22, { max = 19, heavy = true, low = true, color = Ui.C.red }) }
+		return { f = f, s = s, arrow = arrow, name = Ui.text(f, "", 0, 55, 150, 20, { max = 16 }), far = Ui.text(f, "", 0, 75, 150, 22, { max = 19, heavy = true, low = true, color = Ui.C.red }) }
 	end
 	MW.onAtom = function(m, on)
 		if on and foe(m) then local s = Snd.loop(nil, "siren", 230, 0.8) if s then game:GetService("Debris"):AddItem(s, 4) end end
@@ -38,10 +38,10 @@ function Atom.start()
 		for id, m in MW.All do
 			local w = marks[id]
 			if not foe(m) then if w then w.f:Destroy() marks[id] = nil end continue end
-			if not w then w = mark() marks[id] = w Ui.pop(w.f, 1.5) end
+			if not w then w = mark() marks[id] = w w.name.Text = m.c.name Ui.pop(w.f, 1.5) end
 			local p = m.cf.Position + Vector3.new(0, (m.c.mid or 4) + 10, 0)
 			local s, see = cam:WorldToViewportPoint(p)
-			local x, y = s.X, s.Y - 52 * k
+			local x, y = s.X, s.Y - 74 * k
 			local x0, x1, y0, y1 = 96 * k, view.X - 270 * k, 150 * k, view.Y - 260 * k -- не лезть на радар, ленту и плашки
 			if not see or x < x0 or x > x1 or y < y0 or y > y1 then -- за краем экрана: у края, стрелка в его сторону
 				local o = cam.CFrame:PointToObjectSpace(p)
@@ -51,7 +51,7 @@ function Atom.start()
 				local q = math.min((x1 - x0) / 2 / math.max(math.abs(d.X), 1e-3), (y1 - y0) / 2 / math.max(math.abs(d.Y), 1e-3))
 				x, y = mx + d.X * q, my + d.Y * q
 				w.arrow.Rotation = math.deg(math.atan2(d.Y, d.X)) - 90
-				w.far.Position = U(0, 56) w.arrow.Visible = true
+				w.arrow.Visible = true
 			else w.arrow.Visible = false end
 			w.f.Position = U(x, y)
 			w.s.ImageTransparency = 0.25 * (0.5 + 0.5 * math.sin(os.clock() * 6)) -- дышит
