@@ -1,58 +1,121 @@
---!strict
--- Мир у игрока: строит дома из данных и повторяет удары, которые прислал сервер.
+-- Мир у игрока: заводит постройки карты и повторяет удары, которые прислал сервер.
 local RS = game:GetService("ReplicatedStorage")
 local Vox = require(RS.Shared.Vox)
-local Homes = require(RS.Shared.Homes)
+local Homes = require(RS.Shared.MapHomes)
 local Map = require(RS.Shared.Map)
-local View = require(script.Parent:WaitForChild("VoxView"))
-local Fall = require(script.Parent:WaitForChild("Fall"))
+local Ground = require(RS.Shared.Ground)
+local Props = require(RS.Shared.MapProps)
+local View = require(script.Parent:WaitForChild("VoxView")) :: any
+local Fall = require(script.Parent:WaitForChild("Fall")) :: any
+local Land = require(script.Parent:WaitForChild("MapLand")) :: any
 local Sync = { order = 10 }
 local RUBBLE_MIN, FALL = 90, 1.5
 
--- ---------- удары с сервера ----------
 local waiting: { [number]: () -> () } = {}
 local seq = 0
-local function apply(rec: { any }, quiet: boolean)
-	local id, x, y, z, r, seed, burn, base, k = table.unpack(rec)
-	if k <= seq then return end
-	seq = k
+local ops = {}
+
+local function pile(id: number, b: Vox.Body, at: Vector3, look)
+	local o = View.add(id, function() return b end, at, Vector3.new(b.nx, b.ny, b.nz))
+	if look then o.look = look end
+	o.b = b
+	o.changed = true
+end
+
+-- удар по телу
+function ops.b(rec)
+	local _, _, id, x, y, z, r, seed, burn, base, lim = table.unpack(rec)
 	if waiting[id] then waiting[id]() end
 	local o = View.Objs[id]
 	if not o then return end
-	local h = Vox.blast(o.b, x, y, z, r, seed, burn)
+	local b = View.body(o)
+	local h = Vox.blast(b, x, y, z, r, seed, burn)
 	if not h then return end
+	o.changed = true
 	local x0, y0, z0, x1, y1, z1 = h.x0, h.y0, h.z0, h.x1, h.y1, h.z1
+	local pos = o.at + Vector3.new(x, y, z)
+	local left = 1
+	local function done() -- дом перерисовывается, когда готовы все падающие глыбы: ничего не мигает
+		left -= 1
+		if left > 0 then return end
+		View.dirty(o, x0, y0, z0, x1, y1, z1)
+		if b.n == 0 then View.remove(id) end
+	end
 	if h.n > 0 then
-		local pos = o.at + Vector3.new(x, y, z)
-		if not quiet then Fall.spray(o, pos, h, r, burn) end
-		for _, p in Vox.collapse(o.b, h.y0, h.y1) do
+		Fall.spray(o, pos, h, r, burn)
+		for _, p in Vox.collapse(b, h.y0, h.y1, lim) do
 			x0, y0, z0 = math.min(x0, p.x), math.min(y0, p.y), math.min(z0, p.z)
 			x1, y1, z1 = math.max(x1, p.x + p.body.nx), math.max(y1, p.y + p.body.ny), math.max(z1, p.z + p.body.nz)
-			if not quiet then Fall.piece(o, p) end
 			if p.body.n >= RUBBLE_MIN then
 				local nid = base
 				base += 1
 				local heap, dx, dz = Vox.rubble(p, nid)
-				local at = Vector3.new(o.at.X + p.x + dx, 0, o.at.Z + p.z + dz)
-				local look = o.look
-				local function put()
+				local hx, hz = o.at.X + p.x + dx, o.at.Z + p.z + dz
+				local at = Vector3.new(hx, math.floor(Ground.height(hx + heap.nx / 2, hz + heap.nz / 2)), hz)
+				waiting[nid] = function()
 					if not waiting[nid] then return end
 					waiting[nid] = nil
-					if heap.n > 0 then local n = View.add(nid, Vox.new(1, 1, 1), at, 1) n.b = heap n.look = look View.dirty(n, 0, 0, 0, heap.nx, heap.ny, heap.nz) end
+					if heap.n > 0 then pile(nid, heap, at, o.look) end
 				end
-				waiting[nid] = put
-				if quiet then put() else task.delay(FALL, put) end
+				task.delay(FALL, function() if waiting[nid] then waiting[nid]() end end)
 			end
+			left += 1
+			Fall.piece(o, p, pos, r, done)
 		end
 	end
-	View.dirty(o, x0, y0, z0, x1, y1, z1)
-	if o.b.n == 0 then View.remove(id) end
+	done()
 end
 
+-- деревья и камни
+function ops.t(rec)
+	local _, _, keys, pos, r = table.unpack(rec)
+	for _, k in keys do
+		local p = Props.fromKey(k)
+		Props.Broken[k] = true
+		Land.fell(k)
+		if p then Fall.tree(p, pos, r) end
+	end
+end
+
+-- воронка
+function ops.h(rec)
+	local _, _, x, z, r, d = table.unpack(rec)
+	Fall.soil(x, z, r)
+	if Ground.dig(x, z, r, d) then Land.dug(x, z, r * 1.5) end
+end
+
+-- вспышка
+function ops.x(rec) Fall.boom(rec[3], rec[4]) end
+
 function Sync.start()
-	for _, it in Map.Items do View.add(it.id, Homes.Kinds[it.kind](it.seed), it.at, it.seed) end
-	for _, rec in RS:WaitForChild("GetLog"):InvokeServer() do apply(rec, true) end
-	RS:WaitForChild("Op").OnClientEvent:Connect(function(rec) apply(rec, false) end)
+	Map.ready()
+	for _, it in Map.Items do
+		View.add(it.id, function() return Homes.make(it.kind, it.var, it.rot, Map.white) end, it.at, it.size, Homes.name(it.kind, it.var, Map.white), it.rot)
+	end
+	task.spawn(function()
+		local get = RS:WaitForChild("GetWorld") :: RemoteFunction
+		local s
+		repeat s = get:InvokeServer() if not s then task.wait(5.5) end until s
+		seq = s.k
+		for _, c in s.holes do if Ground.dig(c[1], c[2], c[3], c[4]) then Land.dug(c[1], c[2], c[3] * 1.5) end end
+		for _, k in s.props do Props.Broken[k] = true Land.fell(k) end
+		for _, id in s.dead do View.remove(id) end
+		for _, q in s.items do
+			local id, at, nx, ny, nz, buf = table.unpack(q)
+			local b = Vox.unpack(nx, ny, nz, buf)
+			local o = View.Objs[id]
+			if o then b.hard = View.body(o).hard o.b = b o.changed = true View.dirty(o, 0, 0, 0, nx, ny, nz)
+			else pile(id, b, at) end
+		end
+		RS:WaitForChild("Op").OnClientEvent:Connect(function(rec)
+			if rec[1] ~= 0 then
+				if rec[1] <= seq then return end
+				seq = rec[1]
+			end
+			local f = ops[rec[2]]
+			if f then f(rec) end
+		end)
+	end)
 end
 
 return Sync

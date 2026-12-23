@@ -16,6 +16,6 @@ f.OnInvoke = function()
 	local V = require(game.ReplicatedStorage.Shared.Vox)
 	local View = require(script.Parent:WaitForChild("Controllers"):WaitForChild("VoxView")) :: any
 	local r = {}
-	for id, o in View.Objs do r[tostring(id)] = V.sum(o.b) end
+	for id, o in View.Objs do if o.changed and o.b then r[tostring(id)] = V.sum(o.b) end end
 	return r
 end

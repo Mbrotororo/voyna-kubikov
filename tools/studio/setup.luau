@@ -1,12 +1,6 @@
--- пол, свет и точка появления для проверочной улицы
+-- свет и точка появления. Землю и постройки создаёт сама игра: MapPick, World, MapLand
 local L = game.Lighting
 for _, n in { "Земля", "Дорога", "Появление" } do local o = workspace:FindFirstChild(n) if o then o:Destroy() end end
-local function P(name, size, at, color, mat)
-	local p = Instance.new("Part") p.Name = name p.Anchored = true p.Size = size p.Position = at p.Color = color p.Material = mat
-	p.TopSurface = Enum.SurfaceType.Smooth p.BottomSurface = Enum.SurfaceType.Smooth p.Parent = workspace return p
-end
-P("Земля", Vector3.new(1400, 8, 1400), Vector3.new(0, -4, 0), Color3.fromRGB(96, 116, 62), Enum.Material.Grass)
-P("Дорога", Vector3.new(700, 0.2, 40), Vector3.new(0, 0, -6), Color3.fromRGB(70, 70, 72), Enum.Material.Asphalt)
 local s = Instance.new("SpawnLocation") s.Name = "Появление" s.Anchored = true s.Size = Vector3.new(8, 0.4, 8) s.Position = Vector3.new(0, 0.2, 0) s.Transparency = 1 s.CanCollide = false s.Duration = 0 s.Neutral = true s.Parent = workspace
 for _, d in s:GetChildren() do d:Destroy() end
 L:ClearAllChildren()

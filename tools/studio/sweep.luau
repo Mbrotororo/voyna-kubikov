@@ -1,12 +1,12 @@
 local S = game.ReplicatedStorage.Shared:Clone() S.Parent = game.ServerStorage
-local Vox, Homes = require(S.Vox), require(S.Homes)
+local Vox, Homes = require(S.Vox), require(S.MapHomes)
 local out = {}
 for _, lim in { 50, 60, 70, 80, 100 } do
 	Vox.LIMIT = lim
 	local row = {}
 	for seed = 1, 4 do
 		-- танк бьёт по низу дома вдоль фасада, потом с торца
-		local b = Homes.house(seed)
+		local b = Homes.make("house", (seed - 1) % Homes.Count.house, 0, false)
 		local full, fell = b.n, "нет"
 		for i = 1, 60 do
 			local x, z
@@ -15,7 +15,7 @@ for _, lim in { 50, 60, 70, 80, 100 } do
 			if h then local r = Vox.collapse(b, h.y0, h.y1) local m = 0 for _, p in r do m = math.max(m, p.body.n) end if m > full * 0.25 then fell = i .. "(" .. math.floor(m / full * 100) .. "%, нак " .. string.format("%.1f %.1f", r[1].lean[1], r[1].lean[2]) .. ")" break end end
 		end
 		-- кувалда: r=1.3, обход по кругу под корень
-		local c = Homes.house(seed)
+		local c = Homes.make("house", (seed - 1) % Homes.Count.house, 0, false)
 		local n, done = 0, "нет"
 		local pts = {}
 		for x = 3, c.nx - 4, 2 do table.insert(pts, { x, 3.5 }) end

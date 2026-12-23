@@ -14,6 +14,7 @@ export type Body = {
 	v: buffer,
 	n: number, -- сколько кубиков цело
 	ground: boolean, -- нижний слой стоит на земле
+	hard: number?, -- во сколько раз крепче обычного (вышки, ангары)
 }
 
 -- soft: во сколько раз взрыв вырезает больше или меньше; str: сколько держит одна клетка опоры; w: вес
@@ -30,6 +31,15 @@ Vox.Mat = {
 	{ id = "floor", soft = 1.1, str = 1.5, w = 0.7 },
 	{ id = "door", soft = 1.3, str = 0.4, w = 0.3 },
 	{ id = "rubble", soft = 1.2, str = 1.0, w = 0.8 },
+	{ id = "snow", soft = 1.4, str = 0.8, w = 0.3 },
+	{ id = "clay", soft = 1.15, str = 1.8, w = 0.9 },
+	{ id = "log", soft = 1.1, str = 1.8, w = 0.5 },
+	{ id = "leaf", soft = 1.5, str = 0.6, w = 0.12 },
+	{ id = "lampR", soft = 1.6, str = 0.5, w = 0.1 },
+	{ id = "lampY", soft = 1.6, str = 0.5, w = 0.1 },
+	{ id = "lampB", soft = 1.6, str = 0.5, w = 0.1 },
+	{ id = "hay", soft = 1.4, str = 0.6, w = 0.2 },
+	{ id = "cloth", soft = 1.6, str = 0.3, w = 0.1 },
 }
 local SOFT, STR, W = table.create(128, 1), table.create(128, 1), table.create(128, 1)
 for i, m in Vox.Mat do
@@ -83,10 +93,13 @@ local seen = buffer.create(CH * CH * CH)
 
 -- отдаёт плоский список: x,y,z, ширина,высота,глубина, материал (в клетках тела)
 function Vox.mesh(b: Body, cx: number, cy: number, cz: number, out: { number }): number
+	return Vox.box(b, cx * CH, cy * CH, cz * CH, CH, CH, CH, out)
+end
+-- то же для любой коробки не больше 16 на 16 на 16
+function Vox.box(b: Body, x0: number, y0: number, z0: number, lx: number, ly: number, lz: number, out: { number }): number
 	table.clear(out)
 	local nx, nz, v = b.nx, b.nz, b.v
-	local x0, y0, z0 = cx * CH, cy * CH, cz * CH
-	local lx, ly, lz = math.min(CH, nx - x0), math.min(CH, b.ny - y0), math.min(CH, nz - z0)
+	lx, ly, lz = math.min(lx, nx - x0), math.min(ly, b.ny - y0), math.min(lz, nz - z0)
 	buffer.fill(seen, 0, 0)
 	local n = 0
 	for y = 0, ly - 1 do
@@ -266,14 +279,16 @@ end
 
 -- После удара: что висит в воздухе, падает; где опора слишком тонкая или вес свесился, ломается слой.
 -- yLo..yHi задетые слои. Отдаёт упавшие куски, из b они уже вырезаны.
-function Vox.collapse(b: Body, yLo: number, yHi: number): { Piece }
+-- limit: предел нагрузки для первого слома (меньше обычного, если ударила ракета), дальше обычный Vox.LIMIT
+function Vox.collapse(b: Body, yLo: number, yHi: number, limit: number?): { Piece }
 	local nx, ny, nz, v = b.nx, b.ny, b.nz, b.v
 	local A = nx * nz
 	local total = A * ny
 	local res: { Piece } = {}
 	if b.n == 0 then return res end
 	room(total)
-	for _ = 1, 6 do -- один слом может тянуть за собой следующий
+	for step = 1, 6 do -- один слом может тянуть за собой следующий
+		local lim = (step == 1 and limit or Vox.LIMIT) * (b.hard or 1)
 		-- 1) всё, что стоит на земле
 		buffer.fill(mark, 0, 0, total)
 		local held = 0
@@ -355,7 +370,7 @@ function Vox.collapse(b: Body, yLo: number, yHi: number): { Piece }
 				fell = true
 			else
 				local mx, mz = sx / m, sz / m
-				local over = m / con > Vox.LIMIT
+				local over = m / con > lim
 				local tip = mx < ax - 0.5 or mx > bx + 0.5 or mz < az - 0.5 or mz > bz + 0.5
 				if over or (tip and m > 20) then
 					local lx, lz = mx - cxs / cn, mz - czs / cn
@@ -466,6 +481,139 @@ function Vox.load(b: Body): (number, number)
 		if mass > 0 and mass / math.max(con, 0.01) > best then best, by = mass / math.max(con, 0.01), y end
 	end
 	return best, by
+end
+
+-- ---------- луч ----------
+-- Первый кубик на пути: точка и направление в клетках, dir единичный. Отдаёт расстояние и материал.
+function Vox.ray(b: Body, px: number, py: number, pz: number, dx: number, dy: number, dz: number, dist: number): (number?, number)
+	local nx, ny, nz, v = b.nx, b.ny, b.nz, b.v
+	-- вход в коробку тела
+	local t0, t1 = 0, dist
+	for _, q in { { px, dx, nx }, { py, dy, ny }, { pz, dz, nz } } do
+		local p, d, n = q[1], q[2], q[3]
+		if math.abs(d) < 1e-9 then
+			if p < 0 or p >= n then return nil, 0 end
+		else
+			local a, c = -p / d, (n - p) / d
+			if a > c then a, c = c, a end
+			t0, t1 = math.max(t0, a), math.min(t1, c)
+		end
+	end
+	if t0 > t1 then return nil, 0 end
+	local s = t0 + 1e-4
+	local x = math.clamp(math.floor(px + dx * s), 0, nx - 1)
+	local y = math.clamp(math.floor(py + dy * s), 0, ny - 1)
+	local z = math.clamp(math.floor(pz + dz * s), 0, nz - 1)
+	local sx, sy, sz = dx > 0 and 1 or -1, dy > 0 and 1 or -1, dz > 0 and 1 or -1
+	local big = math.huge
+	local tx = math.abs(dx) > 1e-9 and (x + (dx > 0 and 1 or 0) - px) / dx or big
+	local ty = math.abs(dy) > 1e-9 and (y + (dy > 0 and 1 or 0) - py) / dy or big
+	local tz = math.abs(dz) > 1e-9 and (z + (dz > 0 and 1 or 0) - pz) / dz or big
+	local ax = math.abs(dx) > 1e-9 and 1 / math.abs(dx) or big
+	local ay = math.abs(dy) > 1e-9 and 1 / math.abs(dy) or big
+	local az = math.abs(dz) > 1e-9 and 1 / math.abs(dz) or big
+	local t = t0
+	while t <= t1 do
+		local m = r8(v, x + nx * (z + nz * y))
+		if m ~= 0 then return t, m end
+		if tx <= ty and tx <= tz then
+			x += sx t = tx tx += ax
+			if x < 0 or x >= nx then return nil, 0 end
+		elseif ty <= tz then
+			y += sy t = ty ty += ay
+			if y < 0 or y >= ny then return nil, 0 end
+		else
+			z += sz t = tz tz += az
+			if z < 0 or z >= nz then return nil, 0 end
+		end
+	end
+	return nil, 0
+end
+
+-- ---------- то же тело из клеток крупнее в k раз (вид издалека) ----------
+function Vox.coarse(b: Body, k: number): Body
+	local nx, ny, nz, v = b.nx, b.ny, b.nz, b.v
+	local o = Vox.new(math.ceil(nx / k), math.ceil(ny / k), math.ceil(nz / k), b.ground)
+	local size = buffer.len(o.v)
+	local cnt, vote = buffer.create(size * 2), buffer.create(size * 2)
+	local r16, w16 = buffer.readu16, buffer.writeu16
+	local lampA, lampZ = Vox.id.lampR, Vox.id.lampB
+	local ov, ox, oz = o.v, o.nx, o.nz
+	for y = 0, ny - 1 do
+		for z = 0, nz - 1 do
+			local row = nx * (z + nz * y)
+			local base = ox * (z // k + oz * (y // k))
+			for x = 0, nx - 1 do
+				local m = r8(v, row + x)
+				if m == 0 then continue end
+				local i = base + x // k
+				w16(cnt, i * 2, r16(cnt, i * 2) + 1)
+				local w = r16(vote, i * 2)
+				if m >= lampA and m <= lampZ then w8(ov, i, m) w16(vote, i * 2, 60000) -- огоньки видно издалека
+				elseif r8(ov, i) == m then w16(vote, i * 2, math.min(w + 1, 60000))
+				elseif w == 0 then w8(ov, i, m) w16(vote, i * 2, 1)
+				else w16(vote, i * 2, w - 1) end
+			end
+		end
+	end
+	local need = math.max(1, math.floor(k * k * k * (k >= 8 and 0.1 or 0.18)))
+	local n = 0
+	for i = 0, size - 1 do
+		if r16(cnt, i * 2) < need then w8(ov, i, 0) else n += 1 end
+	end
+	o.n = n
+	return o
+end
+
+-- поворот на четверть круга r раз (0..3)
+function Vox.turn(b: Body, r: number): Body
+	r %= 4
+	if r == 0 then return b end
+	local nx, ny, nz, v = b.nx, b.ny, b.nz, b.v
+	local o = r == 2 and Vox.new(nx, ny, nz, b.ground) or Vox.new(nz, ny, nx, b.ground)
+	local ox, oz = o.nx, o.nz
+	for y = 0, ny - 1 do
+		for z = 0, nz - 1 do
+			for x = 0, nx - 1 do
+				local m = r8(v, x + nx * (z + nz * y))
+				if m == 0 then continue end
+				local a, c
+				if r == 1 then a, c = nz - 1 - z, x elseif r == 2 then a, c = nx - 1 - x, nz - 1 - z else a, c = z, nx - 1 - x end
+				w8(o.v, a + ox * (c + oz * y), m)
+			end
+		end
+	end
+	o.n = b.n
+	return o
+end
+
+-- тело в короткую запись (сколько подряд, какой материал) и обратно: снимок для того, кто зашёл посреди боя
+function Vox.pack(b: Body): buffer
+	local v, len = b.v, buffer.len(b.v)
+	local out = buffer.create(len * 2 + 2)
+	local i, n = 0, 0
+	while i < len do
+		local m = r8(v, i)
+		local j = i + 1
+		while j < len and j - i < 255 and r8(v, j) == m do j += 1 end
+		w8(out, n, j - i) w8(out, n + 1, m)
+		n += 2
+		i = j
+	end
+	local res = buffer.create(n)
+	buffer.copy(res, 0, out, 0, n)
+	return res
+end
+function Vox.unpack(nx: number, ny: number, nz: number, s: buffer): Body
+	local b = Vox.new(nx, ny, nz)
+	local i, n = 0, 0
+	for p = 0, buffer.len(s) - 2, 2 do
+		local c, m = r8(s, p), r8(s, p + 1)
+		if m ~= 0 then buffer.fill(b.v, i, m, c) n += c end
+		i += c
+	end
+	b.n = n
+	return b
 end
 
 -- отпечаток состояния: сверка сервера и игрока

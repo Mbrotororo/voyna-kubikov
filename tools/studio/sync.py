@@ -26,10 +26,10 @@ def main():
     cache=json.load(open(cf)) if os.path.exists(cf) and "--all" not in sys.argv else {}
     sys.path.insert(0,HERE); import find_studio; sid=find_studio.get()
     env=dict(os.environ,STUDIO=sid,PYTHONIOENCODING="utf-8")
-    n=0
-    for path,(cls,src) in sorted(sc.items()):
-        h=hashlib.sha1((cls+src).encode()).hexdigest()
-        if cache.get(path)==h: continue
+    todo=[(p,c,src,hashlib.sha1((c+src).encode()).hexdigest()) for p,(c,src) in sorted(sc.items())]
+    todo=[t for t in todo if cache.get(t[0])!=t[3]]
+    def push(t):
+        path,cls,src,h=t
         eq="="*8
         while ("]"+eq+"]") in src: eq+="="
         parts=path.split("/")
@@ -41,12 +41,18 @@ if s and s.ClassName~="{cls}" then s:Destroy() s=nil end
 if not s then s=Instance.new("{cls}") s.Name=parts[#parts] s.Parent=o end
 s.Source=[{eq}[{src}]{eq}]
 return "ok "..s:GetFullName()'''
-        a=os.path.join(HERE,"args_sync.json")
+        a=os.path.join(HERE,"args_"+h[:12]+".json")
         json.dump({"code":code,"datamodel_type":"Edit"},open(a,"w",encoding="utf-8"),ensure_ascii=False)
         out=subprocess.run([sys.executable,"-I","mcp.py","call","execute_luau","@"+a],cwd=HERE,env=env,capture_output=True,text=True,encoding="utf-8").stdout
-        ok="ok " in out
-        print(("✔ " if ok else "✘ ")+path+("" if ok else " -> "+out.strip()[-300:]))
-        if ok: cache[path]=h; n+=1
+        os.remove(a)
+        return path,h,"ok " in out,out
+    n=0
+    # по одному файлу на поток: первый отдельно, чтобы папки не создались дважды
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as ex:
+        for path,h,ok,out in [push(t) for t in todo[:1]]+list(ex.map(push,todo[1:])):
+            print(("✔ " if ok else "✘ ")+path+("" if ok else " -> "+out.strip()[-300:]))
+            if ok: cache[path]=h; n+=1
     json.dump(cache,open(cf,"w"))
     print("synced",n)
 main()

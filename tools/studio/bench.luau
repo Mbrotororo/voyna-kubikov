@@ -1,6 +1,6 @@
 -- замер ядра без картинки: скорость и правильность
 local S = game.ReplicatedStorage.Shared:Clone() S.Parent = game.ServerStorage
-local Vox, Homes = require(S.Vox), require(S.Homes)
+local Vox, Homes = require(S.Vox), require(S.MapHomes)
 local out = {}
 local function P(...) local t = {...} for i, v in t do t[i] = tostring(v) end table.insert(out, table.concat(t, " ")) end
 local function ms(f) local t = os.clock() local r = f() return (os.clock() - t) * 1000, r end
@@ -10,7 +10,7 @@ local function parts(b)
 	return n
 end
 for seed = 1, 4 do
-	local t, b = ms(function() return Homes.house(seed) end)
+	local t, b = ms(function() return Homes.make("house", (seed - 1) % Homes.Count.house, 0, false) end)
 	local tm, n = ms(function() return parts(b) end)
 	local full = b.n
 	local tc0, r0 = ms(function() return Vox.collapse(b, 1, b.ny - 1) end)
@@ -19,7 +19,7 @@ for seed = 1, 4 do
 end
 -- одна дыра от снаряда: дом должен стоять
 do
-	local b = Homes.house(1)
+	local b = Homes.make("house", 0, 0, false)
 	local tb, h = ms(function() return Vox.blast(b, 20, 20, 3, 6, 11, true) end)
 	local tc, r = ms(function() return Vox.collapse(b, h.y0, h.y1) end)
 	P("снаряд в стену: выбито", h.n, string.format("%.2f мс, проверка %.2f мс", tb, tc), "упало кусков", #r, "осталось", b.n)
@@ -28,7 +28,7 @@ do
 end
 -- снаряды по одному в первый этаж, пока не рухнет
 do
-	local b = Homes.house(1)
+	local b = Homes.make("house", 0, 0, false)
 	local full, worst = b.n, 0
 	for i = 1, 40 do
 		local x = 4 + (i * 9) % (b.nx - 8)
@@ -50,7 +50,7 @@ do
 end
 -- вышка: рубим кувалдой одну сторону
 do
-	local b = Homes.tower(1)
+	local b = Homes.make("tower", 0, 0, false)
 	for i = 1, 60 do
 		local leg = i % 2 == 0 and 4 or 17
 		local h = Vox.blast(b, leg + 0.5, 5, 4 + (i // 8), 1.6, i)
@@ -63,7 +63,7 @@ do
 end
 -- одинаковость счёта
 do
-	local a, b = Homes.house(3), Homes.house(3)
+	local a, b = Homes.make("house", 2, 0, false), Homes.make("house", 2, 0, false)
 	for i = 1, 12 do for _, q in { a, b } do local h = Vox.blast(q, 8 + i * 3, 10, 5, 5, i, true) if h then Vox.collapse(q, h.y0, h.y1) end end end
 	P("два одинаковых счёта совпали:", Vox.sum(a) == Vox.sum(b), a.n, b.n)
 end
