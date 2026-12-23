@@ -356,6 +356,17 @@ local function grow(t: Tile)
 	end
 end
 
+-- убранное ломаем понемногу: каждый кадр не дольше полутора миллисекунд
+local trash: { Instance } = {}
+local function sweep()
+	local at = os.clock()
+	while #trash > 0 and os.clock() - at < 0.0015 do
+		local f = trash[#trash]
+		local list = f:GetChildren()
+		if #list <= 8 then trash[#trash] = nil f:Destroy() continue end
+		for i = 1, 8 do list[i]:Destroy() end
+	end
+end
 local function clear(t: Tile)
 	for _, p in t.parts do give(p) end
 	t.parts = {}
@@ -363,13 +374,17 @@ local function clear(t: Tile)
 	t.meshes = {}
 	if t.folder then
 		for m, key in t.plants do if trees[key] == m then trees[key] = nil end end
-		t.folder:Destroy()
+		table.insert(trash, t.folder)
+		t.folder = nil
 	end
 	if t.fine and t.hi > t.lo then
 		workspace.Terrain:FillRegion(Region3.new(V(t.x, t.lo, t.z), V(t.x + t.s, t.hi, t.z + t.s)), STEP, Enum.Material.Air)
 	end
 end
 
+-- в полёте подробный рельеф и настоящие деревья под собой не нужны: с высоты хватает сетки и карточек.
+-- Два порога, чтобы на границе высоты квадраты не строились туда и обратно
+local aloft = false
 -- какие квадраты нужны вокруг глаза
 local function choose(eye: Vector3, out: { [string]: any })
 	if rough then
@@ -379,16 +394,18 @@ local function choose(eye: Vector3, out: { [string]: any })
 		end end
 		return
 	end
+	local high = eye.Y - Ground.height(eye.X, eye.Z)
+	aloft = high > (aloft and 95 or 140)
 	local function go(x: number, z: number, s: number)
 		local dx, dz = math.max(x - eye.X, 0, eye.X - x - s), math.max(z - eye.Z, 0, eye.Z - z - s)
-		local dy = math.max(eye.Y - 500, 0) -- с самолёта мелкие квадраты не нужны
+		local dy = math.max(high - 160, 0) -- с самолёта мелкие квадраты не нужны
 		local d = sqrt(dx * dx + dz * dz + dy * dy)
 		if s > LOW and d < s * SPLIT then
 			local h = s / 2
 			go(x, z, h) go(x + h, z, h) go(x, z + h, h) go(x + h, z + h, h)
 			return
 		end
-		local fine = s == LOW and d < FINE
+		local fine = s == LOW and d < FINE and not aloft
 		out[x .. "," .. z .. "," .. s .. (fine and "f" or "")] = { x, z, s, fine, d }
 	end
 	for i = -5, 4 do for j = -5, 4 do go(i * TOP, j * TOP, TOP) end end
@@ -400,8 +417,20 @@ end
 
 local function show(t: Tile)
 	t.ready = true
+	local f = t.folder
+	if not f then return end
 	for m, key in t.plants do if Props.Broken[key] then m:Destroy() else trees[key] = m end end
-	if t.folder then t.folder.Parent = home end
+	-- сотни деревьев за один кадр дают рывок: сначала земля, потом лес порциями
+	local list = f:GetChildren()
+	if #list < 40 then f.Parent = home return end
+	local wait_ = {}
+	for _, m in list do if t.plants[m] or m:IsA("MeshPart") and not table.find(t.meshes, m) then m.Parent = nil table.insert(wait_, m) end end
+	f.Parent = home
+	for i, m in wait_ do
+		if t.folder ~= f or t.plants[m] and trees[t.plants[m]] ~= m then m:Destroy() continue end -- пока ставили, квадрат убрали или дерево свалили
+		m.Parent = f
+		if i % 12 == 0 then breathe() end
+	end
 end
 
 -- полосы дорог поверх плит, видны с любого расстояния. Сначала простые, потом их сменяет полотно с колеями и рваной обочиной
@@ -475,8 +504,10 @@ local function update()
 	local ch = me.Character
 	local root = ch and ch:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root and (root.Position - eye).Magnitude < 60 then eye = root.Position end
+	t0 = os.clock()
 	local need = {}
 	choose(eye, need)
+	breathe()
 	local todo = {}
 	for key, q in need do if not tiles[key] then table.insert(todo, { key, q }) end end
 	table.sort(todo, function(a, b) return a[2][5] < b[2][5] end)
@@ -485,14 +516,15 @@ local function update()
 		local q = it[2]
 		local t: Tile = { key = it[1], x = q[1], z = q[2], s = q[3], fine = q[4], ready = false, parts = {}, meshes = {}, plants = {}, lo = 0, hi = 0 }
 		tiles[t.key] = t
-		t0 = os.clock()
 		local good, e = pcall(grow, t)
 		if not good then
 			tiles[t.key] = nil
 			clear(t)
 			error(e)
 		end
+		breathe()
 		show(t)
+		breathe()
 		-- убрать старые квадраты, вместо которых всё уже построено
 		for key, o in tiles do
 			if need[key] or not hits(o, t.x, t.z, t.s) then continue end
@@ -503,13 +535,15 @@ local function update()
 			if ok then
 				tiles[key] = nil
 				clear(o)
+				breathe()
 			end
 		end
+		breathe()
 		-- ушли далеко, пока строили: выбрать квадраты заново
 		if (workspace.CurrentCamera.CFrame.Position - at).Magnitude > 260 then return end
 	end
 	-- лишнее, что осталось от прошлого выбора
-	for key, o in tiles do if not need[key] then tiles[key] = nil clear(o) end end
+	for key, o in tiles do if not need[key] then tiles[key] = nil clear(o) breathe() end end
 end
 
 -- ---------- трава, папоротник, кусты, пни рядом с игроком ----------
@@ -596,7 +630,7 @@ local function sow(eye: Vector3)
 	for k, p in patches do
 		if not want[k] then
 			patches[k] = nil
-			p.f:Destroy()
+			table.insert(trash, p.f)
 		end
 	end
 	local best, bk = nil, ""
@@ -694,6 +728,7 @@ end
 function Land.start()
 	Map.ready()
 	home = Instance.new("Folder") home.Name = "Карта" home.Parent = workspace
+	Run.Heartbeat:Connect(sweep)
 	for _, k in Ground.Paint[Ground.kind] do pcall(function() workspace.Terrain:SetMaterialColor(k[1], k[2]) end) end
 	lay()
 	task.spawn(function()
@@ -713,6 +748,7 @@ function Land.start()
 		while true do
 			local p = workspace.CurrentCamera.CFrame.Position
 			if (p - last).Magnitude > 24 then
+				if (p - last).Magnitude > 600 then BUDGET = calm * 2.6 end -- игрока перенесли (вход в бой, возрождение): земля нужна сразу
 				last = p
 				local ok, e = pcall(update)
 				if not ok then warn("[MapLand] " .. tostring(e)) end
