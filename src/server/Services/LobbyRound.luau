@@ -1,7 +1,7 @@
 -- Ход боя. Кто-то встал в кольцо: пошёл отсчёт, люди собираются на своих базах. Потом бой на время, итог, и все возвращаются в начальную комнату.
 -- Пока бой не начался, атрибут Hold у workspace: оружие и моторы молчат, за стены базы не выйти. Что сейчас идёт, видно в атрибутах workspace:
 -- Phase "idle" никого, "count" отсчёт, "fight" бой, "end" итог; PhaseAt серверное время конца; Red, Blue счёт; Won кто победил.
--- Режимов пока нет: победа по числу убийств. Другой режим меняет Round.points и Round.stop. В Studio без отсчёта: признак NoRound у ReplicatedStorage.
+-- За что бой, сколько он идёт и кто победил, решает LobbyMode. В Studio без отсчёта: признак NoRound у ReplicatedStorage.
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
@@ -10,12 +10,16 @@ local Lobby = require(script.Parent.Lobby)
 local Base = require(script.Parent.Base)
 local Machine = require(script.Parent.Machine)
 local Score = require(script.Parent.GunScore)
+local Mode = require(script.Parent.LobbyMode)
+local Shop = require(script.Parent.Shop)
 local studio = Run:IsStudio()
-local Round = { order = 66, COUNT = studio and 20 or 60, SHORT = 20, FULL = 8, FIGHT = 900, END = 9 }
+local Round = { order = 66, COUNT = studio and 20 or 60, SHORT = 20, FULL = 8, END = 12, STAY = 180 } -- STAY: столько секунд надо пробыть в бою, чтобы получить награду за итог
+local World = require(script.Parent.World) :: any
 local V, CF = Vector3.new, CFrame.new
+local long = 0 -- сколько идёт этот бой
 local phase = "idle"
 local walls: { BasePart } = {}
-local points = { red = 0, blue = 0 }
+local since: { [Player]: number } = {} -- когда вошёл в бой
 
 local function now(): number return workspace:GetServerTimeNow() end
 local function set(p: string, sec: number?)
@@ -27,15 +31,16 @@ local function set(p: string, sec: number?)
 	for _, w in walls do w.CanCollide = hold end
 end
 local function left(): number return (workspace:GetAttribute("PhaseAt") or 0) - now() end
-function Round.points(side: string, n: number)
-	if phase ~= "fight" or points[side] == nil then return end
-	points[side] += n
-	workspace:SetAttribute(side == "red" and "Red" or "Blue", points[side])
-end
 -- закончить бой сейчас: won "red", "blue" или nil, если ничья
 function Round.stop(won: string?)
 	if phase ~= "fight" then return end
-	for _, p in Players:GetPlayers() do if won and p:GetAttribute("Side") == won then Score.win(p) end end
+	for _, p in Players:GetPlayers() do
+		local s = p:GetAttribute("Side")
+		if not s then continue end
+		if s == won then Score.win(p) end
+		if os.clock() - (since[p] or 1e9) >= math.min(Round.STAY, long * 0.8) then Shop.earn(p, s == won and "win" or "loss") end
+	end
+	Mode.stop(won)
 	workspace:SetAttribute("Won", won or "none")
 	set("end", Round.END)
 end
@@ -51,11 +56,12 @@ local function clear()
 		for _, l in { "head", "body", "larm", "rarm", "lleg", "rleg" } do if c:GetAttribute("w_" .. l) then p:LoadCharacter() c = nil break end end -- раненый выходит целым
 		if c then h.Health = h.MaxHealth if c:GetAttribute("Hangar") then c:SetAttribute("Hall", true) c:SetAttribute("Side", nil) else task.spawn(Lobby.put, p, c) end end
 	end
-	points.red, points.blue = 0, 0
+	Mode.done()
 	workspace:SetAttribute("Red", 0) workspace:SetAttribute("Blue", 0) workspace:SetAttribute("Won", nil)
-	-- карту в целый вид возвращает напарник: World.reset
-	local World = require(script.Parent.World) :: any
-	if World.reset then task.spawn(World.reset) end
+	-- карта к новому бою снова целая. Люди к этому мигу уже в зале
+	task.wait(0.5)
+	World.reset()
+	Base.heal()
 end
 -- стены вокруг базы и полосы на время сбора: людей держат, пули и камера их не видят
 local function fence()
@@ -74,31 +80,33 @@ function Round.start()
 	fence()
 	set("idle")
 	Lobby.shut = function() return phase == "end" end
-	-- убитый враг: очко стороне
-	local function man(m: Instance)
-		local h = m:FindFirstChildOfClass("Humanoid") or m:WaitForChild("Humanoid", 5) :: Humanoid?
-		if h then (h :: Humanoid).Died:Once(function() local s = m:GetAttribute("Side") if s == "red" then Round.points("blue", 1) elseif s == "blue" then Round.points("red", 1) end end) end
+	Players.PlayerRemoving:Connect(function(p) since[p] = nil end)
+	local function fight()
+		Score.round()
+		long = Mode.begin()
+		set("fight", long)
+		for p in since do since[p] = os.clock() end
 	end
-	for _, m in CS:GetTagged("Man") do task.spawn(man, m) end
-	CS:GetInstanceAddedSignal("Man"):Connect(man)
 	task.spawn(function()
 		while true do
-			task.wait(0.25)
+			local dt = task.wait(0.25)
+			for _, p in Players:GetPlayers() do if not p:GetAttribute("Side") then since[p] = nil elseif not since[p] then since[p] = os.clock() end end
 			local r, b = Lobby.count("red"), Lobby.count("blue")
 			local n = r + b
 			if RS:GetAttribute("NoRound") then if phase ~= "fight" then set("fight", 86400) end continue end
 			if phase == "idle" then
-				if n > 0 then set("count", Round.COUNT) end
+				if n > 0 then Mode.pick() set("count", Round.COUNT) end
 			elseif phase == "count" then
-				if n == 0 then set("idle") continue end
+				if n == 0 then Mode.done() set("idle") continue end
 				-- больше половины всех на сервере уже выбрали сторону и есть обе: ждать нечего
 				local all = #Players:GetPlayers()
 				if n >= all and r > 0 and b > 0 and left() > Round.SHORT then set("count", Round.SHORT) end
 				if n >= 50 and left() > Round.FULL then set("count", Round.FULL) end
-				if left() <= 0 then Score.round() set("fight", Round.FIGHT) end
+				if left() <= 0 then fight() end
 			elseif phase == "fight" then
 				if n == 0 then clear() set("idle") continue end
-				if left() <= 0 then Round.stop(points.red > points.blue and "red" or points.blue > points.red and "blue" or nil) end
+				local won = Mode.step(dt)
+				if won then Round.stop(won) elseif left() <= 0 then Round.stop(Mode.judge()) end
 			elseif phase == "end" then
 				if left() <= 0 then clear() set("idle") end
 			end

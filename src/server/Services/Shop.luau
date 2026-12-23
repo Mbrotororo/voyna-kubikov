@@ -33,7 +33,8 @@ local function give(p: Player, id: string)
 end
 -- награда: жетоны и опыт. Копятся полсекунды, чтобы не слать по одной
 local wait: { [Player]: any } = {}
-function Shop.earn(p: Player?, why: string)
+-- n: сколько раз по столько же
+function Shop.earn(p: Player?, why: string, n: number?)
 	local d, r = p and Profile.of(p), Goods.Pay[why]
 	if not p or not d or not r then return end
 	local w = wait[p]
@@ -49,10 +50,11 @@ function Shop.earn(p: Player?, why: string)
 			ev:FireClient(p, "earn", w.c, w.x, w.why, now > was and now or nil)
 		end)
 	end
-	w.c += r[1] w.x += r[2]
+	n = n or 1
+	w.c += r[1] * n w.x += r[2] * n
 	-- опыт самой вещи: столько же, но копится отдельно на каждой
 	local it = Shop.using and Shop.using(p)
-	if it and Goods.By[it] and #Ups.list(it) > 0 then d.ix[it] = (d.ix[it] or 0) + r[2] p:SetAttribute("ix_" .. it, d.ix[it]) end
+	if it and Goods.By[it] and #Ups.list(it) > 0 then d.ix[it] = (d.ix[it] or 0) + r[2] * n p:SetAttribute("ix_" .. it, d.ix[it]) end
 	if r[1] >= (Goods.Pay[w.why][1]) then w.why = why end
 end
 -- одна единица из запаса; нет запаса: false
@@ -183,6 +185,8 @@ function Shop.start()
 		elseif what == "hangar" and Shop.hangar then Shop.hangar(p, a == true)
 		elseif what == "slot" then -- положить вещь b в ячейку a
 			if type(a) ~= "number" or a % 1 ~= 0 or a < 1 or a > Belt.N or type(b) ~= "string" or not Guns.By[b] or not Shop.owns(p, b) then return end
+			local c = p.Character
+			if Shop.here and not Shop.here(p) and not (c and c:GetAttribute("Hangar")) then ev:FireClient(p, "buy", "far", b) return end
 			d.slots = table.concat(Belt.put(Belt.of(p), a, b), ",")
 			p:SetAttribute("slots", d.slots)
 		elseif what == "keys" then -- свои клавиши игрока

@@ -13,6 +13,7 @@ local D = require(script.Parent.MachineDrive)
 local Ray = require(script.Parent.GunRay)
 local Radar = require(script.Parent.MachineRadar)
 local Atom = require(script.Parent.MachineAtom)
+local Points = require(script.Parent.MenuPoints)
 local Compass = { order = 74, SEE = 1200, FOOT = 300, HOLD = 3 } -- метры: до скольки видно технику и пехоту; секунды: сколько метка живёт, когда враг спрятался
 local C3, V2, U = Color3.fromRGB, Vector2.new, UDim2.fromOffset
 local MID = V2(0.5, 0.5)
@@ -102,7 +103,7 @@ function Compass.start()
 	local own = sign(dock, 12) own.Position = U(W / 2, W / 2) own.ImageColor3 = PALE own.Visible = true
 	local pool, sweep = {}, 0
 	local mates, matesAt = {}, 0
-	local signs = {}
+	local signs, goals = {}, {}
 	Run:BindToRenderStep("compass", Enum.RenderPriority.Camera.Value + 6, function(dt)
 		local ch = me.Character
 		local on = ch ~= nil and me:GetAttribute("Side") ~= nil and not me:GetAttribute("Hangar") and not ch:GetAttribute("Hangar") and not ch:GetAttribute("Hall")
@@ -151,6 +152,19 @@ function Compass.start()
 		if os.clock() > matesAt then matesAt = os.clock() + 0.3 mates = friends() end
 		for _, e in mates do if not e.m or not e.m.dead then mark(e, BLUE, false) end end
 		for _, e in Compass.list() do if not e.m or not Atom.foe(e.m) then mark(e, RED, true) end end
+		-- цели боя: маленькие щиты, дальние у края
+		local seen = {}
+		for _, q in Points.List do
+			local b = goals[q.id]
+			if not b then b = Points.badge(dock, 23, q.id) b.f.ZIndex = 5 goals[q.id] = b end
+			seen[q.id] = true
+			b.set(q)
+			local dx, dz = q.at.X - from.X, q.at.Z - from.Z
+			local a = math.atan2(dx, -dz) - head
+			local r = NEAR + math.sqrt(math.min(math.sqrt(dx * dx + dz * dz) / Cat.M / far, 1)) * (EDGE + 2 - NEAR)
+			b.f.Position = U(W / 2 + math.sin(a) * r, W / 2 - math.cos(a) * r)
+		end
+		for id, b in goals do if not seen[id] then b.f:Destroy() goals[id] = nil end end
 		-- самолёты с ядерной бомбой: знак виден с любого расстояния
 		local bombs = 0
 		for _, q in MW.All do

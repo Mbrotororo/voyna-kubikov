@@ -4,6 +4,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
 local Tween = game:GetService("TweenService")
 local Ui = require(script.Parent.Ui)
+local Goods = require(RS.Shared.Goods) :: any
 local Round = { order = 75 }
 local me = Players.LocalPlayer
 local C, C3 = Ui.C, Color3.fromRGB
@@ -12,7 +13,8 @@ local function left(): number return math.max(0, (workspace:GetAttribute("PhaseA
 local function clock(s: number): string s = math.ceil(s) return string.format("%d:%02d", s // 60, s % 60) end
 -- табло в комнате: слева слова, справа время. g: SurfaceGui 632 на 140
 function Round.board(g: Instance)
-	local word = Ui.text(g, "", 34, 34, 330, 72, { max = 60, left = true, heavy = true, color = C.bone, line = 0 })
+	local word = Ui.text(g, "", 34, 14, 330, 66, { max = 56, left = true, heavy = true, color = C.bone, line = 0 })
+	local name = Ui.text(g, "", 34, 82, 330, 42, { max = 34, left = true, color = C.dim, line = 0 })
 	local time_ = Ui.text(g, "", 372, 10, 230, 120, { max = 112, right = true, heavy = true, color = C.amber, line = 0 })
 	local wide = Ui.text(g, "", 24, 28, 584, 84, { max = 66, heavy = true, color = C.amber, line = 0 })
 	return function()
@@ -22,6 +24,7 @@ function Round.board(g: Instance)
 		wide.Text = on and "" or p == "end" and "БОЙ ОКОНЧЕН" or p == "fight" and "ИДЁТ БОЙ" or "ЖДЁМ ИГРОКОВ"
 		word.Text = on and (p == "count" and "ДО БОЯ" or "ИДЁТ БОЙ") or ""
 		time_.Text = on and clock(t) or ""
+		name.Text = on and workspace:GetAttribute("Mode") or ""
 		time_.TextColor3 = p == "count" and t < 10 and (t % 1 > 0.5 and C.red or C.amber) or C.amber
 	end
 end
@@ -44,12 +47,19 @@ local function half(top: Instance, s: number, col: Color3)
 	bar.AnchorPoint, bar.Position, bar.Size, bar.Parent = Vector2.new(s < 0 and 0 or 1, 0), UDim2.fromOffset(s < 0 and 76 or 424, 63), UDim2.fromOffset(0, 5), top
 	local hi = Instance.new("Frame") hi.BackgroundColor3, hi.BackgroundTransparency, hi.BorderSizePixel, hi.ZIndex = Color3.new(1, 1, 1), 0.45, 0, 4
 	hi.Size, hi.Parent = UDim2.new(1, 0, 0, 1), bar
-	local was = -1
-	return function(n: number, k: number)
-		Tween:Create(bar, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(100 * math.clamp(k, 0, 1), 5) }):Play()
-		if n == was then return end
-		if was >= 0 then Ui.pop(num, 1.5) flash.BackgroundTransparency = 0.35 Tween:Create(flash, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play() end
-		was = n num.Text = tostring(n)
+	local was, shown, wide, last = -1, 0, -1, 0
+	-- n: число, k: доля полоски, id: режим боя. Хп базы сбегает плавно, вспышка не чаще двух раз в секунду
+	return function(n: number, k: number, id: string?)
+		local w = math.floor(100 * math.clamp(k, 0, 1) + 0.5)
+		if w ~= wide then wide = w Tween:Create(bar, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(w, 5) }):Play() end
+		if n ~= was then
+			local calm = id == "flag" or id == "points" -- там число растёт каждую секунду
+			if was >= 0 and not calm and os.clock() - last > 0.5 then last = os.clock() Ui.pop(num, 1.35) flash.BackgroundTransparency = 0.35 Tween:Create(flash, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play() end
+			if was < 0 or id ~= "base" then shown = n end
+			was = n
+		end
+		if shown ~= n then shown = math.abs(shown - n) < 12 and n or shown + (n - shown) * 0.35 end
+		num.Text = id == "flag" and math.floor(shown) .. "%" or Goods.num(shown)
 	end
 end
 function Round.start()
@@ -79,16 +89,32 @@ function Round.start()
 		task.delay(0.35, Ui.pop, mt, 1.6)
 		task.delay(sec - 0.35, function() if os.clock() >= midAt - 0.5 then Tween:Create(mid, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 0, -240) }):Play() end end)
 	end
+	local function mode(): string? return workspace:GetAttribute("ModeId") end
+	-- что делать в этом бою
+	local function goal(): string
+		local id = mode()
+		return id == "base" and (me:GetAttribute("Side") == "red" and "Снеси базу Синих" or "Снеси базу Красных") or id == "flag" and "Подними свой флаг в центре карты" or id == "points" and "Захвати точки A, B, C" or ""
+	end
+	local function brief() -- вошёл в бой: какой сегодня режим
+		local p = workspace:GetAttribute("Phase")
+		if me:GetAttribute("Side") and mode() and (p == "count" or p == "fight") then say(workspace:GetAttribute("Mode") or "", goal(), me:GetAttribute("Side") == "red" and "banner_r" or "banner_b", 5) end
+	end
+	me:GetAttributeChangedSignal("Side"):Connect(function() task.delay(1.2, brief) end)
+	local function result(): string
+		local r, b, id = workspace:GetAttribute("Red") or 0, workspace:GetAttribute("Blue") or 0, mode()
+		if id == "flag" then return string.format("Красные %d%%, Синие %d%%", r, b) end
+		return (id == "base" and "У баз осталось: Красные " or "Красные ") .. Goods.num(r) .. ", Синие " .. Goods.num(b)
+	end
 	local was
 	local function change()
 		local p = workspace:GetAttribute("Phase")
 		if p == was then return end
 		local mine = me:GetAttribute("Side")
 		local art = mine == "red" and "banner_r" or "banner_b"
-		if mine and p == "fight" and was == "count" then say("Бой начался", mine == "red" and "Ты за Красных" or "Ты за Синих", art, 4.5) end
+		if mine and p == "fight" and was == "count" then say("Бой начался", goal(), art, 4.5) end
 		if mine and p == "end" then
 			local w = workspace:GetAttribute("Won")
-			say(w == "none" and "Ничья" or w == mine and "Победа" or "Поражение", string.format("Красные %d, Синие %d", workspace:GetAttribute("Red") or 0, workspace:GetAttribute("Blue") or 0), w == mine and art or "banner_n", 8)
+			say(w == "none" and "Ничья" or w == mine and "Победа" or "Поражение", result(), w == mine and art or "banner_n", 8)
 		end
 		if p == "idle" then midAt = 0 end
 		was = p
@@ -104,7 +130,7 @@ function Round.start()
 		if acc < 0.1 then return end
 		acc = 0
 		local ch = me.Character
-		local out = ch ~= nil and me:GetAttribute("Side") ~= nil and not ch:GetAttribute("Hall") and not ch:GetAttribute("Hangar")
+		local out = ch ~= nil and me:GetAttribute("Side") ~= nil and not ch:GetAttribute("Hall") and (not ch:GetAttribute("Hangar") or me:GetAttribute("Shop") == true)
 		local p, t = workspace:GetAttribute("Phase"), left()
 		mid.Visible = out and now < midAt
 		top.Visible = out and not mid.Visible and (p == "count" or p == "fight" and t < 36000)
@@ -117,8 +143,9 @@ function Round.start()
 		if t < 10 and math.ceil(t) ~= last then last = math.ceil(t) Ui.pop(tt, 1.25) end
 		local r, b = workspace:GetAttribute("Red") or 0, workspace:GetAttribute("Blue") or 0
 		if wait_ then r, b = count("red"), count("blue") end
-		local m = math.max(r, b, wait_ and 25 or 10) -- полоска: до боя сколько мест занято, в бою кто впереди
-		red(r, r / m) blue(b, b / m)
+		local m = math.max(wait_ and 25 or workspace:GetAttribute("Full") or 10, 1) -- полоска: до боя сколько мест занято, в бою сколько осталось до победы
+		local id = not wait_ and mode() or nil
+		red(r, r / m, id) blue(b, b / m, id)
 	end)
 end
 return Round

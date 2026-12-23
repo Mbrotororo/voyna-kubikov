@@ -12,7 +12,7 @@ local function weapons(p, n, word) local r = {} for i = 1, n do table.insert(r, 
 local function join(...) local r = {} for _, l in { ... } do for _, q in l do table.insert(r, q) end end return r end
 -- раздел: приставка, имя, действия { id, имя, клавиша по умолчанию }, мышь: { чувствительность, можно ли перевернуть }
 Keys.Groups = {
-	{ id = "", name = "Общее", list = { { "use", "Сесть, выйти, прыгнуть", "E" }, { "hangar", "Ангар", "H" }, { "sight", "Свой прицел", "B" }, { "keys", "Управление", "P" } } },
+	{ id = "", name = "Общее", list = { { "use", "Сесть, выйти, прыгнуть", "E" }, { "hangar", "Магазин и ангар", "H" }, { "sight", "Свой прицел", "B" }, { "keys", "Управление", "P" } } },
 	{ id = "g_", name = "Боец", mouse = true, list = join({ { "g_fwd", "Вперёд", "W" }, { "g_back", "Назад", "S" }, { "g_left", "Влево", "A" }, { "g_right", "Вправо", "D" }, { "g_jump", "Прыжок", "Space" }, { "g_fire", "Огонь", "MouseButton1" }, { "g_aim", "Прицелиться", "MouseButton2" }, { "g_reload", "Перезарядка", "R" }, { "g_run", "Бег", "LeftShift" }, }, weapons("g_", 6, "Ячейка")) },
 	{ id = "t_", name = "Танки и БТР", mouse = true, flip = true, list = join({ { "t_fwd", "Вперёд", "W" }, { "t_back", "Назад", "S" }, { "t_left", "Влево", "A" }, { "t_right", "Вправо", "D" }, { "t_brake", "Тормоз", "LeftControl" }, { "t_fix", "Ремонт", "R" }, { "t_seat", "Пересесть", "F" },
 		{ "t_fire", "Пушка", "MouseButton1" }, { "t_second", "Пулемёт у пушки", "Space" }, { "t_lock", "Осмотреться, башня стоит", "MouseButton2" }, { "t_aim", "Прицел", "LeftShift" }, { "t_heat", "Тепловизор", "N" } }, weapons("t_", 4, "Снаряд"), { { "t_lu", "Прицел вверх", "Up" }, { "t_ld", "Прицел вниз", "Down" }, { "t_ll", "Прицел влево", "Left" }, { "t_lr", "Прицел вправо", "Right" } }) },

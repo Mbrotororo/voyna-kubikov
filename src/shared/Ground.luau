@@ -308,6 +308,11 @@ function Ground.dig(x: number, z: number, r: number, d: number): boolean
 	return true
 end
 
+-- новый бой: ни одной воронки
+function Ground.heal()
+	table.clear(Ground.Holes) table.clear(Ground.Ash) table.clear(holes)
+end
+
 -- чем покрыта точка: ключ из Ground.Paint. slope: на сколько стадов земля поднимается за стад
 Ground.ASH = 4.4 -- до скольких радиусов воронки тянется гарь
 function Ground.cover(x: number, z: number, h: number, slope: number): string

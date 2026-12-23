@@ -1,7 +1,7 @@
 #!/bin/bash
 # Черновой лист видов одной машины: look.sh ФАЙЛ ВИД a b c [draft]  -> shots/_mm_ВИД.jpg
 cd "$(dirname "$0")/../.."; f=$1; k=$2; shift 2
-"/c/Program Files/Blender Foundation/Blender 4.5/blender.exe" -b --factory-startup -P tools/machines/build.py -- $f shot $k $* 2>&1 | grep -i "error\|Trace\|line \|ДЕТАЛИ" | tail -12
+bash tools/machines/bl.sh build.py $f shot $k $* | grep -i "error\|Trace\|line \|ДЕТАЛИ" | tail -12
 python -I - $k $* <<'P'
 import sys, os
 from PIL import Image

@@ -36,6 +36,7 @@ function Go.hangar(p: Player, on: boolean): boolean
 	if not c then return false end
 	if on then
 		if c:GetAttribute("In") or c:GetAttribute("Hangar") then return false end
+		if Base.On and not c:GetAttribute("Hall") and not Run:IsStudio() then return false end -- в бою ангара нет, там магазин на базе
 		if h.Health < h.MaxHealth and not Run:IsStudio() then return false end -- раненым из боя не уйти
 		c:SetAttribute("Hangar", true)
 		from[p] = c:GetAttribute("Hall") and r.CFrame or nil
@@ -58,6 +59,7 @@ function Go.start()
 	if Machine.nuke then Machine.nuke.spent = spent end
 	Machine.onDead = function(m) if m.flew then spent(m) end end
 	Shop.hangar = Go.hangar
+	Shop.here = Base.here
 	-- на чём игрок сейчас воюет: туда и идёт опыт прокачки
 	Shop.using = function(p: Player): string?
 		local c = p.Character
@@ -71,6 +73,7 @@ function Go.start()
 		if was and os.clock() - was.t < (Run:IsStudio() and 1 or 25) then return "wait" end
 		local c = man(p)
 		if not c or c:GetAttribute("In") or c:GetAttribute("Hall") then return "no" end
+		if not c:GetAttribute("Hangar") and not Base.here(p) then return "far" end
 		local side = Base.side(p)
 		if Base.On and Cat.By[kind].air and not Base.spot(side, Cat.By[kind].kind, Cat.By[kind].big) then return "busy" end -- полоса занята
 		-- у каждого одна машина: прежняя пустая уезжает

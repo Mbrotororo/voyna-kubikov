@@ -204,7 +204,19 @@ def k_atom():  # везёт ядерную бомбу: стальной круг
     for k in range(3):
         a0 = -pi / 2 + k * 2 * pi / 3 - pi / 6; o = [(math.cos(a0 + pi / 3 * i / 14) * 1.2, .1 + math.sin(a0 + pi / 3 * i / 14) * 1.2) for i in range(15)] + [(math.cos(a0 + pi / 3 * (1 - i / 8)) * .42, .1 + math.sin(a0 + pi / 3 * (1 - i / 8)) * .42) for i in range(9)]
         pz("gold", o, .2, .14, .03)
-SIGNS = dict(dog=(k_dog, 4.7), lock=(k_lock, 3.7), rank=(k_rank, 3.4), atom=(k_atom, 3.5))
+def k_pt(a, b, rim="bare"):  # щит точки захвата: ничья (сталь), Красные, Синие. Буква или флажок кладутся сверху
+    def f():
+        PAL.update(gold=((206, 150, 58), .3, .95, (250, 214, 132), .7)); paints(0); c, k = (0, .12), 2.5
+        sh = lambda q: [(c[0] + x * q * k, c[1] + y * q * k) for x, y in ((-.5, .46), (-.26, .5), (0, .6), (.26, .5), (.5, .46), (.52, .0), (.4, -.36), (0, -.68), (-.4, -.36), (-.52, .0))][::-1]
+        pz("armord", sh(1.12), .1, .16, .07); pz(rim, sh(1.04), .2, .14, .08, 3); pz(b, sh(.86), .27, .09, .02); pz(a, sh(.78), .3, .08, .05)
+    return f
+def k_ptf():  # золотой флажок для точки в центре
+    PAL.update(gold=((206, 150, 58), .3, .95, (250, 214, 132), .7)); paints(0)
+    tube("p", "gold", [(-.62, -1.05, .5), (-.62, 1.2, .5)], .075, 14); ball("p", "gold", V((-.62, 1.28, .5)), .13, 20)
+    top = [(-.56 + 1.35 * i / 14, 1.05 + .11 * math.sin(i / 14 * 6.6)) for i in range(15)]; low = [(x, y - .88) for x, y in top]
+    pz("gold", (top + low[::-1])[::-1], .46, .1, .03)
+SIGNS = dict(dog=(k_dog, 4.7), lock=(k_lock, 3.7), rank=(k_rank, 3.4), atom=(k_atom, 3.5),
+    pt_n=(k_pt("armor", "gun"), 3.95), pt_r=(k_pt("enamr", "enamrd", "gold"), 3.95), pt_b=(k_pt("enamb", "enambd", "gold"), 3.95), pt_f=(k_ptf, 3.0))
 def sign(n): reset(); SIGNS[n][0](); full(); studio(); shot("k_" + n, (0, -.25, 1), 200, 200, SIGNS[n][1], (0, .1, 0))
 
 # ---------- модули и экипаж (на схеме машины, вид сверху) ----------

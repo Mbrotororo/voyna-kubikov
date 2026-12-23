@@ -49,6 +49,18 @@ function Ui.hang(gui, ax, ay, dx, dy, w, h)
 	f.Destroying:Connect(function() c:Disconnect() end)
 	return f
 end
+-- блок посередине сверху под плашкой счёта. y: отступ. Ui.place меняет его. Появился ряд точек захвата: Ui.lower опускает все блоки сразу
+local unders, low = {}, 0
+local function put(f) f.Position = UDim2.new(0.5, 0, 0, (unders[f] + low) * k()) end
+function Ui.under(gui, y, w, h)
+	local f = Ui.dock(gui, 0.5, 0, 0, y, w, h)
+	unders[f] = y put(f)
+	f.Destroying:Connect(function() unders[f] = nil end)
+	return f
+end
+function Ui.place(f, y: number) unders[f] = y put(f) end
+function Ui.lower(px: number) if low ~= px then low = px for f in unders do put(f) end end end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function() for f in unders do put(f) end end)
 function Ui.box(parent, x, y, w, h, p: any?)
 	local f = new("Frame", parent, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundTransparency = 1, BorderSizePixel = 0 })
 	for a, b in p or {} do f[a] = b end

@@ -284,7 +284,7 @@ function Hud.start()
 	local ht = Ui.text(hint, "", 68, 17, 200, 29, { max = 21, left = true, z = 2 })
 	hint.Visible = false
 	-- ремонт
-	local fix = Ui.dock(gui, 0.5, 0, 0, 104, 320, 96)
+	local fix = Ui.under(gui, 106, 320, 96)
 	Ui.plate(fix, "feed", 15, 0, 290, 63)
 	local ft = Ui.text(fix, "", 36, 17, 248, 29, { max = 21, z = 2 })
 	local _, setFix = Ui.bar(fix, 15, 68, 290, 21)

@@ -73,6 +73,7 @@ function Base.dug(x: number, z: number, r: number, on: boolean)
 	if on and home then for _, p in home:GetDescendants() do if p:IsA("BasePart") and (p.Position - V(x, p.Position.Y, z)).Magnitude < r * 1.05 then hid[p] = p.Parent :: Instance end end for p in hid do p.Parent = nil end
 	elseif not on then for p, f in hid do if (p :: BasePart).Position and ((p :: BasePart).Position - V(x, (p :: BasePart).Position.Y, z)).Magnitude < r * 1.05 then p.Parent = f hid[p] = nil end end end
 end
+function Base.heal() for p, f in hid do p.Parent = f hid[p] = nil end end -- новый бой: разметка снова на месте
 local function busy(at: Vector3, r: number): boolean
 	if Ground.pit(at.X, at.Z) < -1.2 then return true end -- воронка
 	for _, m in Machine.All do if (m.cf.Position - at).Magnitude < r + (m.c.big and 70 or 0) then return true end end
@@ -103,6 +104,16 @@ function Base.home(m): boolean
 	if not Base.On or not Base.At[m.side] then return false end
 	local l = Base.At[m.side]:PointToObjectSpace(m.cf.Position)
 	return l.Z > -400 and l.Z < 270 and math.abs(l.X) < (m.c.air and 1330 or 420) and l.Y < 60
+end
+-- игрок у себя на базе или в зале: только там работает магазин
+function Base.here(p: Player): boolean
+	local c = p.Character
+	local r = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not Base.On or c and c:GetAttribute("Hall") then return true end
+	local b = Map.Bases[Base.side(p)]
+	if not r or not b then return false end
+	local d = r.Position - b.at
+	return math.abs(d.X) < 440 and math.abs(d.Z) < 450
 end
 function Base.spot(side: string, kind: string?, big: boolean?): CFrame?
 	if not Base.On then return nil end

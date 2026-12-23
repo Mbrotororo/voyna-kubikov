@@ -162,7 +162,7 @@ function World.blast(pos: Vector3, r: number, burn: boolean, skip: number?): num
 				if heap.n > 0 then soon[nid] = fresh end
 				if p.body.n > 1500 then task.delay(World.FALL * 0.8, function() hurt(o, p) crush(o, p) end) end
 				task.delay(World.FALL, function()
-					if soon[nid] then soon[nid] = nil place(fresh) end
+					if soon[nid] == fresh then soon[nid] = nil place(fresh) end
 				end)
 			end
 		end
@@ -202,6 +202,21 @@ end
 -- большая воронка (ядерная бомба). d < 0: засыпать такую же обратно
 function World.crater(x: number, z: number, r: number, d: number)
 	if Ground.dig(x, z, r, d) then send({ 0, "h", x, z, r, d }) end
+end
+-- новый бой: дома, лес и земля снова целые. Зовёт LobbyRound, когда все вернулись в зал
+World.Epoch = 0
+function World.reset()
+	World.Epoch += 1
+	table.clear(soon) table.clear(treeHurt) table.clear(dead) table.clear(Props.Broken)
+	Ground.heal()
+	for id in table.clone(objs) do if id >= Map.FirstFree then drop(id) end end
+	for _, it in Map.Items do
+		local o = objs[it.id]
+		if o and not o.changed then continue end
+		if o then grid:remove(it.id) end
+		place({ id = it.id, b = lazy(it), at = it.at, size = it.size, item = it, changed = false })
+	end
+	send({ 0, "r" })
 end
 -- лес в кольце от r0 до r1 вокруг точки ложится весь или частью (share). few: сколько стволов падает на глазах, остальные просто исчезают
 function World.level(pos: Vector3, r0: number, r1: number, share: number, few: number)

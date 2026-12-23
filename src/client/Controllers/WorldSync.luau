@@ -102,6 +102,20 @@ function ops.h(rec)
 	if r > 100 and d > 0 then Land.burn(x, z, r * 4.2) end -- воронка от ядерной: леса вокруг нет
 end
 
+-- новый бой: всё снова целое
+function ops.r()
+	table.clear(waiting) table.clear(Props.Broken)
+	Ground.heal()
+	for id in table.clone(View.Objs) do if id >= Map.FirstFree then View.remove(id) end end
+	for _, it in Map.Items do
+		local o = View.Objs[it.id]
+		if o and not o.changed then continue end
+		if o then View.remove(it.id) end
+		View.add(it.id, function() return Homes.make(it.kind, it.var, it.rot, Map.white) end, it.at, it.size, Homes.name(it.kind, it.var, Map.white), it.rot)
+	end
+	Land.reset()
+end
+
 -- вспышка
 function ops.x(rec) Fall.boom(rec[3], rec[4]) end
 

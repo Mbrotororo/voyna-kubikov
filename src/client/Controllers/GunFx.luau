@@ -359,7 +359,7 @@ function Fx.start()
 		local VV = require(script.Parent.VoxView)
 		op.OnClientEvent:Connect(function(rec)
 			local o = VV.Objs[rec[1]]
-			if not o then return end
+			if not o or type(rec[2]) ~= "number" or not rec[5] then return end
 			local q, r = o.at + V(rec[2], rec[3], rec[4]), rec[5] + 1.4
 			for _, l in { holes, blots } do for _, p in l do if (p.Position - q).Magnitude < r then p.CFrame = FAR end end end
 		end)

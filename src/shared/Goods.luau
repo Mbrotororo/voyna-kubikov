@@ -21,7 +21,8 @@ function Goods.rank(xp: number): (number, number)
 	return n, b and (xp - a[1]) / (b[1] - a[1]) or 1
 end
 -- награды: жетоны и опыт
-Goods.Pay = { man = { 100, 100 }, head = { 130, 130 }, machine = { 300, 300 }, module = { 40, 40 }, heal = { 25, 25 }, spot = { 50, 50 }, spotkill = { 150, 150 }, atom = { 1000, 1000 } }
+Goods.Pay = { man = { 100, 100 }, head = { 130, 130 }, machine = { 300, 300 }, module = { 40, 40 }, heal = { 25, 25 }, spot = { 50, 50 }, spotkill = { 150, 150 }, atom = { 1000, 1000 },
+	base = { 20, 20 }, point = { 200, 200 }, flag = { 20, 20 }, fix = { 40, 40 }, win = { 1500, 1500 }, loss = { 500, 500 } }
 
 local function add(kind: string, id: string, rank: number, price: number, rb: number, n: number?) Goods.By[id] = { id = id, kind = kind, rank = rank, price = price, rb = rb, product = 0, n = n } end
 -- техника

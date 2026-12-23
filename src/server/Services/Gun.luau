@@ -102,6 +102,7 @@ end
 function Gun.boom(pos: Vector3, r: number, dmg: number, burn: boolean, by: Model?, skip: any?, with: string?)
 	push("boom", pos, r)
 	World.blast(pos, r, burn)
+	if Gun.base then Gun.base(pos, r, dmg, by) end -- взрыв по зданиям базы (LobbyMode)
 	if Gun.machine then Gun.machine.wave(pos, r, by, skip) end
 	Gun.pop(pos, r * 1.2)
 	for _, m in CS:GetTagged("Man") do
@@ -276,7 +277,12 @@ function Gun.start()
 		if not g or g.kind ~= "melee" or s.gun ~= id or not vec(pos) or not h or (h.Position - pos).Magnitude > 15 or os.clock() < s.next then return end
 		s.next = os.clock() + g.use * 0.8
 		if id == "wrench" and Gun.machine then
-			for _, mc in Gun.machine.All do local l = mc.cf:PointToObjectSpace(pos) if math.abs(l.X) < 9 and math.abs(l.Z) < 18 and math.abs(l.Y) < 11 then Gun.machine.repair(mc, 7) return end end
+			for _, mc in Gun.machine.All do local l = mc.cf:PointToObjectSpace(pos) if math.abs(l.X) < 9 and math.abs(l.Z) < 18 and math.abs(l.Y) < 11 then
+				-- починил чужую машину своей стороны: награда за каждый готовый модуль
+				local p = game.Players:GetPlayerFromCharacter(m)
+				if Gun.machine.repair(mc, 7) and p and mc.side == m:GetAttribute("Side") and mc.owner ~= p then Shop.earn(p, "fix") end
+				return
+			end end
 		end
 		if typeof(man) == "Instance" and man:IsA("Model") and CS:HasTag(man, "Man") and Guns.Limb[part] then
 			local p = man:FindFirstChild(part)

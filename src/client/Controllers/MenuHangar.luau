@@ -1,5 +1,5 @@
 -- Ангар: дерево прокачки и магазин. Вещь стоит на круге и медленно поворачивается, её можно крутить мышью и приближать колесом.
--- Открывается из начальной комнаты и клавишей H. Зал строит MenuRoom, лётное поле для авиации MenuField, полки MenuSet, цены в Goods, покупки проверяет сервер (Shop, ShopGo).
+-- Открывается из начальной комнаты и клавишей H. В бою это магазин на своей базе (MenuYard): сменить оружие, выбрать машину и выехать. Зал строит MenuRoom, лётное поле для авиации MenuField, полки MenuSet, цены в Goods, покупки проверяет сервер (Shop, ShopGo).
 local RS = game:GetService("ReplicatedStorage")
 local UIS = game:GetService("UserInputService")
 local MP = game:GetService("MarketplaceService")
@@ -20,6 +20,7 @@ local Keys = require(script.Parent.UiKeys)
 local MView = require(script.Parent.MachineView)
 local Room = require(script.Parent.MenuRoom)
 local Field = require(script.Parent.MenuField)
+local Yard = require(script.Parent.MenuYard)
 local Set = require(script.Parent.MenuSet)
 local Sight = require(script.Parent.MenuSight)
 local Prof = require(script.Parent.MenuProfile)
@@ -89,7 +90,8 @@ local stage -- { folder, place(угол), mid, size, tall }
 local angle, spinAt, lift, zoom, dist, mid = 0, 0, 0.16, 1, 40, V(0, 5, 0)
 local function ghost(p) p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false return p end
 local function clear() if stage then stage.folder:Destroy() stage = nil end end
-local Area = Room -- где сейчас стоит вещь: в зале или на лётном поле
+local Area = Room :: any -- где сейчас стоит вещь: в зале, на лётном поле или в бою на рулёжке своей базы (MenuYard)
+local Here = Room :: any -- где строим следующую вещь
 local function stageMachine(id, f, area)
 	local m = MView.build(Cat.spec(id))
 	m.model.Parent = f
@@ -98,12 +100,12 @@ local function stageMachine(id, f, area)
 	if area == Field then Field.fit(math.max(e.X, e.Z) / 2) end
 	local top = CF(area.at + V(0, area.top, 0))
 	local size = math.sqrt(e.X ^ 2 + e.Z ^ 2)
-	return { mid = V(0, area.top + e.Y * 0.44, 0), size = size * (area == Field and 0.86 or 0.98), tall = e.Y, place = function(a) MView.place(m, top * CFrame.Angles(0, a, 0)) end }
+	return { mid = V(0, area.top + e.Y * 0.44, 0), size = size * (e.X > 30 and area ~= Room and 0.86 or 0.98), tall = e.Y, place = function(a) MView.place(m, top * CFrame.Angles(0, a, 0)) end }
 end
 local function post(f, h, r)
 	local list = {}
-	local function add(rad_, hh, y, col, mat) local p = ghost(Instance.new("Part")) p.Shape = Enum.PartType.Cylinder p.Size = V(hh, rad_ * 2, rad_ * 2) p.Color, p.Material = col, mat p.CFrame = CF(Room.at + V(0, y, 0)) * CFrame.Angles(0, 0, math.pi / 2) p.Parent = f table.insert(list, p) end
-	add(1.5, 0.3, Room.top + 0.15, C3(48, 51, 53), Enum.Material.Metal) add(0.34, h - 0.4, Room.top + h / 2, C3(86, 92, 92), Enum.Material.Metal) add(math.max(r, 0.5), 0.16, Room.top + h - 0.08, C3(58, 62, 62), Enum.Material.Metal) add(math.max(r, 0.5) + 0.05, 0.05, Room.top + h - 0.13, C3(150, 108, 24), Enum.Material.Metal)
+	local function add(rad_, hh, y, col, mat) local p = ghost(Instance.new("Part")) p.Shape = Enum.PartType.Cylinder p.Size = V(hh, rad_ * 2, rad_ * 2) p.Color, p.Material = col, mat p.CFrame = CF(Here.at + V(0, y, 0)) * CFrame.Angles(0, 0, math.pi / 2) p.Parent = f table.insert(list, p) end
+	add(1.5, 0.3, Here.top + 0.15, C3(48, 51, 53), Enum.Material.Metal) add(0.34, h - 0.4, Here.top + h / 2, C3(86, 92, 92), Enum.Material.Metal) add(math.max(r, 0.5), 0.16, Here.top + h - 0.08, C3(58, 62, 62), Enum.Material.Metal) add(math.max(r, 0.5) + 0.05, 0.05, Here.top + h - 0.13, C3(150, 108, 24), Enum.Material.Metal)
 end
 local function stageGun(id, n, f)
 	local art = RS.GunArt:FindFirstChild(id)
@@ -121,8 +123,8 @@ local function stageGun(id, n, f)
 		for _, p in art:GetChildren() do if p:IsA("BasePart") then local q = ghost(p:Clone()) q.Parent = f table.insert(list, { q, CF(dx - c.X, up - lo.Y, -c.Z) * p.CFrame }) end end
 	end
 	if e.Z > 1.2 then local r = ghost(Instance.new("Part")) r.Size = V(0.05, up + e.Y * 0.5, 0.05) r.Color, r.Material = C3(40, 42, 43), Enum.Material.Metal r.Parent = f table.insert(list, { r, CF(0, (up + e.Y * 0.5) / 2, 0) }) end
-	local base = CF(Room.at + V(0, Room.top + H, 0))
-	return { mid = V(0, Room.top + H + up + e.Y / 2, 0), size = long, tall = e.Y, place = function(a) local t = base * CFrame.Angles(0, a + math.pi / 2, 0) for _, q in list do q[1].CFrame = t * q[2] end end }
+	local base = CF(Here.at + V(0, Here.top + H, 0))
+	return { mid = V(0, Here.top + H + up + e.Y / 2, 0), size = long, tall = e.Y, place = function(a) local t = base * CFrame.Angles(0, a + math.pi / 2, 0) for _, q in list do q[1].CFrame = t * q[2] end end }
 end
 local HELD = { suit_army = "ak74m", suit_sniper = "svd", suit_marine = "m4", suit_ohota = "ak12", suit_jugg = "m249", suit_power = "pkm", suit_titan = "m82" }
 local function mine() local s = tostring(me:GetAttribute("suit") or "") return Suits.By[s:match("^[^:]+") or ""] and s or "army:les" end -- что надето на самом игроке
@@ -134,11 +136,11 @@ local function stageMan(id, f)
 	m:SetAttribute("Suit", id == "me" and mine() or suit(id).id .. ":" .. kind(id)) m:SetAttribute("Gun", id == "me" and Prof.gun() or HELD[id] or "ak74m") m:SetAttribute("Side", nil)
 	local root = m.HumanoidRootPart
 	root.Anchored = true
-	local at = CF(Room.at + V(0, Room.top + 3.2, 0))
+	local at = CF(Here.at + V(0, Here.top + 3.2, 0))
 	root.CFrame = at
 	m.Parent = f
 	CS:AddTag(m, "Man")
-	return { man = m, mid = V(0, Room.top + 3, 0), size = 5.4, tall = 6.4, place = function(a) root.CFrame = at * CFrame.Angles(0, a + math.pi, 0) end }
+	return { man = m, mid = V(0, Here.top + 3, 0), size = 5.4, tall = 6.4, place = function(a) root.CFrame = at * CFrame.Angles(0, a + math.pi, 0) end }
 end
 local token = 0
 local warm = {} -- уже скачано
@@ -166,7 +168,8 @@ local function put(id)
 		warm[id] = true
 	end
 	Menu.busy(false)
-	local area = Cat.By[id] and Cat.By[id].air and Field or Room
+	local area = Menu.fight and Yard or Cat.By[id] and Cat.By[id].air and Field or Room
+	Here = area
 	local f = Instance.new("Folder") f.Name = "Вещь"
 	f.Parent = workspace
 	local s = g.kind == "machine" and stageMachine(id, f, area) or g.kind == "gun" and stageGun(id, 1, f) or (g.kind == "suit" or id == "me") and stageMan(id, f) or g.kind == "supply" and stageGun(Goods.Supply[id], g.n, f)
@@ -174,7 +177,7 @@ local function put(id)
 	clear()
 	if area ~= Area then if Menu.open then Area.light(false) area.light(true) end Area = area end
 	s.folder, s.id = f, id stage = s
-	zoom = 1 lift = area == Field and 0.06 or 0.16 angle = g.kind == "machine" and 0.7 or (g.kind == "suit" or id == "me") and -0.35 or 0.45
+	zoom = 1 lift = area == Field and 0.06 or area == Yard and 0.1 or 0.16 angle = g.kind == "machine" and 0.7 or (g.kind == "suit" or id == "me") and -0.35 or 0.45
 	s.dx = id == "me" and -97 or 75
 	s.place(angle)
 end
@@ -440,7 +443,7 @@ function Menu.start()
 	end
 	ev.OnClientEvent:Connect(function(what, r, id)
 		if what ~= "buy" or not Menu.open then return end
-		if r == "ok" then Menu.say("Куплено") Ui.pop(card, 0.96) elseif r == "up" then fresh() Ui.pop(card, 0.96) elseif r == "coin" then Menu.say("Не хватает жетонов") elseif r == "rank" then Menu.say("Нужно звание") elseif r == "wait" then Menu.say("Подожди немного") elseif r == "busy" then Menu.say("Полоса занята") elseif r == "no" then Menu.say("Сейчас нельзя") end
+		if r == "ok" then Menu.say("Куплено") Ui.pop(card, 0.96) elseif r == "up" then fresh() Ui.pop(card, 0.96) elseif r == "coin" then Menu.say("Не хватает жетонов") elseif r == "rank" then Menu.say("Нужно звание") elseif r == "far" then Menu.say("Только на базе") elseif r == "wait" then Menu.say("Подожди немного") elseif r == "busy" then Menu.say("Полоса занята") elseif r == "no" then Menu.say("Сейчас нельзя") end
 	end)
 	me.AttributeChanged:Connect(function() if Menu.open and Menu.tab ~= "profile" then fresh() end end)
 
@@ -457,6 +460,7 @@ function Menu.start()
 	end)
 	sheet.InputChanged:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseWheel then zoom = math.clamp(zoom * (i.Position.Z > 0 and 0.9 or 1.11), 0.55, 1.35) end end)
 	local function frame(dt)
+		if Menu.fight and inHall() then Menu.show(false) return end -- бой кончился, всех вернули в зал
 		if not stage then return end
 		local Room = Area
 		if os.clock() > spinAt and not drag then angle += dt * math.pi * 2 / 26 end
@@ -469,7 +473,7 @@ function Menu.start()
 		dist += (want - dist) * math.min(dt * 7, 1)
 		cam.CameraType = Enum.CameraType.Scriptable
 		cam.FieldOfView = FOV
-		cam.CFrame = CF(Room.at + mid) * CFrame.Angles(-lift, 0, 0) * CF(stage.dx / f * dist, -14 / f * dist, dist)
+		cam.CFrame = CF(Room.at + mid) * CFrame.Angles(0, Room.face or 0, 0) * CFrame.Angles(-lift, 0, 0) * CF(stage.dx / f * dist, -14 / f * dist, dist)
 		cam.Focus = CF(Room.at + mid)
 		Room.focus(dist, stage.size * 0.7 + 1)
 	end
@@ -478,13 +482,23 @@ function Menu.start()
 		if on == Menu.open then return end
 		local c = me.Character
 		if on and c and c:GetAttribute("In") then return end
+		-- в бою это магазин на своей базе, а не ангар: игрок остаётся на месте, вещь стоит на рулёжке
+		if on and not inHall() and not Yard.near() then require(script.Parent.MenuHall).say("Магазин только на своей базе") return end
+		if on then
+			Menu.fight = not inHall()
+			if Menu.fight then Yard.set() Area = Yard elseif Area == Yard then Area = Room end
+		end
+		if Menu.fight and c then -- признак Hangar тут только у себя: он прячет радар, ленту и метки, сервер его не видит
+			local r = c:FindFirstChild("HumanoidRootPart") if r then r.Anchored = on end
+			c:SetAttribute("Hangar", on or nil) me:SetAttribute("Shop", on or nil)
+		end
 		Menu.open = on
 		gui.Enabled = on
 		if on then
 			Sight.show(false)
 			Gun.setOff(true)
 			Area.light(true)
-			ev:FireServer("hangar", true)
+			if not Menu.fight then ev:FireServer("hangar", true) end
 			for _, g in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat } do pcall(SG.SetCoreGuiEnabled, SG, g, false) end
 			out.Visible = RS:FindFirstChild("HallArt") ~= nil and not RS:GetAttribute("NoHangar") and not inHall()
 			home.Position = UDim2.fromOffset(0, #TABS * 49 + (out.Visible and 161 or 112))
@@ -497,13 +511,13 @@ function Menu.start()
 			Area.light(false)
 			for _, g in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat } do pcall(SG.SetCoreGuiEnabled, SG, g, true) end
 			cam.CameraType = Enum.CameraType.Custom cam.FieldOfView = 70
-			if not quiet then ev:FireServer("hangar", false) end
+			if not quiet and not Menu.fight then ev:FireServer("hangar", false) end
 			if not (me.Character and me.Character:GetAttribute("In")) then Gun.setOff(false) end
 		end
 	end
 	-- выехал на машине или погиб: ангар закрывается сам
 	local function watch(ch) ch:GetAttributeChangedSignal("In"):Connect(function() if ch:GetAttribute("In") and Menu.open then Menu.show(false, true) Gun.setOff(true) cam.CameraType = Enum.CameraType.Scriptable end end) end
-	me.CharacterAdded:Connect(function(ch) watch(ch) if Menu.open then ch:WaitForChild("HumanoidRootPart", 8) task.wait(0.6) ev:FireServer("hangar", true) Gun.setOff(true) end end)
+	me.CharacterAdded:Connect(function(ch) watch(ch) if Menu.open and Menu.fight then Menu.show(false) return end if Menu.open then ch:WaitForChild("HumanoidRootPart", 8) task.wait(0.6) ev:FireServer("hangar", true) Gun.setOff(true) end end)
 	if me.Character then watch(me.Character) end
 	UIS.InputBegan:Connect(function(i, gp)
 		if not Keys.is(i, "hangar") or Keys.lost(i, gp) or Sight.open or Keys.open then return end
@@ -512,8 +526,8 @@ function Menu.start()
 	-- кнопка на экране бойца
 	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка ангара", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
 	local ob = Ui.hang(open, 1, 0, -14, 486, 196, 44.6)
-	Ui.hot(ob, "Ангар", "hangar", function() Menu.show(true) end)
-	Run.Heartbeat:Connect(function() open.Enabled = not Menu.open and not Gun.away() and not Sight.open end)
+	Ui.hot(ob, "Магазин", "hangar", function() Menu.show(true) end)
+	Run.Heartbeat:Connect(function() open.Enabled = not Menu.open and not Gun.away() and not Sight.open and Yard.near() end)
 	if STUDIO then
 		local t = Instance.new("BindableFunction") t.Name = "MenuTest" t.Parent = RS
 		t.OnInvoke = function(cmd, a, b2) if cmd == "show" then Menu.show(a) elseif cmd == "pick" then Menu.pick(a, b2) elseif cmd == "kind" then kindOf[a] = b2 put(a) fresh() elseif cmd == "ups" then mode = a pickUp = b2 or 1 fresh() elseif cmd == "main" then Menu.main() elseif cmd == "robux" then Menu.robux() elseif cmd == "look" then angle, lift, spinAt = a, b2, os.clock() + 1e6 end return Menu.id, gui.Enabled end

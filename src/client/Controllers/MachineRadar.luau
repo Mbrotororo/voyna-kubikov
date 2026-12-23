@@ -17,7 +17,7 @@ local me = game:GetService("Players").LocalPlayer
 function Radar.under(x: number, y: number, view: Vector2): boolean
 	local k = view.Y / 760
 	local l, r, b = x / k, (view.X - x) / k, (view.Y - y) / k
-	return l < 370 and b < 345 or r < 370 and b < 225 or r < 290 and y / k < 240 or math.abs(x - view.X / 2) / k < 140 and b < 145
+	return l < 370 and b < 345 or r < 370 and b < 225 or r < 225 and b < 345 or r < 290 and y / k < 240 or math.abs(x - view.X / 2) / k < 140 and b < 145
 end
 function Radar.start()
 	local gui = Ui.gui("Разведка", 6)

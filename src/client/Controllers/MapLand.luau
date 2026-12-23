@@ -706,7 +706,7 @@ function Land.dug(x: number, z: number, r: number, filled: boolean?)
 	for i = #strips, 1, -1 do
 		local s = strips[i]
 		if not filled and math.abs(s[2] - x) < r + 20 and math.abs(s[3] - z) < r + 20 then
-			if r > 90 then s[1].Parent = nil table.insert(buried, { s, x, z }) else s[1]:Destroy() end
+			s[1].Parent = nil table.insert(buried, { s, x, z })
 			table.remove(strips, i)
 		end
 	end
@@ -728,6 +728,18 @@ function Land.dug(x: number, z: number, r: number, filled: boolean?)
 			t.lo, t.hi = math.min(t.lo, lo), math.max(t.hi, hi)
 		end
 	end
+end
+
+-- новый бой: воронок, гари и поваленного леса больше нет, вся земля строится заново
+local wipe = false
+function Land.reset() wipe = true end
+local function reset()
+	wipe = false
+	table.clear(burnt)
+	for _, q in buried do q[1][1].Parent = home table.insert(strips, q[1]) end
+	table.clear(buried)
+	for key, t in table.clone(tiles) do if tiles[key] == t then tiles[key] = nil clear(t) breathe() end end
+	for k, p in table.clone(patches) do patches[k] = nil table.insert(trash, p.f) end
 end
 
 -- ---------- под землёй: крепь, лестницы, лампы, вещи ----------
@@ -804,6 +816,11 @@ function Land.start()
 		end)
 		while true do
 			local p = workspace.CurrentCamera.CFrame.Position
+			if wipe then
+				local ok, e = pcall(reset)
+				if not ok then warn("[MapLand] " .. tostring(e)) end
+				again = true
+			end
 			if again or (p - last).Magnitude > 24 then
 				again = false
 				if (p - last).Magnitude > 600 then BUDGET = calm * 2.6 end -- игрока перенесли (вход в бой, возрождение): земля нужна сразу

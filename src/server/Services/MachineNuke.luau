@@ -48,7 +48,9 @@ local function pit(at: Vector3, k: number)
 	for _, b in Map.Bases or {} do
 		local lane = b.runway
 		if not lane or math.abs(at.X - lane.from.X) > r * 1.5 + 40 or at.Z < math.min(lane.from.Z, lane.to.Z) - r * 1.5 or at.Z > math.max(lane.from.Z, lane.to.Z) + r * 1.5 then continue end
+		local n = World.Epoch
 		task.delay(Nuke.FILL, function()
+			if World.Epoch ~= n then return end -- начался новый бой, земля уже целая
 			World.crater(at.X, at.Z, r, -d)
 			if Nuke.dug then Nuke.dug(at.X, at.Z, r, false) end
 		end)

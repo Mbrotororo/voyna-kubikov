@@ -150,7 +150,7 @@ def join():
         if len(L) > 1: bpy.ops.object.join()
         o = bpy.context.view_layer.objects.active; o.name = o.data.name = g; O[g] = o
     return O
-def dirs(n=22):
+def dirs(n=60):
     g = pi * (3 - 5 ** .5); return [V((math.cos(g * i) * (1 - y * y) ** .5, y, math.sin(g * i) * (1 - y * y) ** .5)) for i in range(n) for y in (1 - 2 * (i + .5) / n,)]
 def hidden(O, also=()):
     """Убрать грани, которых снаружи не видно: лучи из них никуда не вылетают."""

@@ -216,6 +216,7 @@ function Hall.show(on: boolean, hangar: boolean?)
 end
 
 Hall.On = false
+function Hall.say(_: string) end
 function Hall.start()
 	if RS:GetAttribute("NoHangar") or not RS:WaitForChild("HallArt", 5) then return end
 	Hall.On = true
@@ -227,6 +228,7 @@ function Hall.start()
 	local note = Ui.dock(gui, 0.5, 0, 0, 92, 420, 60) Ui.plate(note, "feed", 0, 0, 420, 60) note.Visible = false
 	local noteT = Ui.text(note, "", 22, 14, 376, 31, { max = 24, z = 2 })
 	local function say(s) noteT.Text = Ui.up(s) note.Visible = true Ui.pop(note, 0.9) local k = os.clock() note:SetAttribute("k", k) task.delay(2.2, function() if note:GetAttribute("k") == k then note.Visible = false end end) end
+	Hall.say = say
 	local wait_, held = false, false
 	local land = nil -- когда вышел на базу: занавес держится, пока под ногами не построится земля
 	local lp = RaycastParams.new() lp.FilterType = Enum.RaycastFilterType.Include lp.FilterDescendantsInstances = { workspace.Terrain }
@@ -235,6 +237,8 @@ function Hall.start()
 		return true
 	end
 	local drops: any = nil
+	local hot = false
+	local back, calm = 0, 0 -- когда вернулся в зал и сколько секунд уже ничего не качается
 	ev.OnClientEvent:Connect(function(what, r)
 		if what == "join" then
 			wait_ = false
@@ -256,11 +260,21 @@ function Hall.start()
 		if want ~= Hall.open then
 			Hall.show(want, Menu.open)
 			held = held or want
+			back, calm = want and os.clock() or 0, 0
 		end
 		-- вышел в бой: оружие и вид от первого лица возвращаются, как только сервер снял признак комнаты
 		if held and not Hall.open and r and not inside and not Menu.open then held = false land = os.clock() if not (ch :: Model):GetAttribute("In") then Gun.setOff(false) end end
 		if land and (not r or inside or os.clock() - land > 9 or os.clock() - land > 0.4 and built(r.Position)) then land = nil end
-		local dark = (land ~= nil or inside and not want and not Menu.open) and workspace:GetAttribute("loaded")
+		-- бой кончился: зал ставим заранее, чтобы краска успела подкачаться к возвращению
+		local warm = workspace:GetAttribute("Phase") == "end"
+		if home and not Hall.open and warm ~= hot then hot = warm home.Parent = warm and workspace or nil end
+		-- вернулся из боя: краска зала подкачивается заново, пару секунд стены чёрные, поэтому занавес ждёт её
+		if back > 0 then
+			local t = os.clock() - back
+			calm = game:GetService("ContentProvider").RequestQueueSize == 0 and calm + dt or 0
+			if t > 4 or t > 2.4 and calm > 0.3 then back = 0 end
+		end
+		local dark = (land ~= nil or back > 0 or inside and not want and not Menu.open) and workspace:GetAttribute("loaded")
 		-- снег и дождь карты едут за камерой, в зале и ангаре им не место
 		drops = drops or workspace:FindFirstChild("Осадки")
 		if drops then drops.Parent = cam.CFrame.X < 12000 and workspace or nil end

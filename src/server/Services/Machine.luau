@@ -441,8 +441,16 @@ local function gunOff(m)
 	m.mods.breech = 0 m.modDirty = true
 	tell("lose", m.id, "gun", true)
 end
-local function drops(m, share: number) -- навесное срывает с пилонов
-	for j in m.spec.boxes or {} do if math.random() < share then task.delay(math.random() * 0.8, function() if All[m.id] == m then Machine.arm(m, j, 1e4, m.last) end end) end end
+-- навесное срывает с пилонов: улетает целым, под крылом не рвётся, иначе одна ракета утянет за собой весь самолёт
+local function drops(m, share: number)
+	for j in m.spec.boxes or {} do
+		if math.random() >= share then continue end
+		local there, left, i = Air.hung(m.c, m.ammo, m.broken, j)
+		if not there then continue end
+		if i then m.ammo[i][1] = math.max(m.ammo[i][1] - left, 0) end
+		m.broken = m.broken or {} m.broken[j] = true
+		tell("hang", m.id, j, m.ammo)
+	end
 end
 -- сорвало части. Танк остаётся крутить башню, самолёт падает, с земли уже не взлететь
 function Machine.maim(m)
@@ -827,8 +835,9 @@ function Machine.supply(m)
 	Machine.repair(m, 34)
 end
 -- чинит сначала ходовую, потом остальное. Экипаж не лечится
-function Machine.repair(m, k: number)
-	if m.dead then return end
+-- ответ true: модуль снова цел
+function Machine.repair(m, k: number): boolean?
+	if m.dead then return nil end
 	for _, id in { "trackL", "trackR", "engine", "breech", "fuel", "engineL", "engineR", "rotor", "trotor", "wingL", "wingR", "tail" } do
 		local full = 100
 		for _, q in m.c.mods do if q.id == id then full = q.hp end end
@@ -843,9 +852,10 @@ function Machine.repair(m, k: number)
 			end
 			m.modDirty = true
 			tell("fix", m.id, id, m.fixing[id] and m.fixing[id] / full or m.mods[id] / full)
-			return
+			return m.mods[id] >= full
 		end
 	end
-	if m.fire then m.fire = false tell("fire", m.id, false) end
+	if m.fire then m.fire = false tell("fire", m.id, false) return true end
+	return nil
 end
 return Machine
