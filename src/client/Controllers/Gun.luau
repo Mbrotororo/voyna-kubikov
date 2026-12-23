@@ -9,6 +9,7 @@ local Ups = require(RS.Shared.Ups)
 local View = require(script.Parent.GunView)
 local Anim = require(script.Parent.GunAnim)
 local Fx = require(script.Parent.GunFx)
+local Snd = require(script.Parent.GunSound)
 local Keys = require(script.Parent.UiKeys)
 local Gun = { order = 50, id = "", ammo = {}, spare = {}, count = {}, aim = false, down = false, third = false }
 local V = Vector3.new
@@ -30,7 +31,7 @@ Gun.lost = lost
 function Gun.take(id)
 	if lost("larm") or lost("rarm") then id = "" end -- без руки оружие не удержать
 	if id == Gun.id or not alive() then return end
-	Gun.id = id cur = { kind = "equip", t = 0, T = 0.38 } Gun.aim = false Gun.down = false
+	Gun.id = id cur = { kind = "equip", t = 0, T = 0.38 } Snd.here("handle", 75, 1.1) Gun.aim = false Gun.down = false
 	View.equip(id) act:FireServer("take", id) changed:Fire()
 end
 function Gun.reload()
@@ -55,7 +56,9 @@ end
 local function skipList() return { Fx.home, cam, ch() } end
 
 local function shoot(q)
+	if workspace:GetAttribute("Hold") then Gun.down = false return end -- бой ещё не начался
 	if Gun.ammo[q.id] <= 0 then
+		if (Gun.spare[q.id] or 0) <= 0 then Snd.here("click", 170, 1.5) end
 		if (Gun.spare[q.id] or 0) > 0 then Gun.reload() end
 		Gun.down = false
 		return
@@ -78,6 +81,8 @@ local function shoot(q)
 	local mz = Gun.third and Gun.bodyMuzzle and Gun.bodyMuzzle() or View.muzzle
 	Gun.bullets(q, from, dir, seed, true, seq, skipList(), mz.Position)
 	if not View.scoped then Fx.muzzle(mz, q, true) end
+	Snd.shot(q.id, mz.Position, true)
+	if q.style == "pump" then Snd.here("pump", 170, 1.1, 0.18) end
 	if q.kind == "launch" then Fx.backblast(mz, 4.6) end
 	-- гильза
 	if q.shell and not Gun.third then
@@ -100,22 +105,29 @@ local function ray(dist) rp.FilterDescendantsInstances = skipList() return works
 local function strike(q)
 	local r = ray(11)
 	local mr = Fx.extra and Fx.extra({ pos = cam.CFrame.Position }, cam.CFrame.LookVector * 11, r and r.Distance or 11)
-	if mr then Fx.armor(mr.Position, mr.Normal, cam.CFrame.LookVector, false) act:FireServer("melee", q.id, mr.Position) return end
+	if mr then Fx.armor(mr.Position, mr.Normal, cam.CFrame.LookVector, false) if q.id ~= "saw" then Snd.at(mr.Position, q.id == "hammer" and "bang" or "clank", 260, 1, 30) end act:FireServer("melee", q.id, mr.Position) return end
 	if not r then return end
 	local m = Fx.human(r.Instance)
 	Fx.impact(r.Instance, r.Position, r.Normal, cam.CFrame.LookVector, q.id == "hammer")
+	if q.id == "hammer" then Snd.at(r.Position, "sledge", 320, 0.9, 40) elseif q.id == "wrench" then Snd.at(r.Position, "clank", 200, 1.2, 26) end
 	act:FireServer("melee", q.id, m and r.Position or r.Position - r.Normal * 0.4, m, m and r.Instance.Name)
 end
+local lastSwing = 1
 local function use(q)
-	if cur then return end
+	if cur or q.kind ~= "heal" and workspace:GetAttribute("Hold") then return end
 	if q.kind == "melee" then
 		if q.id == "saw" then
 			if os.clock() >= nextShot then nextShot = os.clock() + q.use strike(q) end
 			return
 		end
-		cur = { kind = q.id, t = 0, T = q.use, at = Anim.HIT[q.id], fn = function() strike(q) View.st.vr -= 12 Fx.shake = math.max(Fx.shake or 0, 0.35) end }
+		-- удары кувалдой случайные, один и тот же подряд не выпадает
+		local var = q.id == "hammer" and (lastSwing - 1 + math.random(1, Anim.SWINGS - 1)) % Anim.SWINGS + 1 or 1
+		if q.id ~= "saw" then Snd.here("whiz", q.id == "hammer" and 110 or 80, q.id == "hammer" and 0.42 or 0.6, q.id == "hammer" and 0.18 or 0.08) end -- взмах рассекает воздух
+		lastSwing = var act:FireServer("swing", q.id, var)
+		cur = { kind = q.id, t = 0, T = q.use, var = var, at = Anim.HIT[q.id], fn = function() strike(q) View.st.vr -= 12 Fx.shake = math.max(Fx.shake or 0, 0.35) end }
 	elseif q.kind == "throw" then
 		if (Gun.count[q.id] or 0) <= 0 then return end
+		Snd.here("click", 140, 1.6, q.use * 0.3) Snd.here("cloth", 60, 1.5, q.use * 0.55)
 		cur = { kind = "throw", t = 0, T = q.use, at = Anim.THROW, next = Gun.count[q.id] > 1, fn = function()
 			seq += 1
 			local from = cam.CFrame.Position + cam.CFrame.LookVector * 1.2
@@ -136,6 +148,7 @@ local function use(q)
 			if not limb then Gun.note = "ран нет" changed:Fire() return end
 		end
 		cur = { kind = q.id, t = 0, T = q.use, limb = limb, hold = true }
+		if q.id == "bandage" then Snd.here("cloth", 130, 1, 0.25) Snd.here("cloth", 110, 1.15, 1.4) else Snd.here("click", 130, 0.8, 0.15) Snd.here("handle", 80, 1, 0.5) Snd.here("cloth", 110, 1, 1.5) end
 		act:FireServer("heal", q.id, limb, who ~= c and who or nil)
 	elseif q.kind == "mine" then
 		if (Gun.count[q.id] or 0) <= 0 then return end
@@ -145,6 +158,11 @@ local function use(q)
 	end
 end
 
+-- оружия и пехотных панелей сейчас быть не должно: сидит в любой технике, стоит в зале или в ангаре
+function Gun.away(): boolean
+	local c = me.Character
+	return Gun.off == true or c ~= nil and c:GetAttribute("In") ~= nil
+end
 -- сел в технику: оружие убрано, кнопки и камеру ведёт MachineDrive
 function Gun.setOff(on)
 	Gun.off = on Gun.down = false Gun.aim = false cur = nil View.hidden = on or Gun.third
@@ -185,6 +203,7 @@ function Gun.slot(n)
 	Gun.take(i and l[i % #l + 1] or lastIn[n] or l[1]) lastIn[n] = Gun.id
 end
 
+local sawS, sawR
 function Gun.start()
 	act = RS:WaitForChild("GunAct") look = RS:WaitForChild("GunLook")
 	for _, q in Guns.List do Gun.ammo[q.id] = q.mag Gun.spare[q.id] = q.spare Gun.count[q.id] = q.count end
@@ -215,12 +234,11 @@ function Gun.start()
 	if ch() then task.spawn(spawned, ch()) end
 
 	UIS.InputBegan:Connect(function(i, gp)
-		if gp or Gun.off or Keys.open then return end
+		if gp or Gun.away() or Keys.open then return end
 		if Keys.is(i, "g_fire") then Gun.press(true)
 		elseif Keys.is(i, "g_aim") then Gun.setAim(true)
 		elseif Keys.is(i, "g_reload") then Gun.reload()
 		elseif Keys.is(i, "g_run") then sprint = true
-		elseif Keys.is(i, "g_third") then Gun.setThird(not Gun.third)
 		else for n = 1, 6 do if Keys.is(i, "g_" .. n) then Gun.slot(n) end end end
 	end)
 	UIS.InputEnded:Connect(function(i)
@@ -276,6 +294,7 @@ function Gun.start()
 		-- действие
 		if cur then
 			if not cur.frozen then cur.t += dt end
+			if q then Snd.hands(cur, q.style, q.id) end
 			if cur.at and cur.t / cur.T >= cur.at then cur.at = nil cur.fn() end
 			if cur.t >= cur.T then
 				local was = cur cur = nil
@@ -283,12 +302,17 @@ function Gun.start()
 				changed:Fire()
 			end
 		end
+		-- бензопила: тарахтит в руках, под нажимом ревёт
+		local sawOn = q and q.id == "saw" and alive() and not Gun.off
+		if sawOn and not sawS then sawS = Snd.loop(nil, "sawidle", 60, 1) sawR = Snd.loop(nil, "saw", 0, 1)
+		elseif not sawOn and sawS then sawS:Destroy() sawR:Destroy() sawS, sawR = nil, nil end
+		if sawS then Snd.tune(sawS, Gun.down and 0 or 60, 1) Snd.tune(sawR, Gun.down and 210 or 0, 1.05) end
 		if Gun.down and q and alive() then if q.mag and q.auto then shoot(q) elseif q.id == "saw" then use(q) end end
 		-- упёрлись в стену: оружие отводится назад
 		local wallK = 0
 		if q and not Gun.third and q.kind ~= "heal" then local L = q.slot == 2 and 1.9 or 3.0 local r = ray(L) if r and not Fx.human(r.Instance) then wallK = 1 - r.Distance / L end end
 		local dm = UIS:GetMouseDelta()
-		View.step(dt, look0, { act = cur and { kind = cur.kind, k = math.min(cur.t / cur.T, 1), empty = cur.empty, next = cur.next, limb = cur.limb } or nil, aim = Gun.aim and not (cur and cur.kind ~= "equip"), speed = sp, run = fast and sp > 8, dx = dm.X, dy = dm.Y, wall = wallK, down = Gun.down, empty = q ~= nil and q.mag ~= nil and Gun.ammo[q.id] == 0, shake = q and q.id == "saw" and (Gun.down and 1.6 or 0.5) or (cur and cur.kind == "bandage" and cur.t / cur.T > 0.78 and cur.t / cur.T < 0.84) and 0.6 or 0 })
+		View.step(dt, look0, { act = cur and { kind = cur.kind, k = math.min(cur.t / cur.T, 1), empty = cur.empty, next = cur.next, limb = cur.limb, var = cur.var } or nil, aim = Gun.aim and not (cur and cur.kind ~= "equip"), speed = sp, run = fast and sp > 8, dx = dm.X, dy = dm.Y, wall = wallK, down = Gun.down, empty = q ~= nil and q.mag ~= nil and Gun.ammo[q.id] == 0, shake = q and q.id == "saw" and (Gun.down and 1.6 or 0.5) or (cur and cur.kind == "bandage" and cur.t / cur.T > 0.78 and cur.t / cur.T < 0.84) and 0.6 or 0 })
 		if Gun.third and root then local lv = cam.CFrame.LookVector * V(1, 0, 1) if lv.Magnitude > 0.1 then root.CFrame = CFrame.lookAt(root.Position, root.Position + lv) end UIS.MouseBehavior = Enum.MouseBehavior.LockCenter end
 		lookT += dt
 		if lookT > 0.12 then lookT = 0 local p = math.asin(math.clamp(cam.CFrame.LookVector.Y, -1, 1)) if math.abs(p - lastLook) > 0.04 then lastLook = p look:FireServer(p) end end

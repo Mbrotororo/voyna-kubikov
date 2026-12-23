@@ -102,7 +102,7 @@ end
 function Ui.bar(parent, x, y, w, h, p: any?)
 	local b = Ui.plate(parent, "bar", x, y, w, h, p)
 	local z = (p and p.ZIndex or 1) + 1
-	local px, py = h * 0.24, h * 0.24
+	local px, py = w * 0.0265 + 0.5, h * 0.24 -- окно рамки: 2,6% ширины с каждого края, полоса не вылезает на рамку
 	local clip = Ui.box(b, px, py, w - px * 2, h - py * 2, { ClipsDescendants = true, ZIndex = z })
 	local fill = Ui.plate(clip, "fill", 0, 0, w - px * 2, h - py * 2, { ZIndex = z })
 	return b, function(v, color)

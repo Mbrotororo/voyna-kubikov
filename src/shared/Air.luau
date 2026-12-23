@@ -8,18 +8,18 @@ local Air = { FAR = 2000, KMH = 4, List = {} :: { any } }
 
 -- ---------- подвески ----------
 -- seek: ir наводится на тепло (ловушки уводят почти всегда), rad по лучу радара (уводят реже), beam летит туда, куда смотрит прицел
--- turn: сколько градусов в секунду доворачивает, reach: с какого расстояния захватывает (у воздушных в метрах, не дальше Air.FAR; у остальных в стадах), n: сколько в одной подвеске, gap: пауза между пусками
+-- turn: сколько градусов в секунду доворачивает, reach: с какого расстояния захватывает (в метрах, не дальше Air.FAR; у бомб в стадах), n: сколько в одной подвеске, gap: пауза между пусками
 -- ракеты единые: любая ловит и самолёт, и танк, но у воздушных пробитие меньше
 local function aam(name: string, seek: string, v: number, turn: number, reach: number, dmg: number, r: number) return { kind = "atgm", name = name, seek = seek, v = v * 0.62, turn = turn * 1.15, reach = math.min(reach, Air.FAR) * 3.57, dmg = dmg, r = r, pen = 180, far = 1, n = 1, gap = 0.7 } end
-local function agm(name: string, seek: string, v: number, pen: number, dmg: number, r: number, reach: number) return { kind = "atgm", name = name, seek = seek, v = v * 0.55, turn = 60, reach = reach, dmg = dmg, r = r, pen = pen, far = 1, n = 1, gap = 0.9 } end
+local function agm(name: string, seek: string, v: number, pen: number, dmg: number, r: number, reach: number) return { kind = "atgm", name = name, seek = seek, v = v * 0.55, turn = 60, reach = math.min(reach, Air.FAR) * 3.57, dmg = dmg, r = r, pen = pen, far = 1, n = 1, gap = 0.9 } end
 local function pod(name: string, n: number, pen: number, dmg: number, r: number) return { kind = "he", name = name, rocket = true, v = 190, pen = pen, far = 1, dmg = dmg, r = r, hole = r * 1.2, n = n, gap = 0.11 } end
 local function bomb(name: string, dmg: number, r: number, seek: string?) return { kind = "he", name = name, bomb = true, seek = seek, v = 1, turn = 30, reach = 2600, pen = 60, far = 1, dmg = dmg, r = r, hole = r * 1.4, n = 1, gap = 0.25 } end
 Air.Hang = {
 	r60 = aam("Р-60", "ir", 250, 75, 700, 90, 4), r73 = aam("Р-73", "ir", 280, 90, 1000, 120, 5), aim9 = aam("Сайдуиндер", "ir", 270, 80, 950, 110, 5),
 	r23 = aam("Р-23", "rad", 320, 45, 1300, 140, 6), aim7 = aam("Спарроу", "rad", 330, 45, 1400, 150, 6), r27 = aam("Р-27", "rad", 340, 50, 1600, 160, 6),
 	r40 = aam("Р-40", "rad", 350, 38, 1700, 180, 7), r33 = aam("Р-33", "rad", 360, 38, 2000, 180, 7), r77 = aam("Р-77", "rad", 360, 62, 1800, 160, 6),
-	kh25 = agm("Х-25", "beam", 260, 420, 170, 6, 2600), kh29 = agm("Х-29", "rad", 240, 700, 260, 9, 2800),
-	hellfire = agm("Хеллфайр", "rad", 230, 900, 170, 5, 2600), ataka = agm("Атака", "beam", 220, 850, 160, 5, 2200),
+	kh25 = agm("Х-25", "beam", 260, 420, 170, 6, 1500), kh29 = agm("Х-29", "rad", 240, 700, 260, 9, 1800),
+	hellfire = agm("Хеллфайр", "rad", 230, 900, 170, 5, 2000), ataka = agm("Атака", "beam", 220, 850, 160, 5, 1800),
 	kab500 = bomb("КАБ-500", 320, 12, "beam"), fab500 = bomb("ФАБ-500", 320, 12), mk82 = bomb("Мк-82", 220, 9),
 	b8 = pod("С-8", 20, 260, 90, 3.6), b13 = pod("С-13", 5, 300, 150, 5.5), ub32 = pod("С-5", 32, 150, 60, 2.6), hydra = pod("Гидра 70", 19, 220, 90, 3.4),
 } :: { [string]: any }
@@ -64,7 +64,7 @@ local function plane(o: any): any
 	table.insert(mods, { id = "tail", part = "hull", at = at(0, o.Y + 8, o.zt), r = (o.big and 18 or 11) / k, hp = 70 * soft })
 	local skin = { front = o.tough and 14 or 3, side = o.tough and 10 or 2, rear = 2, top = 2, low = o.tough and 14 or 2 }
 	return { id = o.id, name = o.name, kind = "plane", air = true, seats = 1, second = "", mass = o.mass, vmax = o.v, vback = 0, stall = o.stall or 250, acc = o.acc * 0.62, turn = o.turn, rollK = o.roll or 150, tur = 1, elev = 1, lo = -1, hi = 1,
-		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = jets, burner = o.burner ~= false, cobra = o.id:sub(1, 2) == "su", flame = (o.id == "su57" or o.id == "tu160" or o.id == "f4" or o.id == "su24") and "blue" or nil, smoky = o.id == "f4" or o.id == "mig29" or o.id == "m3" or o.id == "mig23", flares = o.flares or 40, cam = o.cam or 62, big = o.big, wing = o.wing * D, len = o.len * D, mid = o.Y * D, stealth = o.stealth, once = o.once, bay = o.bay }
+		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = jets, burner = o.burner ~= false, cobra = o.id:sub(1, 2) == "su", flame = (o.id == "su57" or o.id == "tu160" or o.id == "f4" or o.id == "su24" or o.id == "sr71") and "blue" or nil, smoky = o.id == "f4" or o.id == "mig29" or o.id == "m3" or o.id == "mig23", flares = o.flares or 40, cam = o.cam or 62, big = o.big, wing = o.wing * D, len = o.len * D, mid = o.Y * D, stealth = o.stealth, once = o.once, bay = o.bay, radar = o.radar }
 end
 local function heli(o: any): any
 	local function at(x: number, y: number, z: number): Vector3 return V(x / 2, y / 2, z / 2) end
@@ -99,6 +99,9 @@ add(plane({ id = "f4", name = "Ф-4 Фантом", mass = 18, v = 1240, acc = 52
 add(plane({ id = "tu160", name = "Ту-160", mass = 200, v = 1180, stall = 280, acc = 30, turn = 16, roll = 50, k = 4, Y = 40, zp = -196, wing = 500, len = 540, zw = 40, zt = 210, jet = { { 40.8, 34, 124, 7.6 }, { 59.4, 34, 124, 7.6 } }, gun = gun("Без пушки", 60, 0, 1, 1, 0), big = true, flares = 120, cam = 150, bay = { { "nuke", 1 }, { "fab500", 40 }, { "kab500", 12 } } }))
 add(plane({ id = "b2", name = "Б-2", mass = 150, v = 980, stall = 240, acc = 26, turn = 18, roll = 50, k = 4, Y = 27, zp = -70, wing = 524, len = 210, zw = 40, zt = 70, jet = { { 38, 28, 62, 3 } }, burner = false, gun = gun("Без пушки", 60, 0, 1, 1, 0), big = true, flares = 120, cam = 130, stealth = 0.35, bay = { { "mk82", 60 }, { "kab500", 16 } } }))
 
+-- разведчик: быстрее всех, оружия почти нет, зато сам находит вражескую авиацию и показывает её всей стороне (Services/MachineRadar)
+add(plane({ id = "sr71", name = "SR-71 Чёрный дрозд", mass = 60, v = 3000, stall = 330, acc = 74, turn = 26, roll = 90, Y = 24, zp = -116, wing = 169, len = 327, zw = 78, zt = 120, zf = -20, jet = { { 46, 24, 137, 6.8 } }, gun = gun("Без пушки", 60, 0, 1, 1, 0), flares = 60, cam = 92, radar = 1400, bay = { { "aim7", 2 } } }))
+
 -- 3М: 299 робуксов за один вылет, внутри одна ядерная и больше ничего. Ударная волна догоняет и его самого
 add(plane({ id = "m3", name = "3М", mass = 120, v = 940, stall = 250, acc = 27, turn = 17, roll = 50, k = 4, Y = 38, zp = -188, wing = 512, len = 520, zw = 20, zt = 210, jet = { { 26.4, 38, 66, 5.6 }, { 44.6, 38, 66, 5.6 } }, burner = false, gun = gun("Без пушки", 60, 0, 1, 1, 0), big = true, once = true, flares = 60, cam = 150, bay = { { "nuke", 1 } } }))
 
@@ -125,6 +128,22 @@ function Air.load(c: any, arms: { any }?)
 	end
 	for i, a in arms or {} do local h = Air.Hang[a[1]] if h then put(a[1], h.n, i) end end
 	for _, q in c.bay or {} do put(q[1], q[2], nil) end
+end
+-- висит ли подвеска j, сколько в ней осталось и чьё это оружие. ammo: запас машины, broken: взорванные подвески
+function Air.hung(c: any, ammo: any, broken: any, j: number): (boolean, number, number?)
+	if broken and broken[j] then return false, 0, nil end
+	for i, g in c.guns do
+		if not g.hang or #g.at == 0 then continue end
+		local k, n = nil, 0
+		for _, q in g.at do if not (broken and broken[q]) then n += 1 if q == j then k = n end end end
+		if k then
+			local per = g.ammo[1] / #g.at
+			local gone = per * n - (ammo and ammo[i] and ammo[i][1] or 0)
+			local left = math.clamp(per - math.floor((gone + n - k) / n), 0, per)
+			return left > 0 or g.shells[1].rocket == true, left, i -- трубы блока остаются и пустыми
+		end
+	end
+	return true, 1, nil -- бак
 end
 -- сколько стадов от точки до корпуса: садятся с любого бока и из-под крыла
 function Air.near(c: any, cf: CFrame, pos: Vector3): number

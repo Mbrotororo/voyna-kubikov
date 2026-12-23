@@ -25,6 +25,7 @@ function Suit.wear(m: Model, key: string, side: string?, hide: boolean?)
 		local left = limb:sub(1, 4) == "Left"
 		local t = left and art:FindFirstChild(piece .. "l") or art:FindFirstChild(piece) -- у тяжёлой брони левая сторона своя
 		if (m:GetAttribute("w_" .. (Guns.Limb[limb] or "")) or 0) >= 3 then continue end -- оторванное не одеваем
+		local thin = p:GetAttribute("thin") and V(1, 1, 1):Lerp(V(0, 1, 0), 1 - (Suits.SLEEVE[s.id] or Suits.ARM)) or nil -- рукава по тонкой руке
 		if t then
 			local c = t:Clone()
 			c.Name = "Форма" c.Anchored = false
@@ -32,7 +33,9 @@ function Suit.wear(m: Model, key: string, side: string?, hide: boolean?)
 			if paint then paint:Clone().Parent = c end
 			c.LocalTransparencyModifier = hide and 1 or 0
 			c.CastShadow = piece ~= "foot"
-			local w = Instance.new("Weld") w.Part0 = p w.Part1 = c w.C0 = CFrame.new(t:GetAttribute("off")) w.Parent = c
+			local off = t:GetAttribute("off")
+			if thin then off *= thin c.Size *= thin end
+			local w = Instance.new("Weld") w.Part0 = p w.Part1 = c w.C0 = CFrame.new(off) w.Parent = c
 			c.CFrame = p.CFrame * w.C0
 			c.Parent = p
 		end
@@ -43,10 +46,10 @@ function Suit.wear(m: Model, key: string, side: string?, hide: boolean?)
 		elseif not t and limb:find("Hand") and s.glove then p.Color = s.glove end
 		local at = PATCH[s.id]
 		if at and piece == at[1] and side and TEAM[side] then
-			local q = Instance.new("Part") q.Name = "Форма" q.Size = V(0.035, 0.2, at[4]) q.Color = TEAM[side] q.Material = Enum.Material.Fabric
+			local q = Instance.new("Part") q.Name = "Форма" q.Size = V(0.035, 0.2, at[4] * (thin and thin.Z or 1)) q.Color = TEAM[side] q.Material = Enum.Material.Fabric
 			q.CanCollide, q.CanQuery, q.CanTouch, q.Massless, q.CastShadow = false, false, false, true, false
 			q.LocalTransparencyModifier = hide and 1 or 0
-			local w = Instance.new("Weld") w.Part0 = p w.Part1 = q w.C0 = CFrame.new((left and -1 or 1) * at[2], at[3], 0) w.Parent = q
+			local w = Instance.new("Weld") w.Part0 = p w.Part1 = q w.C0 = CFrame.new((left and -1 or 1) * at[2] * (thin and thin.X or 1), at[3], 0) w.Parent = q
 			q.CFrame = p.CFrame * w.C0
 			q.Parent = p
 		end

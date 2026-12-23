@@ -7,6 +7,7 @@ local Ground = require(RS.Shared.Ground)
 local Parts = require(RS.Shared.GunParts)
 local Art = require(RS.Shared.AirArt)
 local Fx = require(script.Parent.GunFx)
+local Snd = require(script.Parent.GunSound)
 local MFx = require(script.Parent.MachineFx)
 local View = require(script.Parent.MachineView)
 local A = { seeds = {}, all = nil } -- seeds: летящие ракеты по номеру выстрела, all: вся техника (ставит MachineWorld)
@@ -27,28 +28,36 @@ end
 A.emit, A.seq, A.img, A.bit = emit, seq, img, bit
 
 -- ---------- подвески ----------
+local pieces = {} -- оторванные крылья, хвосты и винты, пока летят и лежат
 -- сколько подвесок ещё висит: пустые ракеты и бомбы пропадают, трубы блоков остаются
 function A.hang(m)
 	if not m.c.air then return end
-	local list = {}
-	for it, e in m.view.parts.hull or {} do if it.arm then list[it.arm] = e.p end end
-	for i, g in m.c.guns do
-		if not g.hang or #g.at == 0 or g.shells[1].rocket then continue end
-		local n = #g.at
-		local per = g.ammo[1] / n
-		local gone = g.ammo[1] - (m.ammo and m.ammo[i] and m.ammo[i][1] or 0)
-		for k, j in g.at do
-			local off = math.floor((gone + n - k) / n) >= per
-			local p = list[j]
-			if p and not p:GetAttribute("lost") then p.Transparency = off and 1 or 0 end
-		end
+	for it, e in m.view.parts.hull or {} do
+		if it.arm and not e.p:GetAttribute("lost") then e.p.Transparency = Air.hung(m.c, m.ammo, m.broken, it.arm) and 0 or 1 end
+	end
+end
+-- можно ли попасть в подвеску j: она висит и крыло под ней на месте
+function A.there(m, j)
+	if not m.armP then m.armP = {} for it, e in m.view.parts.hull or {} do if it.arm then m.armP[it.arm] = e.p end end end
+	local p = m.armP[j]
+	return p ~= nil and not p:GetAttribute("lost") and (Air.hung(m.c, m.ammo, m.broken, j))
+end
+-- подвеску подорвали: пропадает и с машины, и с оторванного крыла
+function A.burst(m, j)
+	A.hang(m)
+	for _, q in pieces do
+		if q.m ~= m then continue end
+		for i = #q.list, 1, -1 do local e = q.list[i] if e.arm == j then Fx.boom(e.p.Position, 4) e.p:Destroy() table.remove(q.list, i) end end
 	end
 end
 -- откуда уходит следующая: точка подвески или отсек в брюхе
 function A.pylon(m, g)
 	local w = m.c.guns[g]
-	local gone = w.ammo[1] - (m.ammo[g][1] or 0)
-	local a = #w.at > 0 and m.spec.arms[w.at[gone % #w.at + 1]]
+	local at = {}
+	for _, j in w.at do if not (m.broken and m.broken[j]) then table.insert(at, j) end end
+	local gone = w.ammo[1] / math.max(#w.at, 1) * #at - (m.ammo[g][1] or 0)
+	if #at == 0 then gone = w.ammo[1] - (m.ammo[g][1] or 0) end
+	local a = #at > 0 and m.spec.arms[at[gone % #at + 1]]
 	return m.cf * (a and CFrame.new(a[2], a[3] - 1.2, a[4]) or CFrame.new((gone % 2 - 0.5) * 2, m.c.mid - (m.c.big and 4 or 2.4), 0))
 end
 local function body(kind, rocket)
@@ -56,12 +65,13 @@ local function body(kind, rocket)
 		local p = bit(V(0.26, 0.26, 2.6), C3(70, 74, 62)) p.Material = Enum.Material.Metal
 		return p
 	end
-	local q = require(RS.Shared.Machines["arms.data"])[kind == "nuke" and "fab500" or kind]
-	local src = q and RS.MachineArt.arms:FindFirstChild(q[1])
+	local q = require(RS.Shared.Machines["arms.data"])[kind]
+	local own = kind == "nuke" and RS.MachineArt:FindFirstChild("nuke") -- ядерная бомба лежит отдельно, своей моделью
+	local src = own and own:FindFirstChildOfClass("MeshPart") or q and RS.MachineArt.arms:FindFirstChild(q[1])
 	if not src then return bit(V(0.8, 0.8, 5), C3(96, 100, 92)) end
 	local p = src:Clone()
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
-	if kind == "nuke" then p.Size = p.Size * 2.1 end
+	if kind == "nuke" then p.Size = p.Size * 1.25 end
 	return p
 end
 
@@ -133,7 +143,13 @@ function A.launch(m, g, s, from, dir, seed, vel, tg, seq_, onHit, skip)
 		end
 		A.seeds[seed] = b
 	end
+	if b.drop then -- сколько падать: по высоте
+		local h = math.max(from.Y - Ground.height(from.X, from.Z), 4)
+		local v0 = -b.vel.Y
+		b.fallT = sh.nuke and 9 or (-v0 + math.sqrt(math.max(v0 * v0 + 2 * Air.DROP * h, 0))) / Air.DROP
+	end
 	Fx.shot(b)
+	if sh.bomb then Snd.at(from, "clank", 200, 0.7, 40) else Snd.gun(m, w, from, m.fly ~= nil, sh.rocket and "small" or "big") end
 	if not sh.bomb then Fx.backblast(CFrame.lookAt(from, from + dir), sh.rocket and 3 or 6) end
 	return b
 end
@@ -153,6 +169,7 @@ local flares = {}
 function A.flare(m)
 	local cf = m.cf * CFrame.new(0, m.c.mid - 2, m.c.len * 0.25)
 	local vel = m.vel or m.cf.LookVector * (m.v or 0)
+	Snd.at(cf.Position, "flare", 330, 1, 80) Snd.at(cf.Position, "flare", 260, 1.15, 80, 0.14)
 	for i = 1, 4 do
 		local p = bit(V(0.7, 0.7, 0.7), C3(255, 238, 190)) p.Shape = Enum.PartType.Ball p.Material = Enum.Material.Neon p.Position = cf.Position p.Parent = Fx.home
 		emit(p, { Texture = img("glow"), Color = CS(C3(255, 240, 200), C3(255, 150, 60)), Size = seq(0, 7, 1, 2), Transparency = seq(0, 0.2, 1, 1), Lifetime = NR(0.08, 0.14), Rate = 60, Speed = NR(0), LightEmission = 1, LightInfluence = 0, Brightness = 5, Enabled = true })
@@ -171,7 +188,6 @@ function A.vapor(m)
 	end
 end
 -- ---------- оторванные куски ----------
-local pieces = {}
 local rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude
 local show
 local LOST = { wingL = true, wingR = true, tail = true, rotor = true, trotor = true, nose = true }
@@ -223,9 +239,9 @@ local function ofPart(m, id)
 		local p = e.o.Position
 		local ok
 		if id == "rotor" then ok = it.spin and it.spin.axis == "y" elseif id == "trotor" then ok = it.spin and it.spin.axis == "x"
-		elseif it.spin or it.n and it.n:match("^gear") then ok = false
+		elseif it.spin or it.src == "jet" or it.n and it.n:match("^gear") then ok = false
 		else ok = side(m, id, p) end
-		if ok then table.insert(r, e) end
+		if ok then e.arm = it.arm table.insert(r, e) end
 	end
 	return r
 end
@@ -243,11 +259,11 @@ function A.lose(m, id, gone, quiet, push, keep)
 	for _, e in list do mid += e.o.Position end
 	mid /= #list
 	local pv = m.cf * CFrame.new(mid)
-	local q = { c = m.c, cf = pv, list = {}, v = (push or (m.vel or m.cf.LookVector * (m.v or 0)) * 0.8 + V(0, 8, 0)) + pv.RightVector * math.sign(mid.X) * 14 * (math.abs(mid.X) > 2 and 1 or 0), life = keep or 16, w = V(math.random() * 4 - 2, math.random() * 3 - 1.5, (mid.X < 0 and 1 or -1) * (2 + math.random() * 3)), t = 0 }
+	local q = { c = m.c, m = m, cf = pv, list = {}, v = (push or (m.vel or m.cf.LookVector * (m.v or 0)) * 0.8 + V(0, 8, 0)) + pv.RightVector * math.sign(mid.X) * 14 * (math.abs(mid.X) > 2 and 1 or 0), life = keep or 16, w = V(math.random() * 4 - 2, math.random() * 3 - 1.5, (mid.X < 0 and 1 or -1) * (2 + math.random() * 3)), t = 0 }
 	for _, e in list do
 		if not quiet and e.p.Transparency < 1 then
 			local c = e.p:Clone() c.Parent = Fx.home
-			table.insert(q.list, { p = c, o = CFrame.new(mid):Inverse() * e.o })
+			table.insert(q.list, { p = c, arm = e.arm, o = CFrame.new(mid):Inverse() * e.o })
 		end
 		e.p.Transparency = 1 e.p:SetAttribute("lost", true)
 	end
@@ -274,6 +290,7 @@ function A.ground(m, p, vel)
 	local l = m.cf.LookVector * V(1, 0, 1)
 	l = l.Magnitude > 0.1 and l.Unit or V(0, 0, -1)
 	local floor = Ground.height(p.X, p.Z) - m.c.mid * 0.35
+	Snd.at(p, "crash", 700, 0.85, 200)
 	local wall = p.Y > floor + m.c.mid + 7 -- врезался в дом, а не в землю
 	local at = V(p.X, math.max(p.Y, floor), p.Z)
 	m.cf = CFrame.lookAt(at, at + l) * CFrame.Angles(-0.12, 0, (m.id % 5 - 2) * 0.09)
@@ -410,8 +427,14 @@ if not f.off then f.off = true for _, j in f.jets do j.light.Enabled, j.core.Rat
 	show(m, h > 11)
 	-- огонь на каждом уровне тяги свой: тлеет, светится, короткий факел, полный форсаж
 	local thr = me and me.thr or crew and (m.to.myaw or 0) or 0 -- у чужих тягу присылает сервер
+	m.thrNow = thr
 	local E = m.mods
-	local far = (m.cf.Position - cam.CFrame.Position).Magnitude > 900
+	local away = (m.cf.Position - cam.CFrame.Position).Magnitude
+	local far = away > 900
+	-- вентиляторы за входами: раскручиваются на малом газу, на полном сливаются в круг
+	local alive = (E.engine or 0) > 0 or (E.engineL or 0) > 0 or (E.engineR or 0) > 0
+	m.fanv = (m.fanv or 0) + ((alive and crew and 7 + 38 * thr or 0) - (m.fanv or 0)) * math.min(dt * 0.7, 1)
+	if m.fanv > 0.1 then m.view.fan += m.fanv * dt if away < 260 then m.dirty = true end end
 	for i, j in f.jets do
 		local live = E.engine and E.engine > 0 or (E.engineL or 0) > 0 and i % 2 == 1 or (E.engineR or 0) > 0 and i % 2 == 0
 		local t = live and thr or 0

@@ -38,6 +38,7 @@ function Dev.start()
 			if not h then return "мимо" end
 			local n = h.n
 			local r, info = Machine.strike(mc, h.part, h.cell, d, s, s.dist or (h.pos - x).Magnitude)
+			if h.part == "arm" then return "подвеска " .. h.cell.X .. " " .. r end
 			return mc.id .. " " .. h.part .. " угол " .. math.floor(math.deg(math.acos(math.clamp(-d:Dot(n), -1, 1)))) .. " броня " .. math.floor(Mech.armor(mc.c, h.part, h.cell, Mech.bases(mc.spec, mc)[h.part]:VectorToObjectSpace(n))) .. " итог " .. r .. " " .. table.concat(info, ",") .. (mc.dead and " УБИТ " .. mc.dead or "")
 		elseif cmd == "shell" then -- настоящий снаряд z из id в точку y: в машину или в стену
 			local d = (x - id).Unit

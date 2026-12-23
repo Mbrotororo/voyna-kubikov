@@ -11,6 +11,7 @@ export type Gun = {
 	aim: Aim?, fov: number?, scope: string?, aimT: number?, reload: number?,
 	grip: Vector3, fore: Vector3?, at: Vector3?, mz: Vector3?, eject: Vector3?, slide: string?, back: number?, shell: string?, size: number?,
 	cd: number?, use: number?, count: number?, r: number?,
+	full: number?, reach: number?, snipe: boolean?, -- полный урон до, летит до (метры); снайперка в голову всегда 100
 }
 local L: { Gun } = {
 	-- автоматы
@@ -49,20 +50,33 @@ local L: { Gun } = {
 		aim = { eye = V(-0.036, 0.3, 1.2), to = V(-0.036, 0.3, -1) }, fov = 45, aimT = 0.4, reload = 4.2, grip = V(0, -0.5, -0.39), fore = V(0, -0.02, -1.35), mz = V(0, 0, -1.9), cd = 0.5 },
 	{ id = "stinger", name = "Стингер", kind = "launch", slot = 3, style = "tube", mag = 1, spare = 3, dmg = 180, pen = 60, speed = 750 * M, r = 6, kick = V(2.4, 0.8, 0.3), calm = 3, hip = 2, sharp = 0.2,
 		aim = { eye = V(-0.093, 0.385, 0.6), to = V(-0.093, 0.385, -2) }, fov = 45, aimT = 0.4, reload = 4.2, grip = V(0, -0.42, -0.86), fore = V(0, -0.5, -1.62), mz = V(0, 0, -2.72), cd = 0.5 },
-	{ id = "tm62", name = "Мина", kind = "mine", slot = 5, style = "two", grip = V(0.55, -0.02, 0.1), fore = V(-0.55, -0.02, 0.1), at = V(0.55, -0.85, -1.55), count = 3, use = 1.6, pen = 400, dmg = 220, r = 6 },
 	-- гранаты
 	{ id = "rgd5", name = "Граната", kind = "throw", slot = 4, style = "throw", grip = V(0, -0.05, 0), at = V(0.5, -0.5, -1.1), count = 3, use = 0.95, dmg = 130, r = 4.5, speed = 72 },
 	{ id = "m18", name = "Смок", kind = "throw", slot = 4, style = "throw", grip = V(0, -0.05, 0), at = V(0.5, -0.5, -1.1), count = 3, use = 0.95, speed = 72 },
 	{ id = "molotov", name = "Молотов", kind = "throw", slot = 4, style = "throw", grip = V(0, -0.15, 0), at = V(0.5, -0.62, -1.15), count = 2, use = 0.95, dmg = 12, r = 2.5, speed = 62 },
-	-- инструменты и помощь
-	{ id = "hammer", name = "Молот", kind = "melee", slot = 5, style = "hammer", grip = V(0, 0, 1.15), fore = V(0, 0, 0.45), at = V(0.42, -0.62, -0.95), use = 0.85, dmg = 25, wall = 900, r = 1.5 },
+	-- инструменты и помощь: первой в ячейке 5 лежит кувалда, она есть у всех
+	{ id = "hammer", name = "Кувалда", kind = "melee", slot = 5, style = "hammer", grip = V(0, 0, 0.98), fore = V(0, 0, 0.42), at = V(0.3, -0.5, -1.12), use = 0.85, dmg = 25, wall = 900, r = 1.5 },
 	{ id = "saw", name = "Бензопила", kind = "melee", slot = 5, style = "saw", auto = true, grip = V(0, 0.27, 0.72), fore = V(0, 0.55, -0.19), at = V(0.45, -0.5, -0.75), use = 0.12, dmg = 14, r = 1.2 },
 	{ id = "wrench", name = "Ремонтный ключ", kind = "melee", slot = 5, style = "wrench", grip = V(0, 0, 0.42), at = V(0.48, -0.55, -1.0), use = 0.7, dmg = 25 },
+	{ id = "tm62", name = "Мина", kind = "mine", slot = 5, style = "two", grip = V(0.55, -0.02, 0.1), fore = V(-0.55, -0.02, 0.1), at = V(0.55, -0.85, -1.55), count = 3, use = 1.6, pen = 400, dmg = 220, r = 6 },
 	{ id = "medkit", name = "Аптечка", kind = "heal", slot = 6, style = "medkit", grip = V(-0.46, -0.05, 0), at = V(0.62, -0.62, -1.5), count = 1, use = 3.4 },
 	{ id = "bandage", name = "Бинт", kind = "heal", slot = 6, style = "bandage", grip = V(0, 0, 0), at = V(0.45, -0.55, -1.2), count = 2, use = 2.8 },
 }
 local Guns = { List = L, By = {} :: { [string]: Gun }, G = 9.81 * M, M = M }
 for _, g in L do Guns.By[g.id] = g end
+-- дальность в метрах: до первой полный урон, дальше второй пуля не летит (PLAN.md, «Дальность танков и оружия»)
+for id, q in {
+	m82 = { 1000, 2000 }, svd = { 600, 1300 }, pkm = { 300, 1000 }, m249 = { 200, 800 }, ak12 = { 150, 300 }, ak74m = { 150, 300 }, m4 = { 150, 300 },
+	pp19 = { 50, 250 }, shotgun = { 15, 70 }, pm = { 25, 200 }, m9 = { 25, 200 }, rpg7 = { 500, 500 }, javelin = { 2000, 2000 }, igla = { 2000, 2000 }, stinger = { 2000, 2000 },
+} do
+	local g = Guns.By[id]
+	if g then g.full, g.reach, g.snipe = q[1], q[2], g.scope == "pso" or g.scope == "mil" or nil end
+end
+-- какая доля урона осталась на d метрах
+function Guns.fade(g: Gun, d: number): number
+	local a, b = g.full or 60, g.reach or 960
+	return d <= a and 1 or 1 - (g.pellets and 0.65 or 0.5) * math.clamp((d - a) / math.max(b - a, 1), 0, 1)
+end
 
 -- части тела R15 -> место раны
 Guns.Limb = {

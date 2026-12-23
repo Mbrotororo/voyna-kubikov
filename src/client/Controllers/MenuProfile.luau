@@ -42,6 +42,7 @@ function Prof.avatar(): Model?
 		local ok, m = pcall(function() return Players:CreateHumanoidModelFromDescription(Suits.bare(Players:GetHumanoidDescriptionFromUserId(math.max(me.UserId, 1))), Enum.HumanoidRigType.R15) end)
 		if ok and m then
 			for _, d in m:GetDescendants() do if d:IsA("LuaSourceContainer") then d:Destroy() elseif d:IsA("BasePart") then d.CanCollide, d.CanQuery, d.CanTouch = false, false, false end end
+			Suits.slim(m)
 			m.Name = "Скин" m.Humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None m.HumanoidRootPart.Anchored = true
 			skin = m
 			return m

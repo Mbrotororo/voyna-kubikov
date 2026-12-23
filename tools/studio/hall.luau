@@ -17,7 +17,7 @@ for name, q in D do
 			p.Name = name p.Size = Vector3.new(q[6], q[7], q[8]) p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 			p.Material = Enum.Material.SmoothPlastic p.Color = Color3.new() p.CFrame = CFrame.new(q[3], q[4], q[5])
 			-- картинку на модель Roblox разрешает ставить только в редакторе, поэтому здесь, а не в игре
-			local s = Instance.new("SurfaceAppearance") s.ColorMapContent = Content.fromUri(N(q[2])) s.EmissiveMaskContent = Content.fromUri(N(115008652366685)) s.EmissiveStrength = ({ rings = 1, rings2 = 0.9 })[name] or (name:match("^floor") and 0.68) or 0.8 s.Parent = p
+			local s = Instance.new("SurfaceAppearance") s.ColorMapContent = Content.fromUri(N(q[2])) s.EmissiveMaskContent = Content.fromUri(N(115008652366685)) s.RoughnessMapContent = Content.fromUri(N(115008652366685)) s.EmissiveStrength = ({ rings = 1, rings2 = 0.9, scrn = 1.1 })[name] or (name:match("^floor") and 0.68) or 0.8 s.Parent = p
 			p.Parent = art
 		else table.insert(bad, name .. " " .. tostring(p)) end
 		left -= 1

@@ -87,6 +87,11 @@ for _, m in Air.List do
 	if Art and Art:FindFirstChild(m.id) and file then Air.load(m, (require :: any)(file)[m.id].arms) table.insert(C.List, m) end
 end
 for _, m in C.List do C.By[m.id] = m end
+-- дальность каждого орудия в метрах (sh.max): дальше снаряд не летит. У танка своя, если стоит c.max; больше 2 км ни у кого
+for _, c in C.List do for _, w in c.guns do for _, sh in w.shells do
+	if sh.max or w.hang then continue end
+	sh.max = not w.mg and (sh.kind == "atgm" and 2000 or c.max or 2000) or w.name:find("^30 мм") and 1200 or sh.pen >= 15 and 1000 or 800
+end end end
 C.ModName = { driver = "Механик", gunner = "Наводчик", commander = "Командир", loader = "Заряжающий", engine = "Двигатель", fuel = "Бак", ammo = "Боеукладка", rack = "Укладка в корпусе", breech = "Казённик", trackL = "Левая гусеница", trackR = "Правая гусеница", pilot = "Лётчик", engineL = "Левый двигатель", engineR = "Правый двигатель", wingL = "Левое крыло", wingR = "Правое крыло", tail = "Хвост", rotor = "Несущий винт", trotor = "Хвостовой винт" }
 
 -- пробитие снаряда на расстоянии dist стадов
@@ -121,6 +126,10 @@ function C.art(id: string): Instance?
 	local f = game:GetService("ReplicatedStorage"):FindFirstChild("MachineArt")
 	return f and f:FindFirstChild(id)
 end
+-- стёкла, которых не хватило в модели: размер, место от начала машины в стадах
+local PANE: { [string]: any } = {
+	ah64 = { { V(1.9, 1.5, 1.25), CFrame.new(0, 9.9, -3.32) }, { V(1.86, 1.95, 2.5), CFrame.new(0, 7.96, -11.5), "wedge" } },
+}
 local function fresh(id: string): any
 	local mod = C.art(id) and (script.Parent :: any).Machines:FindFirstChild((C.Data[id] or id) .. ".data")
 	if not mod then return nil end
@@ -165,11 +174,38 @@ local function fresh(id: string): any
 		end
 		if i == 1 and #(d.arms or {}) > 0 then -- ракеты, бомбы и баки под крыльями
 			local A = (require :: any)((script.Parent :: any).Machines["arms.data"])
+			spec.boxes = {}
 			for j, a in d.arms do
 				local q = A[a[1]]
+				local z = q and (require :: any)((script.Parent :: any).MachineParts).arms.parts[q[1]]
+				if z then spec.boxes[j] = { CFrame.new(a[2], a[3], a[4]) * CFrame.Angles(0, 0, math.rad(a[5])) * CFrame.new(q[2], q[3], q[4]), V(math.max(z[2] * 0.4, 0.5), math.max(z[3] * 0.4, 0.5), z[4] * 0.5) } end
 				if q then put(q[1], 210 + j, CFrame.new(a[2], a[3], a[4]) * CFrame.Angles(0, 0, math.rad(a[5])) * CFrame.new(q[2], q[3], q[4]), { src = "arms", arm = j }) end
 			end
 		end
+		local J = i == 1 and C.art("jet") and (require :: any)((script.Parent :: any).Machines["jet.data"])
+		local e = J and J[id]
+		if e then -- двигатели: канал от входа, вентилятор за лопатками, турбина в сопле
+			put("duct" .. id .. "_1", 180, CFrame.new(e.duct[1], e.duct[2], e.duct[3]), { src = "jet" })
+			local function eng(n: string, lab: number, q: any, back: CFrame, turns: boolean?)
+				local g, r = J[n], q[4] / 1.785
+				local at, o = CFrame.new(q[1], q[2], q[3]) * back, CFrame.new(V(g[2], g[3], g[4]) * r)
+				put(g[1], lab, turns and o or at * o, { src = "jet", size = r, spin = turns and { at = at, axis = "z" } or nil })
+			end
+			for k, q in e.fans do
+				for _, n in { "case", "fan", e.spin and "spin" or "igv" } do eng(n, 180 + k, q, CFrame.new(), n == "fan" or n == "spin") end
+			end
+			for k, q in e.turbs do
+				local back = CFrame.Angles(-math.atan(q[5]), 0, 0)
+				eng("turb", 186 + k, q, back)
+				-- гильза вокруг турбины: закрывает изнутри всё, что проходит сквозь сопло
+				local r, cs = q[4], J.case
+				put(cs[1], 192 + k, CFrame.new(q[1], q[2], q[3]) * back * CFrame.new(0, 0, r * 0.62) * CFrame.Angles(0, math.pi, 0), { src = "jet", size = V(r * 1.13 / 1.785, r * 1.13 / 1.785, r * 1.9 / 1.3745) })
+				local len = q[4] * 1.7 -- тёмное нутро за турбиной, чтобы не было видно насквозь
+				table.insert(b.mesh, { k = "plug", n = "plug", lab = 192 + k, m = 0, x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0, src = "jet", size = V(len, q[4] * 2.24, q[4] * 2.24),
+					o = CFrame.new(q[1], q[2], q[3]) * back * CFrame.new(0, 0, -len / 2 - 0.02) * CFrame.Angles(0, math.pi / 2, 0) })
+			end
+		end
+		if i == 1 and #b.mesh > 0 then for k, q in PANE[id] or {} do table.insert(b.mesh, { k = "plug", n = "pane", lab = 200 + k, m = 0, x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0, glass = true, wedge = q[3] ~= nil, size = q[1], o = q[2] }) end end
 		spec.parts[i] = { name = p.name, at = at, pivot = pivot, parent = p.parent, b = b }
 	end
 	return spec

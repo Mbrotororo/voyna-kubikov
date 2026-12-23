@@ -79,8 +79,8 @@ def tube(g, p, pts, r, n=12):
     pts = [V(q) for q in pts]; bm = bmesh.new(); R = []; up = V((1, 0, 0))
     for i, q in enumerate(pts):
         ax = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized(); u = up - ax * up.dot(ax)
-        if u.length < .1: u = V((0, 0, 1)) - ax * ax.z
-        u.normalize(); w = ax.cross(u); rr = r[i] if isinstance(r, (list, tuple)) else r
+        if u.length < .1: u = V((0, 0, 1)) - ax * ax.z   # кольца идут друг за другом без перекрута: каждое берёт поворот прошлого
+        u.normalize(); up = u; w = ax.cross(u); rr = r[i] if isinstance(r, (list, tuple)) else r
         R.append([bm.verts.new(q + (u * math.cos(2 * pi * k / n) + w * math.sin(2 * pi * k / n)) * rr) for k in range(n)])
     for a, b in zip(R, R[1:]):
         for i in range(n): bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))

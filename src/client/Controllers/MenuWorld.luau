@@ -149,12 +149,13 @@ function World.show(on: boolean, field: boolean?, to: Vector3?)
 		seams.Parent = field and home or nil
 		if not keep then
 			keep = {}
-			for _, k in { "Ambient", "OutdoorAmbient", "Brightness", "ExposureCompensation", "EnvironmentDiffuseScale", "ColorShift_Top", "ClockTime", "GeographicLatitude" } do keep[k] = (L :: any)[k] end
+			for _, k in { "Ambient", "OutdoorAmbient", "Brightness", "ExposureCompensation", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "ColorShift_Top", "ClockTime", "GeographicLatitude" } do keep[k] = (L :: any)[k] end
 			local a = L:FindFirstChildOfClass("Atmosphere") if a then keep.air = { a, { Density = a.Density, Offset = a.Offset, Glare = a.Glare, Haze = a.Haze, Color = a.Color, Decay = a.Decay } } end
 			local sr = L:FindFirstChildOfClass("SunRaysEffect") if sr then keep.sr = { sr, sr.Intensity, sr.Spread } end
 			clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds") keep.cl = { clouds.Parent, clouds.Cover, clouds.Density, clouds.Color }
 		end
 		L.Ambient, L.OutdoorAmbient, L.Brightness, L.ExposureCompensation, L.EnvironmentDiffuseScale, L.ColorShift_Top = C3(120, 112, 116), C3(138, 128, 132), 2.6, 0.02, 0.4, C3(60, 34, 8)
+		L.EnvironmentSpecularScale = 1
 		L.ClockTime, L.GeographicLatitude = World.sun[1], World.sun[2]
 		if keep.air then local a = keep.air[1] a.Density, a.Offset, a.Glare, a.Haze, a.Color, a.Decay = 0.12, 0, 0.1, 1.6, C3(226, 180, 156), C3(250, 140, 78) end
 		if keep.sr then keep.sr[1].Intensity, keep.sr[1].Spread = 0.03, 0.4 end -- лучи видны, но машину не засвечивают

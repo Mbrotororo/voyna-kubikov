@@ -34,7 +34,7 @@ local TEXT = {
 	rpg7 = "Гранатомёт против техники и стен. Граната летит дугой", javelin = "Ракета с наведением, пробивает танк сверху", igla = "Ракета по самолётам и вертолётам, ловит тепло двигателя", stinger = "Ракета по самолётам и вертолётам, ловит тепло двигателя",
 	tm62 = "Кладётся на землю. Рвёт гусеницу и дно любой машины", rgd5 = "Осколочная граната: бросил и спрятался", m18 = "Дым закрывает обзор на полминуты", molotov = "Бутылка с огнём: поджигает землю и бойцов",
 	ak12 = "Новый автомат. Ровная отдача, бьёт в цель и на бегу", ak74m = "Надёжный автомат для любого боя", m4 = "Автомат с мягкой отдачей, удобен на средней дистанции", pkm = "Пулемёт с лентой на 100 патронов: прижимает врага к земле", m249 = "Лёгкий пулемёт, бегать с ним легче, чем с ПКМ", svd = "Снайперская винтовка с прицелом: стреляет быстро, прицел показывает метры", m82 = "Самая мощная винтовка. Пробивает силовую броню и лёгкую технику", pp19 = "Маленький и быстрый: лучший в домах и подъездах", shotgun = "Вблизи валит с одного выстрела, издалека почти не бьёт", pm = "Запасной пистолет, есть у каждого", m9 = "Пистолет на 15 патронов",
-	hammer = "Молот двумя руками: ломает стены и головы", saw = "Пилит двери, доски и врагов вблизи", wrench = "Чинит технику: подойди и держи кнопку", medkit = "Возвращает 70 здоровья себе или товарищу", bandage = "Останавливает кровь: перевязывает руку, ногу или голову",
+	hammer = "Кувалда двумя руками: ломает стены и головы", saw = "Пилит двери, доски и врагов вблизи", wrench = "Чинит технику: подойди и держи кнопку", medkit = "Возвращает 70 здоровья себе или товарищу", bandage = "Останавливает кровь: перевязывает руку, ногу или голову",
 	bandage5 = "Пять бинтов в запас. В бою берутся после двух бесплатных", medkit2 = "Две аптечки в запас. В бою берутся после бесплатной",
 }
 local NAME = { bandage5 = "Бинты, 5 штук", medkit2 = "Аптечки, 2 штуки" }
@@ -64,11 +64,12 @@ local function stats(id)
 	elseif c then
 		local arm, pen = math.max(c.hull.front, c.turret.front), 0
 		for _, q in c.guns do for _, sh in q.shells do pen = math.max(pen, sh.pen) end end
-		return { { "Броня", arm / 610, math.floor(arm + 0.5) .. " мм" }, { "Пробитие", pen / 990, math.floor(pen + 0.5) .. " мм" }, { "Скорость", c.vmax / 136, math.floor(c.vmax + 0.5) .. " км/ч" }, { "Мест", c.seats / 13, tostring(c.seats) } }
+		return { { "Броня", arm / 610, math.floor(arm + 0.5) .. " мм" }, { "Пробитие", pen / 990, math.floor(pen + 0.5) .. " мм" }, { "Дальность", (c.guns[1].shells[1].max or 0) / 2000, (c.guns[1].shells[1].max or 0) .. " м" }, { "Скорость", c.vmax / 136, math.floor(c.vmax + 0.5) .. " км/ч" }, { "Мест", c.seats / 13, tostring(c.seats) } }
 	elseif g then
 		local r = {}
 		if g.dmg then local d = g.dmg * (g.pellets or 1) table.insert(r, { "Урон", d / 220, g.pellets and math.floor(g.dmg + 0.5) .. " x " .. g.pellets or tostring(math.floor(d + 0.5)) }) end
 		if g.pen then table.insert(r, { "Пробитие", math.sqrt(g.pen / 750), math.floor(g.pen + 0.5) .. " мм" }) end
+		if g.reach then table.insert(r, { "Дальность", g.reach / 2000, g.reach .. " м" }) end
 		if g.kind == "gun" then table.insert(r, { "Темп", g.rpm / 800, g.rpm .. " в мин" }) table.insert(r, { "Магазин", g.mag / 100, tostring(g.mag) }) end
 		if g.r and g.kind ~= "gun" then table.insert(r, { "Взрыв", g.r / 8, string.format("%.1f м", g.r / 3.57):gsub("%.", ",") }) end
 		if g.count then table.insert(r, { "На бой", g.count / 3, g.count .. " шт" }) end
@@ -212,7 +213,7 @@ function Menu.start()
 	local title = Ui.text(info, "", 48, 47, 276, 32, { max = 30, left = true, heavy = true, z = 2 })
 	local about = Ui.text(info, "", 48, 82, 276, 52, { max = 17, left = true, low = true, color = C.dim, z = 2 }) about.TextWrapped = true about.TextYAlignment = Enum.TextYAlignment.Top
 	local rows = {}
-	for i = 1, 4 do
+	for i = 1, 5 do
 		local y = 140 + (i - 1) * 28
 		local a = Ui.text(info, "", 48, y, 90, 22, { max = 17, left = true, z = 2 })
 		local b, set = Ui.bar(info, 140, y + 3, 94, 16, { ZIndex = 2 })
@@ -491,7 +492,7 @@ function Menu.start()
 	local b = Ui.button(ob, "Ангар", 0, 0, 196, 44.6, function() Menu.show(true) end)
 	b:FindFirstChildOfClass("TextLabel").Size = UDim2.fromOffset(120, 30) b:FindFirstChildOfClass("TextLabel").Position = UDim2.fromOffset(56, 7)
 	Ui.live(b, "hangar", 24, 11, 22, { ZIndex = 2 })
-	Run.Heartbeat:Connect(function() open.Enabled = not Menu.open and not Gun.off and not Sight.open end)
+	Run.Heartbeat:Connect(function() open.Enabled = not Menu.open and not Gun.away() and not Sight.open end)
 	if STUDIO then
 		local t = Instance.new("BindableFunction") t.Name = "MenuTest" t.Parent = RS
 		t.OnInvoke = function(cmd, a, b2) if cmd == "show" then Menu.show(a) elseif cmd == "pick" then Menu.pick(a, b2) elseif cmd == "kind" then kindOf[a] = b2 put(a) fresh() elseif cmd == "ups" then mode = a pickUp = b2 or 1 fresh() elseif cmd == "main" then Menu.main() elseif cmd == "robux" then Menu.robux() elseif cmd == "look" then angle, lift, spinAt = a, b2, os.clock() + 1e6 end return Menu.id, gui.Enabled end

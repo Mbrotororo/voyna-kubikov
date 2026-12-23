@@ -24,6 +24,7 @@ function Suit.body(): Model
 	q.HeadColor, q.TorsoColor, q.LeftArmColor, q.RightArmColor, q.LeftLegColor, q.RightLegColor = c, c, c, c, c, c
 	local m = Players:CreateHumanoidModelFromDescription(q, Enum.HumanoidRigType.R15)
 	m.Humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	Suits.slim(m)
 	return m
 end
 local skins: { [Player]: HumanoidDescription } = {}
@@ -43,6 +44,7 @@ local function born(p: Player, m: Model)
 	Suit.wear(m, want and Suit.owns(p, want:match("^%l+") or "") and want or "army:les")
 	local q = skin(p)
 	pcall(function() h:ApplyDescription(q) end)
+	Suits.slim(m)
 	m:SetAttribute("Dressed", true)
 end
 function Suit.start()

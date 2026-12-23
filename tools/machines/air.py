@@ -1,6 +1,7 @@
 # Набор для авиации: корпус, крыло с профилем, сопло, фонарь, шасси, швы. Размеры в дециметрах, как у наземной техники.
 PAL.update({"blue2": ((44, 76, 120), .5, 0, .2, .2, 9), "radome": ((176, 182, 184), .55, 0, .15, .3, 21), "radomed": ((70, 74, 78), .6, 0, .15, .3, 22), "heat": ((86, 78, 72), .42, .75, .4, .5, 8), "heat2": ((52, 48, 46), .5, .6, .3, .5, 22), "cglass": ((26, 40, 46), .06, 0, 0, .05, 9), "gold": ((104, 84, 40), .08, .2, 0, .05, 9), "tyre": ((36, 36, 38), .85, 0, .15, .3, 7), "gearw": ((196, 200, 200), .5, 0, .3, .5, 21), "green": ((62, 96, 70), .55, 0, .2, .3, 2), "seam": ((38, 42, 46), .8, 0, 0, 0, 0), "mis": ((214, 214, 208), .5, 0, .2, .3, 21), "miso": ((96, 104, 84), .55, 0, .3, .3, 2), "plain": ((104, 112, 118), .55, 0, .2, .3, 22), "dglass": ((9, 12, 16), .14, 0, 0, .05, 9), "ylw": ((206, 160, 44), .5, 0, .2, .2, 20)})
 CAMO.update(mud=.5, panel=(8.4, 5.2), drip=(1, .07, 1))
+DUCTS, NOZ = [], []                                                               # входы и сопла: по ним jets.py строит каналы и вентиляторы
 PLACE = []                                                                          # подвеска: dict(g=ракета, at=(x, y, z), roll=…)
 def sup(cy, hw, ht, hb, n=2.2, k=28, x0=0.0, flat=0.0):
     """Сечение: полуширина hw, вверх ht, вниз hb; n: 2 овал, 4 почти коробка."""
@@ -46,7 +47,7 @@ def seam(g, st, pts, sides=(-1, 1), up=False, both=True, r=.07, p="seam"):
 def nozzle(g, x, y, z, r0, r1, L_, n=18, tilt=0, col="heat", both=True, ax=None):
     """Сопло с лепестками, внутри темно."""
     for s in ((-1, 1) if both else (1,)):
-        a = (s * x, y, z); X = ax or (0, tilt, 1); fl = lambda i, k, r_: r_ * (1 - .045 * (i % 2)); lathe(g, "heat2", a, X, [(-1.2, r0 * 1.02), (0, r0 * 1.02), (.25, r0 * .98)], n * 2); lathe(g, col, a, X, [(0, r0 * .98), (L_ * .45, r0 * .93), (L_, r1), (L_, r1 * .93), (L_ * .4, r0 * .8), (-.8, r0 * .72)], n * 2, fl, 0, 60, cap=False); lathe(g, "hole", a, X, [(-.7, r0 * .74), (-.6, .001)], n)
+        a = (s * x, y, z); X = ax or (0, tilt, 1); NOZ.append((a, X, r0, L_, r1)); fl = lambda i, k, r_: r_ * (1 - .045 * (i % 2)); lathe(g, "heat2", a, X, [(-1.2, r0 * 1.02), (0, r0 * 1.02), (.25, r0 * .98)], n * 2); lathe(g, col, a, X, [(0, r0 * .98), (L_ * .45, r0 * .93), (L_, r1), (L_, r1 * .93), (L_ * .4, r0 * .8), (-.8, r0 * .72)], n * 2, fl, 0, 60, cap=False); lathe(g, "hole", a, X, [(-.7, r0 * .74), (-.6, .001)], n)
         lathe(g, "heat2", a, X, [(-.55, r0 * .52), (-.5, r0 * .44), (.4, .001)], 14); [w(g, "heat2", [tuple(V(a) + V((math.cos(t) * r0 * .5, math.sin(t) * r0 * .5, -.4))), tuple(V(a) + V((math.cos(t) * r0 * .74, math.sin(t) * r0 * .74, -.4)))], .12, 0, 4) for t in [i * pi / 4 for i in range(8)]]
         for t in (.12, .5): lathe(g, "heat2", tuple(V(a) + V(X).normalized() * L_ * t), X, [(0, r0 * (.99 - t * .1)), (.22, r0 * (.99 - t * .1))], n * 2)
 def canopy(g, st, bows=(), p="cglass", frame="paint", sub=5, rim=True, k=28):
@@ -81,7 +82,7 @@ def nac(g, st, zt, zb, zin=0.0, t=.4, deep=3.0, both=True, k=32, p="paint", sub=
     """Мотогондола с воздухозаборником. st как у fus, первая станция за входом. zt, zb: где верхняя и нижняя губа, zin: насколько дальше внутренний край."""
     st = [(max(st[0][0], max(zt, zb) + max(zin, 0) + deep + .3),) + tuple(st[0][1:])] + list(st[1:]); fus(g, p, st, sub, k, both=both); z0, x, cy, hw, ht, hb, n = st[0]
     for s in ((-1, 1) if both else (1,)):
-        ring = lambda q: sup(cy, max(hw - q, .05), max(ht - q, .05), max(hb - q, .05), n, k, s * x); zf = lambda X, Y: zb + (zt - zb) * (Y - cy + hb) / (ht + hb) + zin * (x + hw - abs(X)) / (2 * hw) * (1 if both else 0); O_, I_ = ring(0), ring(t); bm = bmesh.new()
+        ring = lambda q: sup(cy, max(hw - q, .05), max(ht - q, .05), max(hb - q, .05), n, k, s * x); zf = lambda X, Y: zb + (zt - zb) * (Y - cy + hb) / (ht + hb) + zin * (x + hw - abs(X)) / (2 * hw) * (1 if both else 0); O_, I_ = ring(0), ring(t); DUCTS.append(dict(s=s, ring=[(X, Y, zf(X, Y)) for X, Y in I_], deep=deep, st=st)); bm = bmesh.new()
         L = [[bm.verts.new(B(X, Y, z0 + .1)) for X, Y in O_], [bm.verts.new(B(X, Y, zf(X, Y))) for X, Y in O_], [bm.verts.new(B(X, Y, zf(X, Y))) for X, Y in I_], [bm.verts.new(B(X, Y, zf(X, Y) + deep)) for X, Y in I_]]; m = len(O_)
         for a, d in zip(L, L[1:]): [bm.faces.new((a[i], a[(i + 1) % m], d[(i + 1) % m], d[i])) for i in range(m)]
         bm.faces.new(L[0]); bm.faces.new(L[-1][::-1]); done(bm, g, p, 0, 1, 40); bm = bmesh.new(); bm.faces.new([bm.verts.new(B(X, Y, zf(X, Y) + deep - .06)) for X, Y in I_][::-1 if s > 0 else 1]); done(bm, g, "hole", 0)

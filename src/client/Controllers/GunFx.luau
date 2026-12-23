@@ -5,6 +5,7 @@ local Debris = game:GetService("Debris")
 local Tween = game:GetService("TweenService")
 local Guns = require(RS.Shared.Guns)
 local Parts = require(RS.Shared.GunParts)
+local Snd = require(script.Parent.GunSound)
 local Fx = { order = 45, bullets = {}, onHit = nil, extra = nil } -- extra(b, путь, дальность): встреча с техникой, ставит MachineWorld
 local V, C3 = Vector3.new, Color3.fromRGB
 local cam = workspace.CurrentCamera
@@ -62,6 +63,7 @@ function Fx.impact(inst, pos, n, dir, big)
 	if (pos - cam.CFrame.Position).Magnitude > 900 then return end
 	local mat = inst.Material
 	local metal = METAL[mat] or inst.MaterialVariant ~= "" and METAL[inst.Material]
+	Snd.hit(pos, metal, big)
 	local s = spot()
 	local out = (n + (dir - 2 * dir:Dot(n) * n) * 0.6).Unit
 	s.p.CFrame = CFrame.lookAt(pos + n * 0.03, pos + out)
@@ -81,6 +83,7 @@ end
 
 -- искры и дымок на броне
 function Fx.armor(pos, n, dir, big)
+	Snd.armor(pos, big)
 	if (pos - cam.CFrame.Position).Magnitude > 1500 then return end
 	local s = spot()
 	s.p.CFrame = CFrame.lookAt(pos + n * 0.05, pos + (n + (dir - 2 * dir:Dot(n) * n) * 0.7).Unit * 2)
@@ -191,13 +194,18 @@ end
 function Fx.shot(b)
 	b.t = 0
 	b.id = b.g.id
+	b.reach = b.reach or b.g.reach and b.g.reach * Guns.M -- дальше не летит
 	if b.g.kind == "launch" then
 		local art = RS:FindFirstChild("GunArt")
 		local m = b.body or art and art.rpg7.rocket:Clone() or part(V(0.3, 0.3, 1.4)) -- body: своя модель ракеты или бомбы
 		m.Anchored = true m.CFrame = CFrame.lookAt(b.pos, b.pos + b.vel) m.Parent = home
 		if b.id ~= "rpg7" and not b.body then m.Size = V(0.34, 0.34, 3.2) end
 		b.model = m
-		if b.drop then Fx.bullets[b] = true return end -- бомба падает без огня
+		if b.drop then -- бомба падает без огня, со свистом
+			b.snd = Snd.whistle(m, b.fallT or 6)
+			Fx.bullets[b] = true return
+		end
+		b.snd = Snd.loop(m, "thrust", b.id == "rpg7" and 260 or 300, b.id == "rpg7" and 1.1 or 0.85, 55)
 		b.trail = emitter(m, { Texture = SMOKE, Color = CS(C3(226, 222, 214)), Size = seq(0, 0.7, 0.4, 2.2, 1, 3.6), Transparency = seq(0, 0.2, 0.6, 0.6, 1, 1), Lifetime = NR(1.6, 3), Rate = 160, Speed = NR(0, 2), SpreadAngle = Vector2.new(180, 180), Rotation = NR(0, 360), LightInfluence = 1, Enabled = true })
 		local f = emitter(m, { Texture = img("glow"), Color = CS(C3(255, 210, 120), C3(255, 90, 20)), Size = seq(0, 1.1, 1, 0.1), Lifetime = NR(0.05, 0.1), Rate = 90, Speed = NR(6, 12), LightEmission = 1, LightInfluence = 0, Brightness = 5, EmissionDirection = Enum.NormalId.Back, Enabled = true })
 		b.flame = f
@@ -214,6 +222,7 @@ function Fx.shot(b)
 end
 local function stop(b)
 	Fx.bullets[b] = nil
+	if b.snd then b.snd:Destroy() b.snd = nil end
 	if b.tr then b.tr.CFrame = FAR end
 	if b.trail then b.trail.Enabled = false b.flame.Enabled = false b.model.Transparency = 1 local l = b.model:FindFirstChildOfClass("PointLight") if l then l:Destroy() end Debris:AddItem(b.model, 3.2)
 	elseif b.model then b.model:Destroy() end
@@ -237,11 +246,12 @@ local function fly(b, dt)
 	b.vel = v1
 	if b.g.kind == "throw" then
 		if r then
-			if b.id == "molotov" then stop(b) if b.mine then (b.onHit or Fx.onHit)(b, r) end return end
+			if b.id == "molotov" then Snd.at(r.Position, "glass", 260, 1, 40) Snd.at(r.Position, "burst", 240, 1, 40) stop(b) if b.mine then (b.onHit or Fx.onHit)(b, r) end return end
 			b.pos = r.Position + r.Normal * 0.12
 			local vn = r.Normal * b.vel:Dot(r.Normal)
 			b.vel = (b.vel - vn) * 0.72 - vn * 0.34
 			b.w = b.w * 0.6 + V(-b.vel.Z, 0, b.vel.X) * 0.8
+			if b.vel.Magnitude > 5 then Snd.at(b.pos, "case", 130, 0.7, 14) end
 			if b.vel.Magnitude < 1.5 then b.vel = Vector3.zero b.w = Vector3.zero end
 		else b.pos += d end
 		b.spin = CFrame.fromEulerAnglesXYZ(b.w.X * dt, b.w.Y * dt, b.w.Z * dt) * b.spin
@@ -263,6 +273,12 @@ local function fly(b, dt)
 		return
 	end
 	if b.fuse and b.fuse(b, d) then stop(b) if b.mine then b.onHit(b, nil) end return end -- взрыватель рядом с целью
+	-- чужая пуля прошла рядом с головой
+	if not b.mine and not slow and not b.wz and b.id ~= "rico" then
+		local to = cam.CFrame.Position - b.pos
+		local k = to:Dot(d) / math.max(d:Dot(d), 1e-6)
+		if k > 0 and k < 1 then local p = b.pos + d * k if (p - cam.CFrame.Position).Magnitude < 16 then b.wz = true Snd.at(p, "whiz", b.fat and 260 or 150, b.fat and 0.7 or 1, 14) end end
+	end
 	b.pos += d
 	if b.model then b.model.CFrame = CFrame.lookAt(b.pos, b.pos + b.vel) end
 	if b.tr then
@@ -270,11 +286,12 @@ local function fly(b, dt)
 		local w = b.fat or 0.05
 		b.tr.Size = V(w, w, math.max(L, 0.1)) b.tr.CFrame = CFrame.lookAt(b.pos - b.vel.Unit * L / 2, b.pos)
 	end
-	if b.t > (b.life or slow and 8 or 3) or b.pos.Y < -200 then stop(b) if slow and b.mine then (b.onHit or Fx.onHit)(b, nil) end end
+	if b.t > (b.life or slow and 8 or 3) or b.pos.Y < -200 or b.reach and (b.pos - b.from).Magnitude > b.reach then stop(b) if slow and b.mine then (b.onHit or Fx.onHit)(b, nil) end end
 end
 
 -- взрыв, дым, огонь
 function Fx.boom(pos, r)
+	Snd.boom(pos, r)
 	local p = part(V(0.2, 0.2, 0.2)) p.Transparency = 1 p.Position = pos p.Parent = home
 	local k = r / 6
 	local fire = emitter(p, { Texture = "rbxasset://textures/particles/fire_main.dds", Color = CS(C3(255, 226, 160), C3(190, 60, 16)), Size = seq(0, 2 * k, 0.4, 7 * k, 1, 3 * k), Transparency = seq(0, 0, 0.7, 0.3, 1, 1), Lifetime = NR(0.2, 0.55), Speed = NR(6 * k, 26 * k), SpreadAngle = Vector2.new(180, 180), Drag = 5, LightEmission = 0.9, LightInfluence = 0, Brightness = 3, Rotation = NR(0, 360), RotSpeed = NR(-90, 90) })
@@ -288,6 +305,7 @@ function Fx.boom(pos, r)
 	Fx.shake = math.max(Fx.shake or 0, math.clamp(1.6 * k * (1 - d / (110 * k)), 0, 2))
 end
 function Fx.smoke(pos, long)
+	Snd.at(pos, "pop", 120, 1.4, 30) Snd.at(pos, "hiss", 130, 1, 26, 0.1)
 	local p = part(V(5, 1, 5)) p.Transparency = 1 p.Position = pos + V(0, 0.6, 0) p.Parent = home
 	local e = emitter(p, { Texture = SMOKE, Color = CS(C3(216, 218, 216)), Size = seq(0, 2, 0.12, 9, 1, 17), Transparency = seq(0, 0.6, 0.08, 0.05, 0.75, 0.25, 1, 1), Lifetime = NR(7, 10), Rate = 16, Speed = NR(2, 7), SpreadAngle = Vector2.new(80, 80), Drag = 0.7, Acceleration = V(0.5, 0.35, 0), Rotation = NR(0, 360), RotSpeed = NR(-9, 9), LightInfluence = 1, Enabled = true })
 	task.delay(long, function() e.Enabled = false end)
@@ -302,6 +320,7 @@ function Fx.fire(pos, long)
 		local p = part(V(2, 0.2, 2)) p.Transparency = 1 p.Position = r and r.Position or at p.Parent = home
 		local f = emitter(p, { Texture = "rbxasset://textures/particles/fire_main.dds", Color = CS(C3(255, 220, 140), C3(220, 70, 14)), Size = seq(0, 1.6, 0.5, 2.6, 1, 0.4), Transparency = seq(0, 0.3, 1, 1), Lifetime = NR(0.4, 0.9), Rate = 26, Speed = NR(3, 7), LightEmission = 0.8, LightInfluence = 0, Brightness = 2.4, Rotation = NR(0, 360), Enabled = true })
 		local s = emitter(p, { Texture = SMOKE, Color = CS(C3(40, 38, 36)), Size = seq(0, 1.2, 1, 5), Transparency = seq(0, 0.6, 1, 1), Lifetime = NR(1.4, 2.6), Rate = 4, Speed = NR(5, 9), LightInfluence = 1, Enabled = true })
+		if i == 0 then local s1 = Snd.loop(p, "fire", 90, 1, 22) if s1 then Debris:AddItem(s1, long) end end
 		if i == 0 then local l = Instance.new("PointLight") l.Color = C3(255, 150, 60) l.Range = 26 l.Brightness = 3 l.Parent = p Debris:AddItem(l, long) end
 		task.delay(long, function() f.Enabled = false s.Enabled = false end)
 		Debris:AddItem(p, long + 3)

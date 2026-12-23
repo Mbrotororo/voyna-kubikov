@@ -9,6 +9,7 @@ local Drive = require(RS.Shared.Drive)
 local Ground = require(RS.Shared.Ground)
 local MW = require(script.Parent.MachineWorld)
 local Fx = require(script.Parent.GunFx)
+local Snd = require(script.Parent.GunSound)
 local Gun = require(script.Parent.Gun)
 local Air = require(RS.Shared.Air)
 local Keys = require(script.Parent.UiKeys)
@@ -124,7 +125,7 @@ end
 local function muzzle(m, roof) local p = MW.pose(m) return roof and Mech.roof(m.spec, p) or Mech.muzzle(m.spec, p) end
 function D.fire(g)
 	local m = D.mac
-	if not m or m.dead then return end
+	if not m or m.dead or workspace:GetAttribute("Hold") then return end
 	local w = m.c.guns[g]
 	if not w or not MW.ownGun[g] then return end
 	local s = g == 1 and D.shell or 1
@@ -133,6 +134,7 @@ function D.fire(g)
 	if (m.ammo[g][s] or 0) <= 0 then return end
 	if not w.roof and (m.mods.breech and m.mods.breech <= 0 and g == 1 or (m.mods.gunner or 1) <= 0 and (m.mods.commander or 0) <= 0) then return end
 	local step = w.mg and 60 / w.rpm or w.reload * ((m.mods.loader or 1) <= 0 and 1.6 or 1)
+	if g == 1 and not w.mg and not w.hang then Snd.here("load", 170, 1, math.max(step - 1.5, 0.3)) end
 	if g == 1 then nextMain = t + step D.reload = { t = t, T = step } else nextMg = t + step end
 	m.ammo[g][s] -= 1
 	seqN += 1
@@ -248,7 +250,7 @@ function D.start()
 		if cam.CameraType ~= Enum.CameraType.Scriptable then cam.CameraType = Enum.CameraType.Scriptable end -- зал или меню могли вернуть обычную камеру
 		if Fly.mac == m and D.seat == 1 then Fly.step(m, dt) return end
 		local mods, c = m.mods, m.c
-		local thr = Keys.axis("t_fwd", "t_back")
+		local thr = workspace:GetAttribute("Hold") and 0 or Keys.axis("t_fwd", "t_back") -- до начала боя моторы молчат
 		local steer = Keys.axis("t_left", "t_right")
 		if st then
 			local b = m.spec.parts[1].b
@@ -284,7 +286,7 @@ function D.start()
 		if D.free then cam.CFrame = D.free else cam.CFrame = CFrame.new(from) * look.Rotation * CFrame.Angles((math.random() - 0.5) * sh * 0.014, (math.random() - 0.5) * sh * 0.014, 0) end
 		cam.FieldOfView += (fov - cam.FieldOfView) * math.min(dt * 14, 1)
 		-- точка прицела
-		local far = look.LookVector * 5200
+		local far = look.LookVector * 7600
 		local start = D.sight and from or from + look.LookVector * (c.cam * 0.7)
 		local r = workspace:Raycast(start, far, rp)
 		local aim = r and r.Position or start + far

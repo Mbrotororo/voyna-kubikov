@@ -84,11 +84,25 @@ function Gun.man(m: Model, limb: string, dmg: number, pen: number, by: Model?, p
 	if p and dead and by ~= m and (not m:GetAttribute("Side") or m:GetAttribute("Side") ~= by:GetAttribute("Side")) then Shop.earn(p, limb == "head" and "head" or "man") end
 	return n
 end
+-- мины на земле рвутся от пули и от взрыва рядом
+function Gun.pop(pos: Vector3, reach: number): boolean
+	local any = false
+	for i = #Gun.mines, 1, -1 do
+		local q = Gun.mines[i]
+		if q and (q.pos - pos).Magnitude < reach then
+			any = true
+			table.remove(Gun.mines, i)
+			task.delay(0.05 + math.random() * 0.12, function() q.x:Destroy() Gun.boom(q.pos + V(0, 0.8, 0), Guns.By.tm62.r, Guns.By.tm62.dmg, true, q.by, nil, "tm62") end)
+		end
+	end
+	return any
+end
 -- skip: машина, в которую уже попали напрямую
 function Gun.boom(pos: Vector3, r: number, dmg: number, burn: boolean, by: Model?, skip: any?, with: string?)
 	push("boom", pos, r)
 	World.blast(pos, r, burn)
 	if Gun.machine then Gun.machine.wave(pos, r, by, skip) end
+	Gun.pop(pos, r * 1.2)
 	for _, m in CS:GetTagged("Man") do
 		local h = root(m)
 		if h and alive(m) and not m:GetAttribute("In") then
@@ -108,6 +122,7 @@ end
 local HARD = { 200, 200, 280, 130, 90, 150, 12, 420, 260, 80, 100, 280 }
 local wear, wearN = {}, 0
 local function wall(pos: Vector3, dmg: number)
+	if Gun.pop(pos, 1.3) then return end
 	for id, o in World.Objs do
 		local l = pos - o.at
 		if l.X > -1 and l.Y > -1 and l.Z > -1 and l.X < o.b.nx + 1 and l.Y < o.b.ny + 1 and l.Z < o.b.nz + 1 then
@@ -181,14 +196,14 @@ function Gun.start()
 		q.left -= 1
 		local d = pos - q.from
 		if d.Magnitude > 6 and d.Unit:Dot(q.dir) < (g.pellets and 0.97 or g.kind == "launch" and 0.8 or 0.985) then return end
-		if d.Magnitude > g.speed * (t + 0.35) * 1.1 + 20 then return end
+		if d.Magnitude > g.speed * (t + 0.35) * 1.1 + 20 or g.reach and d.Magnitude > g.reach * Guns.M * 1.08 + 20 then return end
 		-- попал в технику: броню считает Machine
 		local mc = num(mid) and Gun.machine and Gun.machine.All[mid]
-		if mc and vec(cell) and type(part) == "string" and (mc.cf.Position - pos).Magnitude < 40 then
+		if mc and vec(cell) and type(part) == "string" and (mc.cf.Position - pos).Magnitude < (mc.c.air and 130 or 40) then
 			local far, was = d.Magnitude, mc.dead
 			local res, info = Gun.machine.strike(mc, part, Vector3.new(cell.X // 1, cell.Y // 1, cell.Z // 1), far > 5 and d.Unit or q.dir, { kind = g.kind == "launch" and "heat" or "mg", pen = g.pen, far = g.kind == "launch" and 1 or 0.5, v = g.speed / Guns.M, dmg = g.kind == "launch" and g.dmg * 0.7 or g.dmg, r = 0 }, far, m)
 			local p = game.Players:GetPlayerFromCharacter(m)
-			if p and (g.kind == "launch" or res == "pen") then RS.Machine:FireClient(p, "result", res, info, mc.dead) end
+			if p and (g.kind == "launch" or res == "pen" or res == "arm" or res == "hit") then RS.Machine:FireClient(p, "result", res, info, mc.dead) end
 			if p and not was and mc.side ~= m:GetAttribute("Side") then if mc.dead then Shop.earn(p, "machine") else for _, w in info do if w ~= "era" then Shop.earn(p, "module") end end end end
 			if g.kind == "launch" then Gun.boom(pos, g.r, g.dmg, true, m, mc, g.id) end
 			return
@@ -197,8 +212,9 @@ function Gun.start()
 		if typeof(man) == "Instance" and man:IsA("Model") and CS:HasTag(man, "Man") and type(part) == "string" and Guns.Limb[part] and man ~= m then
 			local p = man:FindFirstChild(part)
 			if p and p:IsA("BasePart") and (p.Position - pos).Magnitude < 9 then
-				local far = math.clamp(1 - (d.Magnitude / Guns.M - 60) / (g.pellets and 60 or 900), 0.35, 1)
-				Gun.man(man, Guns.Limb[part], g.dmg * far, g.pen, m, p, p.CFrame:PointToWorldSpace(p.CFrame:PointToObjectSpace(pos)), q.dir, g.id)
+				local dmg = g.dmg * Guns.fade(g, d.Magnitude / Guns.M)
+				if g.snipe and Guns.Limb[part] == "head" then dmg = math.max(dmg, 100) end -- снайперка в голову убивает с любого расстояния
+				Gun.man(man, Guns.Limb[part], dmg, g.pen, m, p, p.CFrame:PointToWorldSpace(p.CFrame:PointToObjectSpace(pos)), q.dir, g.id)
 			end
 		elseif not man then wall(pos, g.wall or 30) end
 	end
@@ -245,6 +261,14 @@ function Gun.start()
 			end)
 		end
 	end
+	-- замах: остальные игроки видят тот же удар
+	function A.swing(m, s, id, var)
+		local g = def(m, id)
+		if not g or g.kind ~= "melee" or s.gun ~= id or os.clock() < (s.swing or 0) then return end
+		s.swing = os.clock() + g.use * 0.8
+		local n = (m:GetAttribute("Swing") or 0) // 10 + 1
+		m:SetAttribute("Swing", (n % 1000) * 10 + (var == 2 and 2 or var == 3 and 3 or 1))
+	end
 	function A.melee(m, s, id, pos, man, part)
 		local g = def(m, id)
 		local h = root(m)
@@ -289,6 +313,7 @@ function Gun.start()
 		if art then
 			local x = art.tm62:Clone() x.Name = "Мина"
 			x.WorldPivot = CFrame.new() x:PivotTo(CFrame.new(pos + n * 0.1) * CFrame.Angles(0, math.random() * 6, 0)) x.Parent = workspace
+			for _, b in x:GetDescendants() do if b:IsA("BasePart") then b.Anchored, b.CanCollide, b.CanQuery = true, false, true end end if x:IsA("BasePart") then x.Anchored, x.CanCollide, x.CanQuery = true, false, true end
 			table.insert(mines, { x = x, pos = pos, by = m })
 		end
 		tell(m)

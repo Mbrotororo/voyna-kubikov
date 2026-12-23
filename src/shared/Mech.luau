@@ -113,6 +113,37 @@ function Mech.ray(spec: any, grids: { [string]: buffer }?, p: Pose, from: Vector
 	return best
 end
 
+-- подвески под крылом: ближайшая ракета, бомба или бак на отрезке. there(j): висит ли она ещё
+function Mech.arms(spec: any, cf: CFrame, from: Vector3, to: Vector3, there: (number) -> boolean): Hit?
+	if not spec.boxes then return nil end
+	local d = to - from
+	local L = d.Magnitude
+	if L < 1e-4 then return nil end
+	local k = math.clamp((cf.Position - from):Dot(d) / (L * L), 0, 1)
+	if (from + d * k - cf.Position).Magnitude > (spec.reach or 90) then return nil end
+	local a, b = cf:PointToObjectSpace(from), cf:PointToObjectSpace(to)
+	local best: Hit? = nil
+	for j, q in spec.boxes do
+		local o = q[1]:PointToObjectSpace(a)
+		local D = q[1]:PointToObjectSpace(b) - o
+		local h = q[2]
+		local t0, t1, n = 0, 1, Vector3.yAxis
+		for i, ax in { { o.X, D.X, h.X }, { o.Y, D.Y, h.Y }, { o.Z, D.Z, h.Z } } do
+			if math.abs(ax[2]) < 1e-6 then if math.abs(ax[1]) > ax[3] then t0 = 2 end
+			else
+				local s = math.sign(ax[2])
+				local u, w = (-s * ax[3] - ax[1]) / ax[2], (s * ax[3] - ax[1]) / ax[2]
+				if u > t0 then t0 = u n = V(i == 1 and -s or 0, i == 2 and -s or 0, i == 3 and -s or 0) end
+				t1 = math.min(t1, w)
+			end
+		end
+		if t0 < t1 and (not best or t0 < best.t) and there(j) then
+			best = { t = t0, part = "arm", cell = V(j, 0, 0), m = 1, pos = from + d * t0, n = (cf * q[1]):VectorToWorldSpace(n) }
+		end
+	end
+	return best
+end
+
 -- толщина брони в месте попадания; n: наклон в осях части
 function Mech.armor(cat: any, part: string, cell: Vector3, n: Vector3): number
 	local z = part == "hull" and cat.hull or cat.turret

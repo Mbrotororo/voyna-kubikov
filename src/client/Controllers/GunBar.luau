@@ -32,7 +32,7 @@ function Bar.start()
 		local ic = Ui.img(b, "g_ak12", 25, 9, 71, 37, { ZIndex = 2 })
 		local ct = Ui.text(b, "", 66, 28, 30, 18, { max = 15, right = true, z = 3, low = true })
 		Ui.live(b, "g_" .. n, 7, 7, 17, { ZIndex = 3 })
-		b.Activated:Connect(function() if not Gun.off then Gun.slot(n) end end)
+		b.Activated:Connect(function() if not Gun.away() then Gun.slot(n) end end)
 		slot[n] = { b = b, ic = ic, ct = ct }
 		lastIn[n] = Gun.Slot[n] and Gun.Slot[n][1]
 	end
@@ -77,7 +77,7 @@ function Bar.start()
 			Ui.set(s.b, q and q.slot == n and "slotwOn" or "slotw")
 		end
 		bandT.Text, medT.Text = tostring(Gun.count.bandage or 0), tostring(Gun.count.medkit or 0)
-		right.Visible = q ~= nil and not Gun.off
+		right.Visible = q ~= nil and not Gun.away()
 		if q then
 			Ui.set(pic, "g_" .. q.id)
 			name.Text = Ui.up(q.name)
@@ -97,7 +97,7 @@ function Bar.start()
 		acc += dt
 		if acc < 0.08 then return end
 		acc = 0
-		local on = not Gun.off and not Bar.hidden
+		local on = not Gun.away() and not Bar.hidden -- в технике, зале и ангаре панели бойца нет
 		if gui.Enabled ~= on then gui.Enabled = on if on then refresh() end end
 		note.Visible = os.clock() - noteAt < 1.6
 		if on then men() end

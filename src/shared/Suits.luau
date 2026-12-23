@@ -24,6 +24,28 @@ S.List = {
 S.LIMB = { Head = "head", UpperTorso = "chest", LowerTorso = "belt", LeftUpperArm = "uarm", RightUpperArm = "uarm", LeftLowerArm = "larm", RightLowerArm = "larm", LeftHand = "hand", RightHand = "hand", LeftUpperLeg = "uleg", RightUpperLeg = "uleg", LeftLowerLeg = "lleg", RightLowerLeg = "lleg", LeftFoot = "foot", RightFoot = "foot" }
 S.SHUT = { jugg = true, power = true, titan = true, ohota = true } -- глухой шлем: лица не видно
 for _, s in S.List do S.By[s.id] = s end
+-- руки тоньше, чем у Roblox (решение 1DEX1): часть тела и её суставы сужаются к плечу. Тяжёлой броне рукава сужаем меньше
+S.ARM = 0.7
+S.HAND = 0.54
+S.SLEEVE = { jugg = 0.84, power = 0.84, titan = 0.84 } :: { [string]: number }
+local ARMS = { "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand" }
+function S.slim(m: Model)
+	for _, n in ARMS do
+		local w = n:find("Hand") and S.HAND or S.ARM
+		local k = Vector3.new(w, 1, w)
+		local p = m:FindFirstChild(n) :: BasePart?
+		if not p or p:GetAttribute("thin") then continue end
+		p:SetAttribute("thin", true)
+		for _, a in p:GetChildren() do
+			if a:IsA("Attachment") then a.Position *= k
+			elseif a:IsA("Motor6D") then
+				a.C1 = CFrame.new(a.C1.Position * k) * a.C1.Rotation
+				if a.Part0 and table.find(ARMS, a.Part0.Name) then a.C0 = CFrame.new(a.C0.Position * Vector3.new(S.ARM, 1, S.ARM)) * a.C0.Rotation end
+			end
+		end
+		p.Size *= k
+	end
+end
 -- "army:les" -> костюм, расцветка; неизвестное превращается в первое подходящее
 function S.read(key: any): (any, any)
 	local a, b = "army", "les"

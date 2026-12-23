@@ -6,8 +6,10 @@ local me = game:GetService("Players").LocalPlayer
 local Guns = require(RS.Shared.Guns)
 local Anim = require(script.Parent.GunAnim)
 local Fx = require(script.Parent.GunFx)
+local Snd = require(script.Parent.GunSound)
 local Gun = require(script.Parent.Gun)
 local View = require(script.Parent.GunView)
+local Paint = require(script.Parent.MachinePaint)
 local Men = { order = 55, All = {} }
 local V, A = Vector3.new, Anim.A
 local cam = workspace.CurrentCamera
@@ -33,7 +35,7 @@ local function hold(o, id)
 	local body = nil
 	o.off = {}
 	for _, p in art[id]:GetChildren() do
-		local c = p:Clone() c.Anchored = false c.CastShadow = p.Size.Magnitude > 0.6 c.Parent = m
+		local c = p:Clone() c.Anchored = false c.CastShadow = p.Size.Magnitude > 0.6 Paint.flat(c, id) c.Parent = m
 		if not body then body = c end
 		o.off[c.Name] = { p = c, at = p.CFrame }
 	end
@@ -129,16 +131,22 @@ local function wound(o, l)
 	elseif v ~= 2 and o.wrap[l] then o.wrap[l]:Destroy() o.wrap[l] = nil end
 end
 
+local function joints(o)
+	local P = o.P
+	o.J = { waist = joint(P.UpperTorso, "Waist"), neck = joint(P.Head, "Neck"), rootj = joint(P.LowerTorso, "Root"), rs = joint(P.RightUpperArm, "RightShoulder"), re = joint(P.RightLowerArm, "RightElbow"), rw = joint(P.RightHand, "RightWrist"), ls = joint(P.LeftUpperArm, "LeftShoulder"), le = joint(P.LeftLowerArm, "LeftElbow"), lw = joint(P.LeftHand, "LeftWrist") }
+end
 local function join(m)
 	if Men.All[m] then return end
 	if not m:WaitForChild("RightHand", 6) or not m:WaitForChild("Humanoid", 6) then return end
 	local P = {}
 	for _, n in { "UpperTorso", "LowerTorso", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand", "Head", "HumanoidRootPart" } do P[n] = m:WaitForChild(n, 3) end
 	local o = { m = m, P = P, wrap = {}, gone = {}, cut = {}, drip = {}, cyc = 9, actT = 0, step = 0, off = {} }
-	o.J = { waist = joint(P.UpperTorso, "Waist"), neck = joint(P.Head, "Neck"), rootj = joint(P.LowerTorso, "Root"), rs = joint(P.RightUpperArm, "RightShoulder"), re = joint(P.RightLowerArm, "RightElbow"), rw = joint(P.RightHand, "RightWrist"), ls = joint(P.LeftUpperArm, "LeftShoulder"), le = joint(P.LeftLowerArm, "LeftElbow"), lw = joint(P.LeftHand, "LeftWrist") }
+	joints(o)
+	m:GetAttributeChangedSignal("Dressed"):Connect(function() task.wait(0.2) joints(o) end) -- тело переоделось: суставы сдвинулись
 	Men.All[m] = o
 	hold(o, m:GetAttribute("Gun") or "")
 	m:GetAttributeChangedSignal("Gun"):Connect(function() hold(o, m:GetAttribute("Gun") or "") end)
+	m:GetAttributeChangedSignal("Swing"):Connect(function() o.swT = os.clock() o.sw = (m:GetAttribute("Swing") or 1) % 10 end)
 	m:GetAttributeChangedSignal("Act"):Connect(function() o.act = m:GetAttribute("Act") o.actT = os.clock() end)
 	for _, l in LIMBS do m:GetAttributeChangedSignal("w_" .. l):Connect(function() wound(o, l) end) wound(o, l) end
 	m.Destroying:Once(function() Men.All[m] = nil end)
@@ -156,6 +164,12 @@ local function bend(S, T, hint, l1, l2)
 end
 local function bone(a, b, fwd) local y = (a - b).Unit local z = (fwd - y * fwd:Dot(y)).Unit return CFrame.fromMatrix(a, y:Cross(z), y, z) end -- верх кости в a, низ смотрит в b
 
+-- Стойки с длинным оружием. Корпус и разворот плеч взяты с официальной анимации Roblox RifleAim (3972164452): грудь вправо, левое плечо вперёд, голова прямо.
+-- tw: разворот корпуса, grip: где рукоять относительно груди, если бы она смотрела прямо. Кисти ставим сами на рукоять и цевьё, поэтому подходит любому оружию
+local AIM = { tw = 50, grip = CFrame.new(0.42, 0.6, -0.68) }
+local READY = { tw = 44, grip = CFrame.new(0.5, 0.16, -0.86) * CFrame.Angles(0, math.rad(4), 0) }
+local REST = { tw = 30, grip = CFrame.new(0.62, -0.02, -0.86) * CFrame.Angles(0, math.rad(42), 0) * CFrame.Angles(math.rad(-30), 0, 0) }
+local REST2 = CFrame.new(0.12, -0.35, -1.25) * CFrame.Angles(math.rad(-38), 0, 0)
 local function pose(o, dt, near)
 	local P, J, g = o.P, o.J, o.g
 	if not g or not J.rs or not J.ls then return end
@@ -165,29 +179,50 @@ local function pose(o, dt, near)
 	o.aim = (o.aim or 0) + (aim - (o.aim or 0)) * math.min(dt * 10, 1)
 	o.cyc += dt
 	-- корпус наклоняется вслед за взглядом
-	if J.waist then J.waist.j.Transform = J.waist.j.Transform * CFrame.Angles(o.pitch * 0.5, 0, 0) end
-	if J.neck then J.neck.j.Transform = CFrame.Angles(o.pitch * 0.35 - o.aim * 0.05, 0, -o.aim * 0.14) end
+	local act = o.act
+	local long = g.slot == 1 and g.kind == "gun" and not o.low
+	-- не целится и не стреляет: оружие опущено поперёк груди, стволом вниз и влево; пистолет опущен перед собой
+	local calm = aim == 0 and o.cyc > 2.2 and not act and not o.low and (g.slot == 2 or long)
+	o.rest = (o.rest or 0) + ((calm and 1 or 0) - (o.rest or 0)) * math.min(dt * (calm and 5 or 16), 1)
+	o.tw = (o.tw or 0) + ((long and act ~= "bandage" and act ~= "medkit" and (READY.tw + (AIM.tw - READY.tw) * o.aim) * (1 - o.rest) + REST.tw * o.rest or 0) - (o.tw or 0)) * math.min(dt * 12, 1)
+	local twist = CFrame.Angles(o.pitch * 0.5, 0, 0) * CFrame.Angles(0, -math.rad(o.tw), 0)
+	local chest = twist -- поворот груди; без сустава пояса корпус стоит прямо
+	if J.waist then
+		-- у манекенов анимации нет, и сустав хранит то, что мы записали: не накручиваем разворот второй раз
+		local t = J.waist.j.Transform
+		if not (o.wset and (t.Position - o.wset.Position).Magnitude < 1e-3 and t.LookVector:Dot(o.wset.LookVector) > 0.99999) then o.wbase = t end
+		o.wset = o.wbase * twist
+		J.waist.j.Transform = o.wset
+	else chest = CFrame.identity end
+	if J.neck then J.neck.j.Transform = twist.Rotation:Inverse() * CFrame.Angles(o.pitch * 0.85 - o.aim * 0.05, 0, -o.aim * 0.14) end
 	local size = P.UpperTorso.Size
 	local rs = J.rs.c0.Position
 	local ls = J.ls.c0.Position
 	local l1 = math.abs(J.rs.c1.Y) + math.abs(J.re.c0.Y)
 	local l2 = math.abs(J.re.c1.Y) + math.abs(J.rw.c0.Y) + 0.12
 	-- позы действий
-	local act, k = o.act, 0
+	local k = 0
 	local po = nil
 	if act == "reload" and g.reload then
 		k = math.min((os.clock() - o.actT) / g.reload, 1)
 		local mg = o.off.mag
 		po = Anim.reload[g.style] and Anim.reload[g.style](k, g, mg and mg.at.Position or g.grip, true)
-	elseif act == "medkit" then k = math.min((os.clock() - o.actT) / g.use, 1) po = Anim.medkit(k, g) end
+	elseif act == "medkit" then k = math.min((os.clock() - o.actT) / g.use, 1) po = Anim.medkit(k, g)
+	elseif g.kind == "melee" and Anim[g.id] and o.swT and os.clock() - o.swT < g.use then po = Anim[g.id]((os.clock() - o.swT) / g.use, g, o.sw) end
 	local two = g.fore ~= nil or g.slot == 2
 	local grip = g.slot == 2 and V(0.12, 0.42 + o.aim * 0.24, -1.5) or g.slot <= 3 and V(0.42 - o.aim * 0.16, 0.12 + o.aim * 0.42, -0.95) or V(0.75, -0.1, -1.0)
 	if g.kind == "launch" then grip = V(0.55, 0.5, -1.05) end
 	local G = CFrame.new(rs * V(0.35, 0.4, 0)) * CFrame.Angles(o.pitch * 0.55 + (o.low and 1.3 or 0), 0, 0) * CFrame.new(-rs * V(0.35, 0.4, 0)) * CFrame.new(grip)
+	if long then -- положение задано относительно ног, переводим в систему повёрнутой груди
+		local low = J.waist and V(0, J.waist.c1.Y, 0) or V(0, -0.8, 0)
+		local up = CFrame.new(0.5, 0.5, 0) * CFrame.Angles(o.pitch, 0, 0) * CFrame.new(-0.5, -0.5, 0)
+		G = (CFrame.new(low) * chest * CFrame.new(-low)):Inverse() * up * READY.grip:Lerp(AIM.grip, o.aim):Lerp(REST.grip, o.rest)
+	end
 	local kick = o.cyc < 0.14 and math.sin(o.cyc / 0.14 * math.pi) or 0
 	G = G * CFrame.new(0, 0, kick * (g.kick and g.kick.Z or 0) * 0.8) * CFrame.Angles(kick * (g.kick and g.kick.X or 0) * 0.03, 0, 0)
 	if Anim.rest[g.id] then G = G * Anim.rest[g.id] end
 	if po and po.gun then G = G * po.gun end
+	if o.rest > 0.01 and not long then G = G:Lerp(REST2, o.rest) end
 	G = G * CFrame.new(-g.grip)
 	local bandage = act == "bandage"
 	local R, L = G * g.grip, nil
@@ -196,6 +231,8 @@ local function pose(o, dt, near)
 		R = V(0.35 + math.cos(k) * 0.35, -1.25, -0.85 + math.sin(k) * 0.35) L = V(-0.35, -1.2, -0.8)
 	elseif po and po.left then L = G * po.left
 	elseif two then L = G * (g.slot == 2 and g.grip + V(-0.18, -0.06, 0) or g.fore + V(0, g.kind == "melee" and 0 or -0.16, 0)) end
+	-- левая рука не достаёт до цевья: берётся ближе к себе
+	if L and two and not bandage and not (po and po.left) then for _ = 1, 8 do if (L - ls).Magnitude < l1 + l2 - 0.05 then break end L += G.ZVector * 0.12 end end
 	local E, T = bend(rs, R, V(0.7, -1, 0.25), l1, l2)
 	local up = bone(rs, E, V(0, 0, 1)) local low = bone(E, T, V(0, 0, 1))
 	local u1 = up * J.rs.c1:Inverse() -- CFrame частей в системе груди
@@ -243,6 +280,7 @@ function Men.start()
 		local skip = { Fx.home, cam, m }
 		if g.kind == "throw" then Fx.shot({ pos = from, from = from, vel = dir * g.speed, g = g, skip = skip }) return end
 		Fx.muzzle(mz, g, false)
+		Snd.shot(id, mz.Position, false)
 		if g.kind == "launch" then Fx.backblast(mz, 4.6) end
 		Gun.bullets(g, from, dir, seed, false, 0, skip, mz.Position)
 		if g.shell then Fx.shell(g.shell, g.size, mz * CFrame.new(0, 0, 1.6), mz.RightVector * 8 + V(0, 5, 0)) end
@@ -267,7 +305,7 @@ function Men.start()
 			local h = m:FindFirstChildOfClass("Humanoid")
 			if not r or not r.Parent or not h or h.Health <= 0 or m:GetAttribute("In") then continue end
 			local d = (r.Position - c).Magnitude
-			if d < 700 and (m ~= me.Character or Gun.third) then pose(o, dt, d < 160) end
+			if d < 700 and (m ~= me.Character or Gun.third or m:GetAttribute("Hall")) then pose(o, dt, d < 160) end
 			-- хромота
 			local ll, rl = m:GetAttribute("w_lleg") == 1, m:GetAttribute("w_rleg") == 1
 			local sp = (r.AssemblyLinearVelocity * V(1, 0, 1)).Magnitude

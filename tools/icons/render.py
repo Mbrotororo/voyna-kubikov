@@ -50,6 +50,12 @@ def screwT(x, y, z, r=.1): cyl("p", "bare", (x, y, z), (x, y, z + .05), r, r * .
 def bolt(x, y, z, r=.085): cyl("p", "armord", (x, y, z), (x, y, z + .025), r * 1.45, n=26, bevel=.008); cyl("p", "bare", (x, y, z), (x, y, z + .09), r, n=6, bevel=.014)
 def frame(w, h, z, t, hgt, pal, bev=.03):
     for s in (-1, 1): box("p", pal, (0, s * (h - t) / 2, z), (w, t, hgt), None, bev, 3); box("p", pal, (s * (w - t) / 2, 0, z), (t, h - t * 1.0, hgt), None, bev, 3)
+def done_ring(pal, prof, n):
+    """Кольцо вращением профиля (радиус, высота) вокруг z."""
+    bm = bmesh.new(); L = [[bm.verts.new((q * math.cos(2 * pi * i / n), q * math.sin(2 * pi * i / n), z)) for q, z in prof] for i in range(n)]
+    for i in range(n):
+        for j in range(len(prof)): k = (j + 1) % len(prof); bm.faces.new((L[i][j], L[(i + 1) % n][j], L[(i + 1) % n][k], L[i][k]))
+    done(bm, "p", pal, 0, 1, 40); return True
 def plate(name, w, h, kind):
     px = min(230, 1000 / max(w, h))
     random.seed(name); sc = reset(); M_ = .06; W, H_ = w - M_ * 2, h - M_ * 2
@@ -67,9 +73,16 @@ def plate(name, w, h, kind):
         box("p", "armord", (0, 0, 0), (W, H_, .16), None, .05, 3); box("p", "amber" if kind == "btnOn" else "armor", (0, .015, .1), (W - .2, H_ - .22, .16), None, .06, 4); [screwT(s * (W / 2 - .3), .015, .18, .055) for s in (-1, 1)]
     elif kind == "bar":  # жёлоб под полоску
         box("p", "armord", (0, 0, 0), (W, H_, .16), None, .04, 3); box("p", "screen", (0, 0, .082), (W - .14, H_ - .14, .01), None, 0); frame(W - .1, H_ - .1, .09, .035, .04, "hull", .01)
+    elif kind == "scope":  # круглый экран разведчика: стальное кольцо с болтами, тёмное стекло, кольца дальности
+        PAL["etch"] = ((74, 112, 78), .7, 0, (90, 130, 94), .1); PAL["tube"] = ((13, 24, 18), .5, .1, (18, 32, 24), .1); r = W / 2
+        ring = lambda pal, prof, n=96: [None for _ in [0] if done_ring(pal, prof, n)]
+        ring("armor", [(r - .05, -.12), (r, -.06), (r, .1), (r - .05, .15), (r - .3, .15), (r - .33, .11), (r - .33, -.1)]); ring("armord", [(r - .31, .02), (r - .31, .17), (r - .36, .2), (r - .4, .17), (r - .4, .02)]); cyl("p", "tube", (0, 0, -.02), (0, 0, .03), r - .36, n=96, bevel=0); R0 = r - .42
+        [ring("etch", [(R0 * q, .03), (R0 * q, .036), (R0 * q - .012, .036), (R0 * q - .012, .03)]) for q in (.334, .667, .995)]; [box("p", "etch", (0, 0, .032), s, None, 0) for s in ((R0 * 1.98, .01, .008), (.01, R0 * 1.98, .008))]
+        for i in range(36): a = math.radians(i * 10); q = .12 if i % 9 == 0 else .09 if i % 3 == 0 else .05; box("p", "etch", (math.sin(a) * (R0 - q / 2), math.cos(a) * (R0 - q / 2), .034), (.014, q, .008), M.Rotation(-a, 4, "Z"), 0)
+        for i in range(8): a = math.radians(22.5 + i * 45); bolt(math.sin(a) * (r - .17), math.cos(a) * (r - .17), .15, .062)
     elif kind == "fill": box("p", "white", (0, 0, 0), (w, H_, .2), None, .05, 3); [box("p", "hole", (x * .25 - w / 2, 0, .1), (.018, H_, .012), None, 0) for x in range(1, int(w * 4))]
     full(); worn(); sun((38, 0, -45), 3.4, 14, (1, .97, .92)); sun((52, 0, 130), .8, 40, (.8, .88, 1)); shot(name, (0, 0, 1), int(w * px), int(h * px), max(w, h))
-PLATES = {"status": (5.2, 4.3, "panel"), "wide": (7.6, 2.2, "panel"), "feed": (4.6, 1.0, "panel"), "slot": (2.1, 1.6, "slot"), "slotOn": (2.1, 1.6, "slotOn"), "gun": (4.6, 1.9, "panel"), "slotw": (2.5, 1.3, "slot"), "slotwOn": (2.5, 1.3, "slotOn"), "tag": (.56, .44, "tag"), "tagOn": (.56, .44, "tagOn"), "tagw": (1.3, .44, "tag"), "btn": (4.2, .96, "btn"), "btnOn": (4.2, .96, "btnOn"), "bar": (6.0, .44, "bar"), "fill": (6.0, .3, "fill"), "card": (3.6, 4.6, "panel"), "big": (9.6, 6.2, "panel")}
+PLATES = {"scope": (3.4, 3.4, "scope"), "status": (5.2, 4.3, "panel"), "wide": (7.6, 2.2, "panel"), "feed": (4.6, 1.0, "panel"), "slot": (2.1, 1.6, "slot"), "slotOn": (2.1, 1.6, "slotOn"), "gun": (4.6, 1.9, "panel"), "slotw": (2.5, 1.3, "slot"), "slotwOn": (2.5, 1.3, "slotOn"), "tag": (.56, .44, "tag"), "tagOn": (.56, .44, "tagOn"), "tagw": (1.3, .44, "tag"), "btn": (4.2, .96, "btn"), "btnOn": (4.2, .96, "btnOn"), "bar": (6.0, .44, "bar"), "fill": (6.0, .3, "fill"), "card": (3.6, 4.6, "panel"), "big": (9.6, 6.2, "panel")}
 
 # ---------- снаряды ----------
 def case(y, r, L, p="brass"): lathe("p", p, [(y, r * .9), (y - .03, r * 1.04), (y - .09, r * 1.04), (y - .12, r * .95), (y - .16, r), (y - L * .82, r * .97), (y - L, r * .8)], 0, 0, 40)

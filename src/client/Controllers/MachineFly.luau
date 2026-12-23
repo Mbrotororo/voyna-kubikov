@@ -9,7 +9,7 @@ local Ground = require(RS.Shared.Ground)
 local Fx = require(script.Parent.GunFx)
 local MW = require(script.Parent.MachineWorld)
 local A = require(script.Parent.MachineAirFx)
-local F = { mac = nil, st = nil, weapon = 0, lock = nil, mark = nil, lead = nil, warn = nil, LIMIT = 2600, TOP = 1400 }
+local F = { mac = nil, st = nil, weapon = 0, lock = nil, mark = nil, lead = nil, warn = nil, LIMIT = 2600, TOP = 3500 } -- LIMIT: половина карты в стадах, атрибут Half у workspace её меняет
 local V, rad = Vector3.new, math.rad
 local cam = workspace.CurrentCamera
 local Keys = require(script.Parent.UiKeys)
@@ -117,7 +117,7 @@ end
 function F.launch(m)
 	local g = F.weapon
 	local w = m.c.guns[g]
-	if not w or F.st.ground and m.c.kind == "plane" then return end
+	if not w or F.st.ground and m.c.kind == "plane" or workspace:GetAttribute("Hold") then return end
 	local sh, t = w.shells[1], os.clock()
 	if (m.ammo[g][1] or 0) <= 0 or t < (nextAt[g] or 0) then return end
 	local tg = nil
@@ -179,19 +179,22 @@ function F.step(m, dt)
 		end
 	end
 	local want = rot.LookVector
-	local soft = nil -- куда мягко отвести взгляд у края карты и у потолка
-	-- край карты и потолок: машина сама разворачивается
+	local soft = nil -- куда мягко отвести взгляд у потолка
+	-- край карты: предупреждение за 3 секунды, за краем сервер даёт 10 секунд (MachineEdge). Потолок: машина сама опускает нос
 	local p0 = s.cf.Position
 	F.warn = nil
-	if math.max(math.abs(p0.X), math.abs(p0.Z)) > F.LIMIT then F.warn = "Край карты" want = (V(0, p0.Y, 0) - p0).Unit soft = want
-	elseif p0.Y > F.TOP then F.warn = "Потолок" local f = want * V(1, 0, 1) if f.Magnitude < 0.3 then f = s.cf.LookVector * V(1, 0, 1) end if f.Magnitude < 0.05 then f = V(0, 0, 1) end want = (f.Unit + V(0, -0.25, 0)).Unit if rot.LookVector.Y > -0.1 then soft = want end end
+	local half = workspace:GetAttribute("Half") or F.LIMIT
+	local soon = p0 + s.cf.LookVector * s.v * 3 -- где машина будет через 3 секунды
+	if math.max(math.abs(soon.X), math.abs(soon.Z)) > half then F.warn = "Край карты" end
+	if p0.Y > F.TOP then F.warn = "Потолок" local f = want * V(1, 0, 1) if f.Magnitude < 0.3 then f = s.cf.LookVector * V(1, 0, 1) end if f.Magnitude < 0.05 then f = V(0, 0, 1) end want = (f.Unit + V(0, -0.25, 0)).Unit if rot.LookVector.Y > -0.1 then soft = want end end
 	if soft then rot = rot:Lerp(level(soft), math.min(dt * 1.6, 1)) end
 	-- рычаги
 	local engine = m.mods.engine and (live(m, "engine") and 1 or 0) or (live(m, "engineL") and 0.5 or 0) + (live(m, "engineR") and 0.5 or 0)
 	if m.dead then engine = 0 end
 	local thr = Keys.axis(G .. "fwd", G .. "back")
 	local up = plane and 0 or Keys.axis("h_up", "h_down")
-	if not plane and p0.Y > F.TOP * 0.6 then up = math.min(up, 0) end
+	if not plane and p0.Y > F.TOP * 0.4 then up = math.min(up, 0) end
+	if workspace:GetAttribute("Phase") == "count" then thr, up = 0, 0 end -- до начала боя моторы молчат
 	local input = { want = want, thr = thr, roll = Keys.axis(G .. "left", G .. "right"), up = up, brake = plane and Keys.on("p_brake"), engine = engine, wl = live(m, plane and "wingL" or "rotor"), wr = live(m, plane and "wingR" or "trotor"), tail = live(m, "tail"), height = height }
 	if not F.gone then
 		local n = math.max(1, math.ceil(dt * 45))

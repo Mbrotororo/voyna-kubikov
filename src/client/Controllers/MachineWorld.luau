@@ -7,6 +7,7 @@ local Mech = require(RS.Shared.Mech)
 local Ground = require(RS.Shared.Ground)
 local View = require(script.Parent.MachineView)
 local Fx = require(script.Parent.GunFx)
+local Snd = require(script.Parent.GunSound)
 local MFx = require(script.Parent.MachineFx)
 local A = require(script.Parent.MachineAirFx)
 -- mine: машину веду я (место считает MachineDrive), own: я внутри, hold: чем кручу (main или mg), ownGun: мои стволы
@@ -31,7 +32,7 @@ local function add(d)
 	local c = Ups.machine(d.kind, d.up)
 	local spec = own(Cat.spec(d.kind))
 	local v = View.build(spec)
-	local m = { id = d.id, kind = d.kind, c = c, side = d.side, spec = spec, view = v, cf = d.cf, yaw = d.yaw, pitch = d.pitch, myaw = d.myaw, mpitch = d.mpitch, back = 0, v = 0, to = { cf = d.cf, yaw = d.yaw, pitch = d.pitch, myaw = d.myaw, mpitch = d.mpitch, t = os.clock() }, mods = d.mods, dead = nil, seats = d.seats, ammo = d.ammo, grids = {}, off = {}, dirty = true }
+	local m = { id = d.id, kind = d.kind, c = c, side = d.side, spec = spec, view = v, cf = d.cf, yaw = d.yaw, pitch = d.pitch, myaw = d.myaw, mpitch = d.mpitch, back = 0, v = 0, to = { cf = d.cf, yaw = d.yaw, pitch = d.pitch, myaw = d.myaw, mpitch = d.mpitch, t = os.clock() }, mods = d.mods, dead = nil, seats = d.seats, ammo = d.ammo, broken = d.broken, grids = {}, off = {}, dirty = true }
 	for _, pt in spec.parts do m.grids[pt.name] = pt.b.v end
 	v.model.Name = "Машина" .. d.id v.model.Parent = home
 	-- невидимые коробки, чтобы по машине ходили и в неё упирались
@@ -84,6 +85,10 @@ function MW.ray(from, to, skip)
 		if id == skip then continue end
 		local h = Mech.ray(m.spec, m.grids, MW.pose(m), from, to)
 		if h and (not best or h.t < best.t) then best, bm = h, m end
+		if m.c.air then
+			local a = Mech.arms(m.spec, m.cf, from, to, function(j) return A.there(m, j) end)
+			if a and (not best or a.t < best.t) then best, bm = a, m end
+		end
 	end
 	return bm, best
 end
@@ -121,9 +126,10 @@ local function turn(m, to, k): number
 	return big
 end
 local E = {}
+local siren -- сирена перед ядерным ударом
 MW.E = E
 function E.new(d) add(d) end
-function E.gone(id) local m = All[id] if m then All[id] = nil MFx.clear(m) m.view.model:Destroy() for _, q in m.box do q.p:Destroy() end end end
+function E.gone(id) local m = All[id] if m then Snd.quiet(m) All[id] = nil MFx.clear(m) m.view.model:Destroy() for _, q in m.box do q.p:Destroy() end end end
 function E.seat(id, list) local m = All[id] if m then m.seats = list end end
 function E.mods(id, mods) local m = All[id] if m then m.mods = mods end end
 function E.mark(id, part, lp, ld, deep, r, seed)
@@ -146,12 +152,12 @@ function E.era(id, part, lp, ld, seed)
 end
 function E.rico(pos, out, kind)
 	Fx.armor(pos, out, out, kind ~= "mg")
-	Fx.shot({ pos = pos + out * 0.6, from = pos, vel = out * (kind == "mg" and 900 or 1700), g = { id = "rico", kind = "shell" }, skip = { Fx.home, cam }, tracer = true, fat = kind ~= "mg" and 0.22 or 0.06, noMachine = true })
+	Fx.shot({ pos = pos + out * 0.6, from = pos, vel = out * (kind == "mg" and 900 or 1700), g = { id = "rico", kind = "shell" }, skip = { Fx.home, cam }, reach = 700, tracer = true, fat = kind ~= "mg" and 0.22 or 0.06, noMachine = true })
 end
 function E.track(id, left, gone, at)
 	local m = All[id] if not m then return end
 	MW.track(m, left, gone)
-	if gone then MFx.belt(m, left) Fx.armor(at, V(0, 1, 0), V(0, -1, 0), true) else MFx.beltOff(m, left) end
+	if gone then Snd.at(at, "clank", 420, 0.6, 60) MFx.belt(m, left) Fx.armor(at, V(0, 1, 0), V(0, -1, 0), true) else MFx.beltOff(m, left) end
 end
 function E.dead(id, how, seed, vel)
 	local m = All[id] if not m then return end
@@ -162,9 +168,16 @@ function E.crash(id, p, v) local m = All[id] if m then MFx.char(m) A.ground(m, p
 function E.lose(id, part, gone) local m = All[id] if m then A.lose(m, part, gone) end end
 function E.flare(id, n) local m = All[id] if m then m.fl = n A.flare(m) end end
 function E.decoy(seed, p) A.decoy(seed, p) end
-function E.siren(at, side, t) if MW.onSiren then MW.onSiren(t) end end
-function E.nuke(at, side) require(script.Parent.MachineNuke).blow(at) end
-function E.load(id, ammo, fl) local m = All[id] if not m then return end m.ammo = ammo m.fl = fl A.hang(m) if MW.onEvent then MW.onEvent("ammo", id, ammo) end end
+function E.siren(at, side, t) if siren then siren:Destroy() end siren = Snd.loop(nil, "siren", 230, 1) if siren then game:GetService("Debris"):AddItem(siren, t + 3) end if MW.onSiren then MW.onSiren(t) end end
+function E.nuke(at, side) if siren then siren:Destroy() siren = nil end require(script.Parent.MachineNuke).blow(at) end
+-- подвеска j взорвалась под крылом (или на обломках)
+function E.hang(id, j, ammo)
+	local m = All[id] if not m then return end
+	m.broken = m.broken or {} m.broken[j] = true m.ammo = ammo
+	A.burst(m, j)
+	if MW.onEvent then MW.onEvent("ammo", id, ammo) end
+end
+function E.load(id, ammo, fl, broken) local m = All[id] if not m then return end m.ammo = ammo m.fl = fl m.broken = broken A.hang(m) if MW.onEvent then MW.onEvent("ammo", id, ammo) end end
 function E.fire(id, on) local m = All[id] if m then m.onFire = on MFx.fire(m, on) end end
 function E.shot(id, g, s, from, dir, seed, vel, tg)
 	local m = All[id] if not m or MW.own == m and MW.ownGun[g] then return end
@@ -181,9 +194,10 @@ function MW.shot(m, g, s, from, dir, seed, seq, onHit, vel, tg)
 	local heavy = not w.mg
 	if g == 1 then m.back = math.max(m.back, w.back or 0) end
 	local tow = sh.kind == "atgm"
-	local b = { pos = from, from = mz.Position, vel = dir * sh.v * Cat.M, g = { id = tow and "tow" or m.kind, kind = tow and "launch" or "shell" }, skip = { Fx.home, cam, home }, own = m.id, mine = onHit ~= nil, onHit = onHit, seq = seq, sh = sh,
+	local b = { pos = from, from = mz.Position, reach = (sh.max or 2000) * Cat.M, vel = dir * sh.v * Cat.M, g = { id = tow and "tow" or m.kind, kind = tow and "launch" or "shell" }, skip = { Fx.home, cam, home }, own = m.id, mine = onHit ~= nil, onHit = onHit, seq = seq, sh = sh,
 		tracer = heavy or w.big and (seed % 2 == 0 or sh.r > 0) or seed % 3 == 0, fat = heavy and 0.3 or w.big and 0.1 or nil, color = sh.kind == "he" and Color3.fromRGB(255, 170, 90) or sh.kind == "ap" and Color3.fromRGB(255, 236, 190) or nil }
 	Fx.shot(b)
+	Snd.gun(m, w, mz.Position, m == MW.mine, tow and "big")
 	if tow then Fx.backblast(mz, 7) else MFx.blast(mz, heavy and 1 or w.big and 0.32 or 0.15, heavy and Ground.height(mz.X, mz.Z)) end
 	if m.c.air then return b end
 	if w.big and seed % 2 == 0 then Fx.shell("rifle", 2, mz * CFrame.new(0.5, 0, 9), mz.RightVector * 9 + V(0, 5, 0)) end
@@ -249,6 +263,7 @@ function MW.start()
 				if m.dirty then m.dirty = false MW.place(m) end
 			end
 			MFx.step(m, dt)
+			Snd.motor(m, dt, m.thrNow or 0)
 		end
 	end)
 end

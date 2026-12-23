@@ -31,34 +31,21 @@ end
 for _ = 1, 24 do left += 1 task.spawn(work) end
 repeat task.wait(0.1) until left == 0
 if #bad > 0 or i < #list then return "ещё раз: моделей " .. all - #list + i - #bad .. " из " .. all .. " " .. table.concat(bad, "; "):sub(1, 300) end
--- краска: один набор на лист. Studio сам упаковывает его и отправляет, за минуту можно лишь несколько десятков, поэтому пачками
-local fails = 0
-local con = game:GetService("LogService").MessageOut:Connect(function(m) if m:find("Failed to upload TexturePack") then fails += 1 end end)
-local queue, sets = {}, 0
+-- краска: обычная картинка листа (скачивается быстро и есть всегда; SurfaceAppearance Roblox упаковывает сам и часть так и оставляет белой).
+-- Для обгоревших остовов лежит тёмная SurfaceAppearance, одна на лист, в папке paint.
+local paint = art:FindFirstChild("paint") or Instance.new("Folder") paint.Name = "paint" paint.Parent = art
+local sets = 0
 for kind, d in D do
-	local by = {}
-	for _, p in art[kind]:GetChildren() do local s = p:GetAttribute("Sheet") by[s] = by[s] or {} table.insert(by[s], p) end
-	for s, ps in by do
-		sets += 1
-		local done = false for _, p in ps do if p:FindFirstChildOfClass("SurfaceAppearance") then done = true end end
-		if not done then table.insert(queue, { ps, d.sheets[s] })
-		else local src for _, p in ps do src = src or p:FindFirstChildOfClass("SurfaceAppearance") end for _, p in ps do if not p:FindFirstChildOfClass("SurfaceAppearance") then src:Clone().Parent = p end end end
+	for _, p in art[kind]:GetChildren() do
+		local s = p:GetAttribute("Sheet") local t, name = d.sheets[s], kind .. "_" .. s
+		local sa = p:FindFirstChildOfClass("SurfaceAppearance")
+		if not paint:FindFirstChild(name) then
+			sets += 1
+			local q = sa or Instance.new("SurfaceAppearance") if not sa then q.ColorMap = N(t[1]) end
+			q.Name = name q.Color = Color3.fromRGB(58, 52, 48) q.Parent = paint sa = nil
+		end
+		if sa then sa:Destroy() end
+		p.TextureID = t[1] ~= 0 and N(t[1]) or "" p.Material = Enum.Material.Metal p.Color = Color3.fromRGB(t[4], t[5], t[6]) p:SetAttribute("Paint", name)
 	end
 end
-local n = 0
-for k = 1, #queue, 4 do
-	if os.clock() - T0 > 85 then break end
-	local was = fails
-	local made = {}
-	for j = k, math.min(k + 3, #queue) do
-		local ps, t = queue[j][1], queue[j][2]
-		local s = Instance.new("SurfaceAppearance")
-		s.ColorMap = N(t[1]) if t[2] ~= 0 then s.RoughnessMap = N(t[2]) end if t[3] ~= 0 then s.NormalMap = N(t[3]) end
-		s.Parent = ps[1] table.insert(made, { s, ps })
-	end
-	task.wait(1.6)
-	if fails > was then for _, q in made do q[1]:Destroy() end break end
-	for _, q in made do n += 1 for _, p in q[2] do if p ~= q[1].Parent then q[1]:Clone().Parent = p end end end
-end
-con:Disconnect()
-return (n == #queue and "готово" or "ещё раз") .. ": моделей " .. all .. ", красок " .. sets - #queue + n .. " из " .. sets .. ", отказов " .. fails .. ", " .. math.floor(os.clock() - T0) .. " с"
+return "готово: моделей " .. all .. ", новых листов " .. sets .. ", " .. math.floor(os.clock() - T0) .. " с"

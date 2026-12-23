@@ -6,6 +6,7 @@ local Debris = game:GetService("Debris")
 local Tween = game:GetService("TweenService")
 local Ground = require(RS.Shared.Ground)
 local Fx = require(script.Parent.GunFx)
+local Snd = require(script.Parent.GunSound)
 local A = require(script.Parent.MachineAirFx)
 local Ui = require(script.Parent.Ui)
 local Nuke = { SPEED = 620 }
@@ -24,6 +25,9 @@ function Nuke.blow(at: Vector3)
 	local to = at - cam.CFrame.Position
 	local dist = to.Magnitude
 	local face = math.clamp(cam.CFrame.LookVector:Dot(to.Unit) * 0.5 + 0.6, 0.25, 1)
+	-- гром приходит вместе с волной
+	local late = dist / Nuke.SPEED
+	Snd.here("bigboom", 1100, 0.5, late) Snd.here("wave", 900, 0.6, late) Snd.here("deep", 900, 0.6, late + 0.25) Snd.here("bigboom", 500, 0.38, late + 2.2)
 	local gui = Ui.gui("Вспышка", 90)
 	local w = Ui.new("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C3(255, 252, 240), BackgroundTransparency = 1, BorderSizePixel = 0 })
 	local full = 1 - face * math.clamp(1.25 - dist / 4200, 0.25, 1)

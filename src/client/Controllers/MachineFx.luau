@@ -5,6 +5,7 @@ local Mech = require(RS.Shared.Mech)
 local Ground = require(RS.Shared.Ground)
 local Parts = require(RS.Shared.GunParts)
 local Fx = require(script.Parent.GunFx)
+local Paint = require(script.Parent.MachinePaint)
 local MFx = {}
 local V, C3 = Vector3.new, Color3.fromRGB
 local NS, CS, NR = NumberSequence.new, ColorSequence.new, NumberRange.new
@@ -132,7 +133,7 @@ function MFx.char(m)
 	if m.black then return end
 	m.black = true
 	local pal = {} for i, k in m.spec.pal do local z = table.clone(k) z.c = k.c:Lerp(C3(22, 20, 19), 0.72) pal[i] = z end m.spec.pal = pal -- кубики, которые откроются потом, тоже горелые
-	for _, list in m.view.parts do for _, e in list do if e.p:FindFirstChildOfClass("SurfaceAppearance") then e.p:FindFirstChildOfClass("SurfaceAppearance").Color = C3(58, 52, 48) elseif e.p.Transparency < 1 then e.p.Color = e.p.Color:Lerp(C3(22, 20, 19), 0.72) e.p.Reflectance = 0 if e.p.Material == Enum.Material.Neon or e.p.Material == Enum.Material.Glass then e.p.Material = Enum.Material.SmoothPlastic end end end end
+	for _, list in m.view.parts do for _, e in list do if e.p:GetAttribute("Paint") then Paint.burn(e.p) elseif e.p.Transparency < 1 then e.p.Color = e.p.Color:Lerp(C3(22, 20, 19), 0.72) e.p.Reflectance = 0 if e.p.Material == Enum.Material.Neon or e.p.Material == Enum.Material.Glass then e.p.Material = Enum.Material.SmoothPlastic end end end end
 end
 -- fly: сбит в воздухе, краска ещё цела, почернеет после удара
 function MFx.wreck(m, how, seed, quiet, fly)

@@ -8,9 +8,12 @@ local L = game:GetService("Lighting")
 local Tween = game:GetService("TweenService")
 local me = Players.LocalPlayer
 local Plan = require(RS.Shared.HallPlan)
+local Pegs = require(RS.Shared.HallPegs) :: any
+local Flags = require(RS.Shared.HallFlags) :: any
 local Ui = require(script.Parent.Ui)
 local World = require(script.Parent.MenuWorld)
 local Gun = require(script.Parent.Gun)
+local Paint = require(script.Parent.MachinePaint)
 local Hall = { order = 74, open = false }
 local V, CF, C3, rad, C = Vector3.new, CFrame.new, Color3.fromRGB, math.rad, Ui.C
 local AT = Plan.at
@@ -57,8 +60,7 @@ local function guns()
 	local art = RS:WaitForChild("GunArt", 10)
 	if not art then return end
 	local list = {}
-	for _, id in { "ak12", "m4", "ak74m", "svd", "pkm", "m82", "m249", "shotgun", "rpg7", "javelin", "igla", "stinger", "pp19", "hammer", "saw", "wrench", "pm", "m9" } do if art:FindFirstChild(id) then table.insert(list, art[id]) end end
-	for _, m in art:GetChildren() do if #list < 24 and not table.find(list, m) and #m:GetChildren() > 0 then table.insert(list, m) end end
+	for _, id in { "ak12", "m4", "ak74m", "svd", "pkm", "m82", "m249", "shotgun", "rpg7", "javelin", "igla", "stinger", "pp19", "hammer", "saw", "wrench", "pm", "m9", "medkit", "bandage", "rgd5", "m18", "molotov", "tm62" } do if art:FindFirstChild(id) then table.insert(list, art[id]) end end
 	for i, m in list do
 		if i > 24 then break end
 		local lo, hi = V(1, 1, 1) * 1e3, V(1, 1, 1) * -1e3
@@ -69,11 +71,62 @@ local function guns()
 		local e, mid = hi - lo, (lo + hi) / 2
 		local s = math.min(1.35, 5 / e.Z, 2.3 / e.Y)
 		local row, col = (i - 1) % 4, (i - 1) // 4
-		local at = CF(AT + V(55.38 - e.X * s / 2, 15.2 - row * 2.75, -8 + col // 2 * 11.4 + (col % 2 == 0 and -2.65 or 2.65)))
+		local at = CF(AT + V(55.38 - e.X * s / 2, 15.3 - row * 2.7, -8 + col // 2 * 11.4 + (col % 2 == 0 and -1 or 1) * (e.Z > 1.1 and 2.65 or 2.1)))
 		for _, p in m:GetChildren() do if p:IsA("BasePart") then
 			local c = p:Clone() c.Anchored, c.CanCollide, c.CanQuery, c.CanTouch, c.CastShadow = true, false, false, false, false
-			c.Size *= s c.CFrame = at * CF((p.CFrame.Position - mid) * s) * p.CFrame.Rotation c.Parent = home
+			c.Size *= s c.CFrame = at * CF((p.CFrame.Position - mid) * s) * p.CFrame.Rotation Paint.flat(c, m.Name) c.Parent = home
 		end end
+		-- вещь лежит: длинная на двух крючках под настоящим нижним краем, мелкая на стальной полочке
+		local q, wall, face = Pegs[m.Name], 55.45, at.X - e.X * s / 2
+		local function steel(size, cf, shape) local p = part(size, CF(0, 0, 0), C3(104, 108, 112), Enum.Material.Metal) p.CFrame = cf if shape then p.Shape = shape end return p end
+		if e.Z > 1.1 and q then
+			for k = 1, 3, 2 do
+				local y, z = at.Y + (q[k + 1] - mid.Y) * s, at.Z + (q[k] - mid.Z) * s
+				local r, tip = 0.055, face - 0.1
+				steel(V(AT.X + wall - tip, r * 2, r * 2), CF((AT.X + wall + tip) / 2, y - r, z), Enum.PartType.Cylinder)
+				steel(V(0.3, r * 2, r * 2), CF(tip, y - r + 0.15, z) * CFrame.Angles(0, 0, rad(90)), Enum.PartType.Cylinder)
+				steel(V(r * 2, r * 2, r * 2), CF(tip, y - r, z), Enum.PartType.Ball)
+				steel(V(0.05, 0.34, 0.2), CF(AT.X + wall - 0.02, y - r, z))
+			end
+		else
+			local y, wz = at.Y - e.Y * s / 2, e.Z * s + 0.5
+			local x0 = face - 0.12
+			steel(V(AT.X + wall - x0, 0.06, wz), CF((AT.X + wall + x0) / 2, y - 0.03, at.Z))
+			steel(V(0.05, 0.16, wz), CF(x0, y + 0.02, at.Z))
+			for _, d in { -1, 1 } do local b = steel(V(0.05, 0.5, 0.05), CF(AT.X + wall - 0.16, y - 0.2, at.Z + d * (wz / 2 - 0.12)) * CFrame.Angles(0, 0, rad(-40))) b.Name = "Уголок" end
+		end
+	end
+end
+-- флажки стран: полотнище на косточках, машет от сквозняка
+local cloths = {}
+local function flags()
+	local src = RS:FindFirstChild("FlagArt") src = src and src:FindFirstChild("cloth")
+	if not src then return end
+	for code, q in Flags :: any do
+		if type(q) ~= "table" then continue end
+		local p = src:Clone() p.Name = code p.TextureID = "rbxassetid://" .. string.format("%d", q[1])
+		p.CFrame = CF(AT + V(q[2], q[3], q[4])) * CFrame.Angles(0, rad(q[5]), 0) * CF(1.4, 2.96, 0) p.Parent = home
+		local b = {} for i = 0, 8 do b[i + 1] = p:FindFirstChild("w" .. i) end
+		table.insert(cloths, { b = b, sag = q[6], ph = #cloths * 1.37, sp = 0.9 + (#cloths % 4) * 0.12 })
+	end
+end
+-- u: место вдоль полотнища от 0 у древка до 1 на краю. Порывы идут по очереди от ворот
+local function wave(t: number)
+	for _, f in cloths do
+		local gust = 0.55 + 0.45 * math.sin(t * 0.7 + f.ph * 0.35)
+		local x, y, z, was = 0, 0, 0, 0
+		for i, b in f.b do
+			local u = (i - 1) / 8
+			local a = (math.sin(t * 5.2 * f.sp - u * 6.4 + f.ph) * 0.95 + math.sin(t * 8.3 * f.sp - u * 10.5 + f.ph * 2) * 0.3) * u ^ 0.6 * (0.5 + 0.5 * gust) -- поворот полотна вокруг вертикали
+			local drop = f.sag * u * (1.1 - 0.7 * gust)
+			if i > 1 then
+				local m = (a + was) / 2
+				x += 0.3375 * math.cos(m) z += 0.3375 * math.sin(m)
+			end
+			y = -drop
+			b.Transform = CF(x - (i - 1) * 0.3375, y, z) * CFrame.Angles(0, -a, 0)
+			was = a
+		end
 	end
 end
 local function people()
@@ -92,6 +145,11 @@ function Hall.build()
 	home = Instance.new("Folder") home.Name = "Зал выбора"
 	for _, t in RS.HallArt:GetChildren() do local p = t:Clone() p.CFrame = CF(AT) * t.CFrame p.Parent = home end
 	board("red", -30) board("blue", 30)
+	-- табло до начала боя
+	local k = Plan.clock
+	local cp = part(V(k[4], k[5], 0.04), CF(k[1], k[2], k[3]), C3(10, 11, 12))
+	local cg = Instance.new("SurfaceGui") cg.Face, cg.SizingMode, cg.PixelsPerStud, cg.LightInfluence, cg.Brightness = Enum.NormalId.Back, Enum.SurfaceGuiSizingMode.PixelsPerStud, 40, 0, 1.4 cg.Parent = cp
+	Hall.clock = require(script.Parent.MenuRound).board(cg)
 	for side, x in { red = -50.6, blue = 50.6 } do
 		local p = part(V(13.3, 7.8, 0.12), CF(x, 18.4, -40.8), side == "red" and C3(120, 20, 18) or C3(24, 54, 122), Enum.Material.Fabric)
 		local t = Instance.new("Texture") t.Face, t.Texture, t.StudsPerTileU, t.StudsPerTileV = Enum.NormalId.Back, "rbxassetid://" .. string.format("%d", SIDE[side].art), 13.3, 7.8 t.Parent = p
@@ -103,7 +161,12 @@ function Hall.build()
 	local e = Instance.new("ParticleEmitter") e.Texture = "rbxassetid://" .. string.format("%d", require(RS.Shared.SunArt).glow) e.LightEmission, e.LightInfluence, e.Rate, e.Lifetime = 1, 0, 22, NumberRange.new(7, 11)
 	e.Speed, e.SpreadAngle, e.Size, e.Color = NumberRange.new(0.15, 0.6), Vector2.new(180, 180), NumberSequence.new(0.14, 0.22), ColorSequence.new(C3(255, 214, 150))
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.4), NumberSequenceKeypoint.new(0.7, 0.5), NumberSequenceKeypoint.new(1, 1) }) e.Parent = air
-	task.spawn(guns) task.spawn(people)
+	-- живой свет на то, что поставлено сверху: стена оружия и танк
+	for _, q in { { 40, 19, -8, 56, 10, -8 }, { 40, 19, 6, 56, 10, 6 }, { -24, 20, 6, -43, 4, 15 }, { -50, 20, 32, -43, 4, 15 } } do
+		local p = part(V(0.2, 0.2, 0.2), CFrame.lookAt(V(q[1], q[2], q[3]), V(q[4], q[5], q[6])), C3(0, 0, 0)) p.Transparency = 1
+		local s = Instance.new("SpotLight") s.Face, s.Angle, s.Range, s.Brightness, s.Color, s.Shadows = Enum.NormalId.Front, 95, 44, 1.5, C3(255, 240, 220), false s.Parent = p
+	end
+	task.spawn(guns) task.spawn(people) flags()
 	home.Parent = nil
 end
 
@@ -123,14 +186,16 @@ function Hall.show(on: boolean, hangar: boolean?)
 	Hall.open = on
 	if on then
 		World.show(true, false, AT + V(0, 0, Plan.view))
+		-- зал светится сам (свет запечён), а прямое солнце только отбеливало пол и ковры у красных ворот
+		L.Brightness, L.EnvironmentSpecularScale, L.OutdoorAmbient, L.Ambient = 0.8, 0.3, C3(165, 150, 148), C3(176, 170, 166)
 		cc = L:FindFirstChildOfClass("ColorCorrectionEffect") if cc then cc.Enabled = false end
 		home.Parent = workspace
 		Gun.setOff(true)
-		me.CameraMode = Enum.CameraMode.Classic me.CameraMaxZoomDistance = 14 me.CameraMinZoomDistance = 7
-		local h = me.Character and me.Character:FindFirstChildOfClass("Humanoid") if h then h.CameraOffset = V(0, 1.2, 0) end
+		me.CameraMode = Enum.CameraMode.LockFirstPerson me.CameraMinZoomDistance = 0.5 me.CameraMaxZoomDistance = 0.5 -- вся игра от первого лица (решение 1DEX1 23.12.2026)
+		task.delay(0.15, function() if Hall.open then cam.CFrame = CFrame.new(cam.CFrame.Position) end end) -- взгляд прямо на кольца, а не в пол
 		for _, q in fills do q.k = 0 q.p.Transparency = 1 end
 		tell()
-		tick_ = Run.RenderStepped:Connect(World.step)
+		tick_ = Run.RenderStepped:Connect(function(dt) World.step(dt) wave(os.clock()) end)
 		-- камера не выходит за стены
 		Run:BindToRenderStep("hall", Enum.RenderPriority.Camera.Value + 6, function()
 			local c = cam.CFrame
@@ -161,7 +226,7 @@ function Hall.start()
 	ev.OnClientEvent:Connect(function(what, r)
 		if what == "join" then
 			wait_ = false
-			if r ~= "ok" then say(r == "full" and "На этой стороне нет мест" or r == "many" and "Там уже больше людей, иди к другим" or "Встань в кольцо ещё раз") end
+			if r ~= "ok" then say(r == "full" and "На этой стороне нет мест" or r == "shut" and "Бой только что кончился, подожди" or r == "many" and "Там уже больше людей, иди к другим" or "Встань в кольцо ещё раз") end
 		elseif what == "out" then
 			if r == "ok" then if Menu.open then Menu.show(false, true) end elseif r == "hurt" then say("Раненым из боя не уйти") end
 		end
@@ -185,6 +250,7 @@ function Hall.start()
 		local dark = inside and not want and not Menu.open and workspace:GetAttribute("loaded")
 		veil.BackgroundTransparency = dark and 0 or math.min(veil.BackgroundTransparency + dt * 2.6, 1)
 		if not Hall.open or not p then return end
+		if Hall.clock then Hall.clock() end
 		for id, q in fills do
 			local d = math.sqrt((p.X - q.x) ^ 2 + (p.Z - q.z) ^ 2)
 			local on = d < q.r - 0.6

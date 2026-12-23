@@ -7,7 +7,7 @@ local Hall = require(RS.Shared.HallPlan)
 local Base = require(script.Parent.Base)
 local Shop = require(script.Parent.Shop)
 local Cat = require(RS.Shared.Catalog)
-local Lobby = { order = 63 }
+local Lobby = { order = 63, shut = nil :: any }
 local V, CF = Vector3.new, CFrame.new
 local ev: RemoteEvent
 Lobby.On = RS:FindFirstChild("HallArt") ~= nil and not RS:GetAttribute("NoHangar")
@@ -49,6 +49,7 @@ function Lobby.join(p: Player, side: any): string
 	if (V(r.Position.X, 0, r.Position.Z) - V(Hall.at.X + q[1], 0, Hall.at.Z + q[2])).Magnitude > q[3] + 5 then return "no" end
 	local can = Lobby.room(side)
 	if can ~= "ok" then return can end
+	if Lobby.shut and Lobby.shut() then return "shut" end -- бой только что кончился
 	p:SetAttribute("Side", side)
 	c:SetAttribute("Side", side) c:SetAttribute("Hall", nil)
 	c:PivotTo(Base.point(side))
@@ -76,7 +77,7 @@ function Lobby.start()
 	local f = Instance.new("Folder") f.Name = "Начальная комната"
 	for _, q in Hall.solid do
 		local p = Instance.new("Part") p.Anchored, p.CanQuery, p.CanTouch, p.CastShadow, p.Transparency = true, false, false, false, 1
-		p.Size, p.CFrame, p.Material = V(q[4], q[5], q[6]), CF(Hall.at + V(q[1], q[2], q[3])), Enum.Material.Concrete p.Parent = f
+		p.Size, p.CFrame, p.Material = V(q[4], q[5], q[6]), CF(Hall.at + V(q[1], q[2], q[3])) * CFrame.Angles(0, math.rad(q[7] or 0), 0), Enum.Material.Concrete p.Parent = f
 	end
 	f.Parent = workspace
 	Shop.ride = function(p: Player, id: any)

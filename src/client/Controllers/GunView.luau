@@ -176,7 +176,7 @@ function View.step(dt, C, o)
 	if g and act then
 		if act.kind == "reload" then local mg = View.parts.mag P = Anim.reload[g.style] and Anim.reload[g.style](act.k, g, mg and mg.at.Position or g.grip, act.empty)
 		elseif act.kind == "throw" then P = Anim.throw(act.k, g, act.next)
-		elseif act.kind == "hammer" or act.kind == "wrench" or act.kind == "mine" or act.kind == "medkit" then P = Anim[act.kind](act.k, g) end
+		elseif act.kind == "hammer" or act.kind == "wrench" or act.kind == "mine" or act.kind == "medkit" then P = Anim[act.kind](act.k, g, act.var) end
 	end
 	P = P or {}
 	local a = st.a * st.a * (3 - 2 * st.a)
@@ -288,6 +288,7 @@ function View.step(dt, C, o)
 	for i = 1, 6 do put(props["band" .. i], bands[i] and W * bands[i] or FAR) end put(props.strip, stripCf ~= FAR and W * stripCf or FAR)
 	put(props.shell, P.shell and W * G * CFrame.new(Lp + V(0.02, 0.1, -0.02)) or FAR)
 	local rs, ls = V(0.62, -1.02, 0.12), V(-0.46, -1.06, 0.1)
+	if g.kind == "melee" and g.fore then rs, ls = V(0.6, -1.04, 0.1), V(-0.6, -1.04, 0.1) end -- двуручное: обе руки одинаково
 	if g.slot == 2 then rs, ls = V(0.5, -1.0, -0.1), V(-0.42, -1.02, -0.1) end
 	arm(arms.Right, 1, rs, R, Rax, V(0.8, -1, 0.1), W)
 	arm(arms.Left, -1, ls, Lc, Lax, V(-0.75, -1, 0), W, Lp == g.fore and gun and 0.02 or 0.1)

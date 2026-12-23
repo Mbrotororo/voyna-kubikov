@@ -13,7 +13,7 @@ cover() workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect
 local imgs = {}
 for i, id in PIC do imgs[i] = new("ImageLabel", pic, { BackgroundTransparency = 1, Position = UDim2.fromScale((i - 1) % 2 * 0.5, (i - 1) // 2 * 0.5), Size = UDim2.new(0.5, 1, 0.5, 1), Image = "rbxassetid://" .. string.format("%d", id) }) end
 local FACE = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Heavy)
--- низ экрана: стальной жёлоб с янтарными секциями, над ним слово и проценты. Считаем для 1280 на 760, дальше тянет UIScale
+-- низ экрана: стальной жёлоб с камуфляжными секциями, над ним слово и проценты. Считаем для 1280 на 760, дальше тянет UIScale
 local base = new("Frame", back, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(1180, 118), BackgroundTransparency = 1 })
 local fit = new("UIScale", base, {})
 local function scale() local v = workspace.CurrentCamera.ViewportSize fit.Scale = math.clamp(math.min(v.X / 1280, v.Y / 560), 0.3, 2) end
@@ -23,12 +23,12 @@ label(10, 500, "ЗАГРУЗКА", Enum.TextXAlignment.Left)
 local num = label(970, 200, "0%", Enum.TextXAlignment.Right)
 local function steel(p, id, w, h, d) d.Size, d.BackgroundTransparency, d.Image, d.ScaleType, d.ImageRectSize = UDim2.fromOffset(w, h), 1, "rbxassetid://" .. string.format("%d", id), Enum.ScaleType.Stretch, d.ImageRectSize return new("ImageLabel", p, d) end
 local rail = steel(base, 115735197777710, 1180, 44, { Position = UDim2.fromOffset(0, 54), ImageRectSize = Vector2.new(1000, 73) })
-local clip = new("Frame", rail, { Position = UDim2.fromOffset(13, 12), Size = UDim2.fromOffset(0, 20), BackgroundTransparency = 1, ClipsDescendants = true })
-local bits = {} for i = 0, 1 do bits[i + 1] = steel(clip, 106939102498768, 577, 20, { Position = UDim2.fromOffset(i * 577, 0), ImageRectSize = Vector2.new(1000, 49), ImageColor3 = Color3.fromRGB(232, 164, 48) }) end
+local clip = new("Frame", rail, { Position = UDim2.fromOffset(32, 12), Size = UDim2.fromOffset(0, 20), BackgroundTransparency = 1, ClipsDescendants = true })
+local bits = {} for i = 0, 1 do bits[i + 1] = steel(clip, 95348905373190, 558, 20, { Position = UDim2.fromOffset(i * 558, 0), ImageRectSize = Vector2.new(1000, 49) }) end
 RF:RemoveDefaultLoadingScreen()
 local shown = 0
-local function go(k) shown = math.max(shown, k) Tween:Create(clip, TweenInfo.new(0.35), { Size = UDim2.fromOffset(1154 * shown, 20) }):Play() end
-clip:GetPropertyChangedSignal("Size"):Connect(function() num.Text = math.floor(clip.Size.X.Offset / 11.54 + 0.5) .. "%" end)
+local function go(k) shown = math.max(shown, k) Tween:Create(clip, TweenInfo.new(0.35), { Size = UDim2.fromOffset(1116 * shown, 20) }):Play() end
+clip:GetPropertyChangedSignal("Size"):Connect(function() num.Text = math.floor(clip.Size.X.Offset / 11.16 + 0.5) .. "%" end)
 pcall(CP.PreloadAsync, CP, { imgs[1], imgs[2], imgs[3], imgs[4], rail, bits[1] })
 go(0.08)
 local t0 = os.clock()
@@ -75,7 +75,7 @@ if art then
 	for n = 1, pages do
 		page = n - 1
 		local t1, calm = os.clock(), 0
-		while os.clock() - t1 < 3 do
+		while os.clock() - t1 < 1.2 do
 			local dt = task.wait(0.05)
 			calm = CP.RequestQueueSize == 0 and calm + dt or 0
 			if os.clock() - t1 > 0.55 and calm > 0.25 then break end

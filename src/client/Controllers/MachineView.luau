@@ -2,6 +2,7 @@
 -- Показывает машину или оружие: каждая часть (корпус, башня, пушка) поворачивается вокруг своей оси.
 -- Целая вещь гладкая, кубики видны только в пробоинах (MachineSkin).
 local Skin = require(script.Parent:WaitForChild("MachineSkin")) :: any
+local Paint = require(script.Parent:WaitForChild("MachinePaint")) :: any
 local RS = game:GetService("ReplicatedStorage")
 local Fx = (require(RS.Shared.GunParts) :: any).fx
 local View = {}
@@ -10,7 +11,7 @@ local BLACK = Color3.fromRGB(20, 18, 16)
 local HALF = math.pi / 2
 local TURN = { CFrame.new(), CFrame.Angles(0, 0, HALF), CFrame.Angles(0, HALF, 0) }
 
-export type Machine = { model: Model, spec: any, cf: CFrame, turn: { [string]: CFrame }, skins: { [string]: any }, folders: { [string]: Folder }, parts: { [string]: { [any]: { p: BasePart, o: CFrame, s: any? } } }, count: number, roll: { number }, steer: number, rotor: number, dents: number }
+export type Machine = { model: Model, spec: any, cf: CFrame, turn: { [string]: CFrame }, skins: { [string]: any }, folders: { [string]: Folder }, parts: { [string]: { [any]: { p: BasePart, o: CFrame, s: any? } } }, count: number, roll: { number }, steer: number, rotor: number, fan: number, dents: number }
 
 -- один блок, скос или круг
 local function make(m: Machine, pt: any, it: any)
@@ -18,8 +19,18 @@ local function make(m: Machine, pt: any, it: any)
 	if it.k == "mesh" then
 		local src = (RS :: any).MachineArt[it.src or m.spec.art][it.n]
 		local p = src:Clone()
+		if it.size then p.Size *= it.size end
+		Paint.on(p, it.src or m.spec.art)
 		m.parts[pt.name][it] = { p = p, o = it.o, s = it.spin }
 		m.count += 1
+		return p
+	end
+	if it.k == "plug" then
+		local p: any = Instance.new(it.wedge and "WedgePart" or "Part")
+		if it.glass then p.Size, p.Color, p.Material, p.Reflectance = it.size, Color3.fromRGB(14, 26, 40), Enum.Material.SmoothPlastic, 0.05
+		else p.Shape = Enum.PartType.Cylinder p.Size = it.size p.Color = BLACK p.Material = Enum.Material.Metal end
+		p.Anchored = true p.CanTouch = false p.CanCollide = false p.CanQuery = false p.CastShadow = false
+		m.parts[pt.name][it] = { p = p, o = it.o }
 		return p
 	end
 	local k = m.spec.pal[it.m % 64] or m.spec.pal[63]
@@ -61,7 +72,7 @@ end
 function View.build(spec: any): Machine
 	local model = Instance.new("Model")
 	model.Name = spec.id
-	local m: Machine = { model = model, spec = spec, cf = CFrame.new(), turn = {}, skins = {}, folders = {}, parts = {}, count = 0, roll = { 0, 0 }, steer = 0, rotor = 0, dents = 0 }
+	local m: Machine = { model = model, spec = spec, cf = CFrame.new(), turn = {}, skins = {}, folders = {}, parts = {}, count = 0, roll = { 0, 0 }, steer = 0, rotor = 0, fan = 0, dents = 0 }
 	for _, pt in spec.parts do
 		local f = Instance.new("Folder") f.Name = pt.name f.Parent = model
 		m.folders[pt.name], m.parts[pt.name] = f, {}
@@ -86,6 +97,7 @@ end
 
 -- каток или колесо: поворот руля и качение; винт вертолёта: вращение
 function View.turn(m: Machine, w: any): CFrame
+	if w.axis == "z" then return w.at * CFrame.Angles(0, 0, m.fan) end
 	if w.axis then return w.at * (w.axis == "y" and CFrame.Angles(0, m.rotor, 0) or CFrame.Angles(m.rotor * 4, 0, 0)) end
 	local a = -m.roll[w.side < 0 and 1 or 2] / w.r
 	return w.at * CFrame.Angles(0, w.steer and m.steer * (w.z < -10 and 1 or 0.7) or 0, 0) * CFrame.Angles(a, 0, 0) * CFrame.Angles(0, w.side < 0 and math.pi or 0, 0)

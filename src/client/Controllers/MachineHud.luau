@@ -30,6 +30,7 @@ local TOP = {
 	mig29 = { 64.08, 0, 0.05 },
 	mig31 = { 83.95, 0, -2.8 },
 	mig35 = { 64.08, 0, 0.05 },
+	sr71 = { 123.18, 0, -1.61 },
 	su17 = { 70.86, 0, -2.38 },
 	su24 = { 88.62, 0, -3.04 },
 	su25 = { 55.89, 0, -0.36 },
@@ -67,14 +68,16 @@ function Hud.start()
 	local mid = Ui.dock(gui, 0.5, 1, 0, -14, 660, 176)
 	local rBar, setReload = Ui.bar(mid, 165, 48, 330, 24)
 	local slots = {}
-	local role = Ui.box(mid, 0, 12, 660, 28)
+	-- подсказка с кнопками: мелко над схемой слева, гаснет через несколько секунд после посадки
+	local left = Ui.touch and Ui.dock(gui, 0, 0, 14, 62, 284, 298) or Ui.dock(gui, 0, 1, 14, -14, 284, 298)
+	local role = Ui.box(left, 6, -30, 560, 22) -- едет вместе с плашкой, поэтому никогда под неё не попадает
 	local roleT, roleAt = nil, 0
 	local function showRole(m)
 		role:ClearAllChildren()
-		Ui.new("UIListLayout", role, { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
+		Ui.new("UIListLayout", role, { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Left, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
 		local n = 0
-		local function word(s, color) n += 1 local t = Ui.text(role, s, 0, 0, 10, 26, { max = 19, color = color }) t.TextScaled = false t.TextSize = 19 t.AutomaticSize = Enum.AutomaticSize.X t.Size = U(0, 26) t.LayoutOrder = n end
-		local function key(s) n += 1 Ui.tag(role, s, 0, 0, 26, { LayoutOrder = n }) end
+		local function word(s, color) n += 1 local t = Ui.text(role, s, 0, 0, 10, 20, { max = 14, color = color }) t.TextScaled = false t.TextSize = 14 t.AutomaticSize = Enum.AutomaticSize.X t.Size = U(0, 20) t.LayoutOrder = n end
+		local function key(s) n += 1 Ui.tag(role, s, 0, 0, 20, { LayoutOrder = n }) end
 		local busy = 0 for _, id in m.seats do if id ~= 0 then busy += 1 end end
 		word(Cat.seat(m.c, D.seat or 1), C.amber)
 		if not D.hold and D.seat ~= 1 then word("занято " .. busy .. " из " .. #m.seats, C.dim) end
@@ -84,7 +87,6 @@ function Hud.start()
 		if not Ui.touch then key(Keys.label("keys")) word("управление") end
 	end
 	-- слева: шильдик с именем и скоростью, под ним схема
-	local left = Ui.touch and Ui.dock(gui, 0, 0, 14, 62, 284, 298) or Ui.dock(gui, 0, 1, 14, -14, 284, 298)
 	local head = Ui.plate(left, "feed", 0, 0, 284, 62)
 	local title = Ui.text(head, "", 20, 17, 158, 28, { max = 22, left = true, z = 2 })
 	local speed = Ui.text(head, "", 180, 17, 84, 28, { max = 22, right = true, z = 2, low = true })
@@ -235,7 +237,7 @@ function Hud.start()
 		task.delay(2.4, function() local i = table.find(live, t) if i then table.remove(live, i) t:Destroy() end end)
 	end
 	Hud.say = say
-	local WORD = { rico = { "Рикошет", C.dim }, no = { "Не пробил", C.dim }, era = { "Сработала защита", C.amber }, pen = { "Пробитие", C.green } }
+	local WORD = { rico = { "Рикошет", C.dim }, no = { "Не пробил", C.dim }, era = { "Сработала защита", C.amber }, pen = { "Пробитие", C.green }, arm = { "Подвеска взорвана", C.green } }
 	D.onResult = function(res, info, dead)
 		if WORD[res] then say(WORD[res][1], WORD[res][2], true) end
 		if not dead or #(info or {}) < 5 then
@@ -298,13 +300,14 @@ function Hud.start()
 		acc += dt
 		if acc < 0.06 then return end
 		acc = 0
-		role.Visible = #live == 0 and (os.clock() - roleAt < 7 or not D.hold)
+		role.Visible = #live == 0 and os.clock() - roleAt < 7
 		local w = m.c.guns[1]
 		rBar.Visible = D.hold == "main" and not w.mg and not m.c.air
 		if rBar.Visible then local v = D.reload and math.clamp((os.clock() - D.reload.t) / D.reload.T, 0, 1) or 1 setReload(v, v >= 1 and C.green or C.amber) end
 		speed.Text = math.floor(math.abs(m.v) * (m.c.air and Air.KMH or 1) + 0.5) .. " км/ч"
 		if m.c.air and Fly.mac == m then speed.Text = "" end
-		if opt.Visible then local d = D.aim and (D.aim - cam.CFrame.Position).Magnitude or 1e5 meter.Text = d < 4900 and math.floor(d / 3.57 + 0.5) .. " м" or "" end
+		if opt.Visible then local d = D.aim and (D.aim - cam.CFrame.Position).Magnitude or 1e5 meter.Text = d < 7500 and math.floor(d / 3.57 + 0.5) .. " м" or ""
+			local sh = w.shells[D.shell or 1] or w.shells[1] meter.TextColor3 = sh.max and d > sh.max * 3.57 and C.red or C3(255, 196, 84) end -- красным: снаряд туда не долетит
 		for _, q in slots do if q.sh.kind == "mg" or w.mg then local n = tostring(m.ammo[q.g][q.s] or 0) if q.count.Text ~= n then q.count.Text = n end end end
 		if turret then turret.Rotation = -math.deg(m.yaw) end
 		fire.Visible = m.onFire == true and os.clock() % 0.8 < 0.55
