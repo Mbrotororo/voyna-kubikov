@@ -181,7 +181,7 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 	local chem = s.kind == "heat" or s.kind == "atgm"
 	local mid = cell.X + pt.at.X + 0.5
 	-- ходовая
-	if part == "hull" and cell.Y <= 10 and math.abs(mid) > (m.c.kind == "tank" and 11.5 or 7.5) and (Mech.TRACK[mat] or mat == 7 or mat == 6 or mat == 8) then
+	if part == "hull" and cell.Y + pt.at.Y <= 10 and math.abs(mid) > (m.c.kind == "tank" and 11.5 or 7.5) and (Mech.TRACK[mat] or mat == 7 or mat == 6 or mat == 8) then
 		local cut = track(m, mid < 0, s.kind == "mg" and pen * 0.12 or s.kind == "he" and 130 or 110, pos)
 		if s.kind ~= "mg" then tell("mark", m.id, part, lp, dl, 0.9, 1.0, math.random(1, 1e6)) end
 		if cut then table.insert(info, mid < 0 and "trackL" or "trackR") return "track", info end
@@ -201,7 +201,7 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 	local cos = math.max(0, -dl:Dot(nl))
 	local res, left = Mech.meet(s.kind, pen, mm, cos)
 	if s.kind == "he" and res ~= "pen" and s.r >= 5 then -- фугас рвёт ходовую рядом и глушит экипаж
-		if part == "hull" and math.abs(mid) > 9 and cell.Y < 14 then track(m, mid < 0, 120, pos) end
+		if part == "hull" and math.abs(mid) > 9 and cell.Y + pt.at.Y < 14 then track(m, mid < 0, 120, pos) end
 		if mm < s.pen * 1.2 and m.c.kind ~= "tank" then res, left = "pen", 10 end
 	end
 	if res == "rico" then
@@ -293,9 +293,16 @@ local function mines(m)
 end
 
 -- ---------- мир ----------
--- первый занятый кубик на пути по данным сервера
-function Machine.march(from: Vector3, dir: Vector3, dist: number): Vector3?
-	local best = nil
+-- первый занятый кубик на пути по данным сервера; второй ответ: упёрлись в стену базы, она не ломается
+local hard = RaycastParams.new() hard.FilterType = Enum.RaycastFilterType.Include
+function Machine.march(from: Vector3, dir: Vector3, dist: number): (Vector3?, boolean?)
+	local best, wall = nil, false
+	local base = workspace:FindFirstChild("База")
+	if base then
+		hard.FilterDescendantsInstances = { base:FindFirstChild("Твёрдое") or base }
+		local r = workspace:Raycast(from, dir * dist, hard)
+		if r then best, wall = r.Distance, true end
+	end
 	for _, o in World.Objs do
 		local b, p = o.b, from - o.at
 		local t0, t1 = 0, best or dist
@@ -306,15 +313,15 @@ function Machine.march(from: Vector3, dir: Vector3, dist: number): Vector3?
 		local t = t0
 		while t <= t1 do
 			local q = p + dir * t
-			if Vox.get(b, q.X // 1, q.Y // 1, q.Z // 1) ~= 0 then best = t break end
+			if Vox.get(b, q.X // 1, q.Y // 1, q.Z // 1) ~= 0 then best, wall = t, false break end
 			t += 0.7
 		end
 	end
 	if dir.Y < 0 then -- земля
 		local t = 0
-		while t < (best or dist) do local q = from + dir * t if q.Y <= Ground.height(q.X, q.Z) then best = t break end t += 4 end
+		while t < (best or dist) do local q = from + dir * t if q.Y <= Ground.height(q.X, q.Z) then best, wall = t, false break end t += 4 end
 	end
-	return best and from + dir * best or nil
+	return best and from + dir * best or nil, wall
 end
 
 -- выстрел: g номер орудия, s номер снаряда
@@ -364,8 +371,9 @@ local function sim(m, dt: number)
 	local spec = m.spec.parts[1].b
 	local H = { height = function(x, z) return Ground.height(x, z) end, block = function(cf, v)
 		local f = cf.LookVector * math.sign(v)
-		local hit = Machine.march(cf.Position + V(0, 4, 0), f, spec.nz * 0.18 + 1)
+		local hit, wall = Machine.march(cf.Position + V(0, 4, 0), f, spec.nz * 0.18 + 1)
 		if not hit then return 1 end
+		if wall then return 0 end
 		World.blast(hit, 3, false) return m.c.kind == "tank" and 0.6 or 0.1
 	end }
 	Drive.step(m.st, m.c, { thr = o.thr or 0, steer = o.steer or 0, left = m.mods.trackL <= 0, right = m.mods.trackR <= 0, dead = m.mods.engine <= 0 or m.mods.driver <= 0 }, dt, H, spec.nz * 0.18, spec.nx * 0.15)

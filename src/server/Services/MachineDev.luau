@@ -5,7 +5,14 @@ function Dev.start()
 	local RS = game:GetService("ReplicatedStorage")
 	local Machine = require(script.Parent.Machine)
 	local Cat, Mech = require(RS.Shared.Catalog), require(RS.Shared.Mech)
-	for i, c in Cat.List do Machine.spawn(c.id, CFrame.new(28 + i * 20, 0, -27), i % 2 == 0 and "blue" or "red") end
+	-- наземная техника стоит на улице, авиация двумя рядами в поле
+	local n = 0
+	for i, c in Cat.List do
+		if c.air then
+			if not c.big then n += 1 Machine.spawn(c.id, CFrame.new(-420 + (n - 1) % 10 * 92, 0, n <= 10 and 220 or 330), n % 2 == 0 and "blue" or "red")
+			else Machine.spawn(c.id, CFrame.new(c.id == "b2" and -200 or 200, 0, 520), "blue") end
+		else Machine.spawn(c.id, CFrame.new(28 + i * 20, 0, -27), i % 2 == 0 and "blue" or "red") end
+	end
 	local b = Instance.new("BindableFunction") b.Name = "MachineDev" b.Parent = game.ServerStorage
 	b.OnInvoke = function(cmd, id, x, y, z)
 		local m = Machine.All[id]

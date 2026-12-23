@@ -23,6 +23,10 @@ end
 -- дуло: передний край самого длинного круглого ствола
 function Mech.muzzle(spec: any, p: Pose): CFrame
 	local b = Mech.bases(spec, p)
+	if not spec.mz and spec.muzzle then
+		for _, pt in spec.parts do if pt.name == "gun" then spec.mz = (spec.muzzle - pt.pivot) * spec.cell end end
+		spec.mz = spec.mz or spec.muzzle * spec.cell
+	end
 	if not spec.mz then
 		for _, pt in spec.parts do
 			if pt.name == "gun" then

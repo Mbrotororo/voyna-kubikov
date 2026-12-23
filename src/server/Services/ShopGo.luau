@@ -8,13 +8,16 @@ local Map = require(RS.Shared.Map)
 local Ground = require(RS.Shared.Ground)
 local Shop = require(script.Parent.Shop)
 local Machine = require(script.Parent.Machine)
+local Base = require(script.Parent.Base)
 local Go = { order = 65 }
 local V = Vector3.new
 local mine: { [Player]: { id: number, t: number } } = {}
 
 local function man(p: Player) local c = p.Character local h = c and c:FindFirstChildOfClass("Humanoid") local r = c and c:FindFirstChild("HumanoidRootPart") return h and h.Health > 0 and r and c or nil, r, h end
--- свободное место вдоль дороги у точки появления
-local function free(): CFrame
+-- свободная стоянка на базе своей стороны; без баз место вдоль дороги у точки появления
+local function free(side: string): CFrame
+	local spot = Base.spot(side)
+	if spot then return spot end
 	for i = 1, 24 do
 		local x = Map.Spawn.X + (i % 2 == 0 and -1 or 1) * (6 + math.ceil(i / 2) * 15)
 		local at = V(x, 0, Map.Spawn.Z - 6)
@@ -36,7 +39,7 @@ function Go.hangar(p: Player, on: boolean): boolean
 		r.Anchored = true
 		c:PivotTo(CFrame.new(p.UserId % 997 * 12, 3600, 0))
 	elseif c:GetAttribute("Hangar") then
-		c:PivotTo(CFrame.new(Map.Spawn + V(math.random(-9, 9), 1, math.random(-5, 5))))
+		c:PivotTo(Base.point(Base.side(p)))
 		r.Anchored = false
 		c:SetAttribute("Hangar", nil)
 	end
@@ -59,8 +62,9 @@ function Go.start()
 		if not c or c:GetAttribute("In") then return "no" end
 		-- у каждого одна машина: прежняя пустая уезжает
 		if was and Machine.All[was.id] and not next(Machine.All[was.id].seats) then Machine.remove(was.id) end
-		local cf = free()
-		local id = Machine.spawn(kind, cf, c:GetAttribute("Side") or "red", p:GetAttribute("up_" .. kind))
+		local side = Base.side(p)
+		local cf = free(side)
+		local id = Machine.spawn(kind, cf, side, p:GetAttribute("up_" .. kind))
 		if not id then return "no" end
 		mine[p] = { id = id, t = os.clock() }
 		Go.hangar(p, false)

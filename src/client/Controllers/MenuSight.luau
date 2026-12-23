@@ -121,6 +121,7 @@ function Menu.start()
 	local function btn(s, col, row, fn, on) return Ui.button(win, s, 540 + col * 190, 338 + row * 47, W, H, fn, on) end
 	for i, q in { { "Кисть", "pen", 0, 0 }, { "Ластик", "rub", 1, 0 }, { "Заливка", "fill", 0, 1 } } do local _, _, set = btn(q[1], q[3], q[4], function() setTool(q[2]) end, i == 1) tb[q[2]] = set end
 	local setMirror
+	local _
 	_, _, setMirror = btn("Зеркало", 1, 1, function() mirror = not mirror setMirror(mirror) end, true)
 	btn("Отменить", 0, 2, function() local u = table.remove(undo) if u then pic.cells = u paintAll() end end)
 	btn("Очистить", 1, 2, function() keep() pic.cells = {} paintAll() end)

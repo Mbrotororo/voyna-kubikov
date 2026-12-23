@@ -48,3 +48,5 @@ art/base/bg/*
 tools/studio/_*.luau
 tools/studio/_*.jpg
 art/machines/
+art/icons/battle.png
+art/icons/battle_raw.npz

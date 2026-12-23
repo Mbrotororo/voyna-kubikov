@@ -10,16 +10,16 @@ def samp(a, y, x, grid=False):
     if grid: y, x = np.meshgrid(y, x, indexing="ij")
     y, x = np.clip(y, 0, a.shape[0] - 1), np.clip(x, 0, a.shape[1] - 1); y0, x0 = y.astype(int), x.astype(int); y1, x1 = np.minimum(y0 + 1, a.shape[0] - 1), np.minimum(x0 + 1, a.shape[1] - 1); fy, fx = (y - y0)[..., None], (x - x0)[..., None]
     return (a[y0, x0] * (1 - fx) + a[y0, x1] * fx) * (1 - fy) + (a[y1, x0] * (1 - fx) + a[y1, x1] * fx) * fy
-def shoot(sc, path, sun, cam, haze=(), tint=((.6, .55, .62), (1.6, 1, .6)), rays=.55, flare=1.0, exposure=0.0, disc=1.0, sat=1.28):
+def shoot(sc, path, sun, cam, haze=(), tint=((.6, .55, .62), (1.6, 1, .6)), rays=.55, flare=1.0, exposure=0.0, disc=1.0, sat=1.28, clear=None):
     vl = sc.view_layers[0]; vl.use_pass_z = True; sc.use_nodes = True; T = sc.node_tree; T.nodes.clear(); rl = T.nodes.new("CompositorNodeRLayers"); base = path[:-4] + "_"; fo = T.nodes.new("CompositorNodeOutputFile"); fo.base_path = os.path.dirname(path); fo.format.file_format = "OPEN_EXR"; fo.format.color_depth = "32"; fo.file_slots.clear(); nm = os.path.basename(base)
     for s in ("Image", "Depth"): fo.file_slots.new(nm + s); T.links.new(rl.outputs[s], fo.inputs[nm + s])
     co = T.nodes.new("CompositorNodeComposite"); T.links.new(rl.outputs["Image"], co.inputs[0]); bpy.ops.render.render(); f = "%04d.exr" % sc.frame_current
     def rd(s): im = bpy.data.images.load(base + s + f); w, h = im.size; a = np.empty(w * h * im.channels, np.float32); im.pixels.foreach_get(a); return a.reshape(h, w, im.channels)[::-1]
-    a, z = rd("Image")[..., :3].astype(np.float64), rd("Depth")[..., 0].astype(np.float64); np.savez_compressed(path[:-4] + "_raw.npz", a=a.astype(np.float16), z=z.astype(np.float32)); [os.remove(base + s + f) for s in ("Image", "Depth")]
-    finish(sc, a, z, path, sun, cam.data.angle, cam.data.shift_x, cam.data.shift_y, haze, tint, rays, flare, exposure, disc, sat)
-def finish(sc, a, z, path, sun, angle, shx, shy, haze, tint, rays, flare, exposure, disc, sat=1.28):
+    a, z = rd("Image")[..., :3].astype(np.float64), rd("Depth")[..., 0].astype(np.float64); np.savez_compressed(path[:-4] + "_raw.npz", a=a.astype(np.float16), z=z.astype(np.float32), **({} if clear is None else dict(clear=clear.astype(np.float16)))); [os.remove(base + s + f) for s in ("Image", "Depth")]
+    finish(sc, a, z, path, sun, cam.data.angle, cam.data.shift_x, cam.data.shift_y, haze, tint, rays, flare, exposure, disc, sat, clear)
+def finish(sc, a, z, path, sun, angle, shx, shy, haze, tint, rays, flare, exposure, disc, sat=1.28, clear=None):
     h, w = a.shape[:2]; tw = 2 * np.tan(angle / 2); px = w / tw; sx, sy = w / 2 + (sun[0] - shx * tw) * px, h / 2 - (sun[1] - shy * tw) * px; Y, X = np.mgrid[0:h, 0:w].astype(np.float64); D = np.hypot(X - sx, Y - sy) / w; sky = (z > 1e6)[..., None].astype(float); near = np.exp(-(D / .15) ** 2)[..., None]; c0, c1 = np.array(tint[0]), np.array(tint[1]); hz = c0 * (1 - near) + c1 * near
-    for z0, z1, k, pw in haze: q = (np.clip((np.log(np.maximum(z, 1)) - np.log(z0)) / (np.log(z1) - np.log(z0)), 0, 1) ** pw * k)[..., None] * (1 - sky); a = a * (1 - q) + hz * q
+    for z0, z1, k, pw in haze: q = (np.clip((np.log(np.maximum(z, 1)) - np.log(z0)) / (np.log(z1) - np.log(z0)), 0, 1) ** pw * k)[..., None] * (1 - sky); q = q if clear is None else q * (1 - clear[..., None]); a = a * (1 - q) + hz * q
     # солнце и сияние вокруг, закрытое тем, что ближе
     vis = blur(sky, 3)[int(np.clip(sy, 0, h - 1)), int(np.clip(sx, 0, w - 1)), 0]; a = a + sky * (np.exp(-(D / .011) ** 6)[..., None] * np.array((40, 29, 15)) * disc + np.exp(-D / .02)[..., None] * np.array((3.2, 1.7, .6)) * disc)
     # лучи: смазать яркое небо от солнца наружу
@@ -40,4 +40,4 @@ def finish(sc, a, z, path, sun, angle, shx, shy, haze, tint, rays, flare, exposu
 if __name__ == "__main__" and "--" in os.sys.argv:
     # переснять обработку без рендера: blender -b --factory-startup -P tools/icons/film.py -- картинка.png "dict(...)"
     A = os.sys.argv[os.sys.argv.index("--") + 1:]; d = np.load(A[0][:-4] + "_raw.npz"); sc = bpy.context.scene; q = eval(A[1]); sc.view_settings.view_transform = "AgX"; sc.view_settings.look = q.pop("look", "AgX - Medium High Contrast"); sc.view_settings.exposure = q.pop("ev", 0)
-    finish(sc, d["a"].astype(np.float64), d["z"].astype(np.float64), A[2], **q)
+    finish(sc, d["a"].astype(np.float64), d["z"].astype(np.float64), A[2], **q, clear=d["clear"].astype(np.float64) if "clear" in d else None)

@@ -23,7 +23,8 @@ local rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude
 local ip = RaycastParams.new() ip.FilterType = Enum.RaycastFilterType.Include
 local op = OverlapParams.new() op.FilterType = Enum.RaycastFilterType.Include op.MaxParts = 24
 
-local function world() return workspace:FindFirstChild("Кубики") end
+-- во что упирается машина: дома из кубиков и стены баз
+local function world() local l = {} for _, o in { workspace:FindFirstChild("Кубики") or false, workspace:FindFirstChild("База") and workspace["База"]:FindFirstChild("Твёрдое") or false } do if o then table.insert(l, o) end end return l end
 local W = {}
 function W.height(x, z, y)
 	local g = Ground.height(x, z)
@@ -40,6 +41,7 @@ function W.block(cf, v)
 	local at = cf * CFrame.new(0, 3.1 + 4.5 * s, f * (b.nz * 0.4 * s + 0.6))
 	local hit = workspace:GetPartBoundsInBox(at, size, op)
 	if #hit == 0 then return 1 end
+	for _, p in hit do if p.Parent and p.Parent.Name == "Твёрдое" then return 0 end end -- стены базы не ломаются
 	local t = os.clock()
 	local heavy = m.c.mass > 30
 	if math.abs(v) * (heavy and 1 or m.c.mass > 10 and 0.8 or 0.55) > 5 then
@@ -75,7 +77,7 @@ local function sit(m, seat)
 		yaw, pitch, D.shell = y + m.yaw, -0.12, 1
 		Gun.setOff(true)
 		cam.CameraType = Enum.CameraType.Scriptable
-		op.FilterDescendantsInstances = { world() } ip.FilterDescendantsInstances = { world() }
+		op.FilterDescendantsInstances = world() ip.FilterDescendantsInstances = op.FilterDescendantsInstances
 		rp.FilterDescendantsInstances = { Fx.home, cam, MW.home, me.Character }
 	end
 	D.sight = false D.trigger = false table.clear(keys)

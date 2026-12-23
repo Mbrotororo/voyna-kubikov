@@ -14,7 +14,7 @@ local PAINT = {} for _, i in { 1, 2, 3, 6, 10, 11, 12, 16 } do PAINT[i] = true e
 
 export type Item = { k: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, m: number, raw: boolean,
 	a: number?, su: number?, sv: number?, r: number?, c1: number?, c2: number?, wheel: any?, i: number? }
-export type Skin = { b: any, nx: number, ny: number, nz: number, own: buffer, claim: buffer, raw: buffer, st: buffer, items: { [Item]: boolean }, rounds: { any } }
+export type Skin = { b: any, nx: number, ny: number, nz: number, own: buffer, claim: buffer, raw: buffer, st: buffer, items: { [Item]: boolean }, rounds: { any }, whole: { [number]: boolean }? }
 
 local function at(s: Skin, x: number, y: number, z: number): number
 	if x < 0 or y < 0 or z < 0 or x >= s.nx or y >= s.ny or z >= s.nz then return 0 end
@@ -297,6 +297,12 @@ function Skin.new(b: any): (Skin, { Item })
 	local n = b.nx * b.ny * b.nz
 	local s: Skin = { b = b, nx = b.nx, ny = b.ny, nz = b.nz, own = buffer.create(n), claim = buffer.create(n * 2 + 2), raw = buffer.create(n), st = buffer.create(n * 2), items = {}, rounds = b.rounds or {} }
 	local out: { Item } = {}
+	if b.mesh then -- готовая модель: куски закрывают все кубики, своих блоков пока нет
+		s.whole = {}
+		for i = 0, n - 1 do if r8(b.v, i) ~= 0 then w8(s.own, i, 1) end end
+		for _, it in b.mesh do s.items[it] = true s.whole[it.lab] = true table.insert(out, it) end
+		return s, out
+	end
 	rounds(s, out)
 	states(s, 0, 0, 0, s.nx - 1, s.ny - 1, s.nz - 1)
 	mesh(s, 0, 0, 0, s.nx - 1, s.ny - 1, s.nz - 1, out)
@@ -308,6 +314,17 @@ local function hash(x: number, y: number, z: number, q: number): number
 	local h = bit32.bxor(x * 73856093 % 4294967296, y * 19349663 % 4294967296, z * 83492791 % 4294967296, q * 2654435 % 4294967296)
 	h = bit32.bxor(h, bit32.rshift(h, 13))
 	return (h % 65536 * 24593 + bit32.rshift(h, 16) * 13) % 65536 / 65536
+end
+
+-- цел ли кусок модели там, куда попали: первый кубик на пути. Отдаёт кубик, если он закрыт целым куском
+function Skin.first(s: Skin, p: Vector3, d: Vector3): Vector3?
+	if not s.whole then return nil end
+	for t = 0, 6, 0.5 do
+		local c = p + d * t
+		local x, y, z = math.floor(c.X), math.floor(c.Y), math.floor(c.Z)
+		if at(s, x, y, z) ~= 0 then return s.whole[r8(s.b.lab, x + s.nx * (z + s.nz * y))] and c or nil end
+	end
+	return nil
 end
 
 -- Пробоина: от точки p к точке q (в кубиках части), радиус r. Отдаёт, что убрать и что добавить, и сколько кубиков вылетело.
@@ -326,6 +343,7 @@ function Skin.hit(s: Skin, p: Vector3, q: Vector3, r: number, seed: number): ({ 
 		ax0, ay0, az0 = math.min(ax0, math.floor(it.x0)), math.min(ay0, math.floor(it.y0)), math.min(az0, math.floor(it.z0))
 		ax1, ay1, az1 = math.max(ax1, math.ceil(it.x1)), math.max(ay1, math.ceil(it.y1)), math.max(az1, math.ceil(it.z1))
 	end
+	local lab, torn = s.whole and s.b.lab, {} -- какие куски готовой модели задеты
 	-- 1) дырка, копоть и открытые кубики вокруг
 	for y = math.max(Y0, 0), math.min(Y1, s.ny - 1) do for z = math.max(Z0, 0), math.min(Z1, s.nz - 1) do for x = math.max(X0, 0), math.min(X1, s.nx - 1) do
 		local i = x + s.nx * (z + s.nz * y)
@@ -340,11 +358,27 @@ function Skin.hit(s: Skin, p: Vector3, q: Vector3, r: number, seed: number): ({ 
 			if g < r * (1.05 + 0.5 * e) + 0.3 and m < 64 then w8(v, i, m + 64) end
 			if g < R then w8(s.raw, i, 1) end
 		end
+		if lab and g < R then torn[r8(lab, i)] = true end
 	end end end
+	-- задетый кусок модели исчезает целиком, на его месте встают кубики
+	if lab then
+		for it in s.items do if it.k == "mesh" and torn[it.lab] then s.items[it] = nil table.insert(gone, it) end end
+		for l in torn do
+			local q = s.whole[l] and s.b.box[l]
+			s.whole[l] = nil
+			if q then
+				for y = q[2], q[5] - 1 do for z = q[3], q[6] - 1 do for x = q[1], q[4] - 1 do
+					local i = x + s.nx * (z + s.nz * y)
+					if r8(lab, i) == l then w8(s.own, i, 0) end
+				end end end
+				ax0, ay0, az0, ax1, ay1, az1 = math.min(ax0, q[1]), math.min(ay0, q[2]), math.min(az0, q[3]), math.max(ax1, q[4]), math.max(ay1, q[5]), math.max(az1, q[6])
+			end
+		end
+	end
 	-- 2) что задето
 	local hits = {}
 	for it in s.items do
-		if it.x0 < X1 + 1 and it.x1 > X0 and it.y0 < Y1 + 1 and it.y1 > Y0 and it.z0 < Z1 + 1 and it.z1 > Z0 then table.insert(hits, it) end
+		if it.k ~= "mesh" and it.x0 < X1 + 1 and it.x1 > X0 and it.y0 < Y1 + 1 and it.y1 > Y0 and it.z0 < Z1 + 1 and it.z1 > Z0 then table.insert(hits, it) end
 	end
 	local broken = {}
 	for _, it in hits do

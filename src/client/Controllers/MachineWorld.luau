@@ -38,9 +38,11 @@ local function add(d)
 		if pt.name == "gun" or pt.name == "mg" then continue end
 		local p = Instance.new("Part")
 		p.Anchored = true p.Transparency = 1 p.CanQuery = false p.CanTouch = false p.CastShadow = false
-		p.Size = V(pt.b.nx * 0.86, pt.name == "hull" and 13.5 or pt.b.ny * 0.55, pt.b.nz * (pt.name == "hull" and 0.88 or 0.6)) * spec.cell
+		local top = pt.name == "hull" and (spec.art and c.kind ~= "tank" and 19 or 13.5) or pt.b.ny * 0.55 -- высота коробки
+		local low = pt.name == "hull" and spec.art and -pt.at.Y or 0
+		p.Size = V(pt.b.nx * 0.86, top, pt.b.nz * (pt.name == "hull" and 0.88 or 0.6)) * spec.cell
 		p.Parent = home
-		m.box[i] = { p = p, name = pt.name, at = CFrame.new((pt.at + V(pt.b.nx / 2, (pt.name == "hull" and 13.5 or pt.b.ny * 0.55) / 2, pt.b.nz / 2) - pt.pivot) * spec.cell) }
+		m.box[i] = { p = p, name = pt.name, at = CFrame.new((pt.at + V(pt.b.nx / 2, low + top / 2, pt.b.nz / 2) - pt.pivot) * spec.cell) }
 	end
 	All[d.id] = m
 	MW.place(m)
@@ -78,6 +80,11 @@ function MW.track(m, left, gone)
 	if gone then
 		m.off[key] = {}
 		for it, e in v.parts.hull do
+			if m.spec.art then -- новая модель: лента это отдельный кусок, у колёсной пропадает переднее колесо
+				local w = it.spin
+				if it.k == "mesh" and (m.c.kind == "tank" and it.n:match("^trk" .. key) or w and w.steer and w.z < -15 and (w.side < 0) == left) then table.insert(m.off[key], e.p) e.p.Transparency = 1 e.p.CastShadow = false end
+				continue
+			end
 			local mid = (it.x0 + it.x1) / 2 - pt.b.nx / 2
 			if (mid < 0) ~= left or math.abs(mid) < (m.c.kind == "tank" and 10 or 6) then continue end
 			local mz = (it.z0 + it.z1) / 2
@@ -183,6 +190,15 @@ function MW.start()
 	Run:BindToRenderStep("machines", Enum.RenderPriority.Camera.Value - 2, function(dt)
 		local k = 1 - math.exp(-11 * dt)
 		for _, m in All do
+			local v = m.v or 0
+			if m.spec.art and math.abs(v) > 0.3 and not m.lost then -- катки крутятся; гусеница с одной стороны стоит, если сбита
+				local w = m.lastYaw and ((select(2, m.cf:ToOrientation()) - m.lastYaw + math.pi) % (2 * math.pi) - math.pi) / dt or 0
+				m.wy = (m.wy or 0) + (math.clamp(w, -2, 2) - (m.wy or 0)) * math.min(dt * 6, 1)
+				for i, s in { -1, 1 } do m.view.roll[i] += (v - s * -m.wy * 4.6) * dt end
+				if m.c.kind ~= "tank" then m.view.steer = math.clamp(m.wy * 22 / math.max(math.abs(v), 8) * math.sign(v), -0.5, 0.5) end
+				m.dirty = true
+			end
+			m.lastYaw = select(2, m.cf:ToOrientation())
 			if m.back > 0 then m.back = math.max(0, m.back - dt * (m.back > 1.5 and 14 or 9)) m.dirty = true end
 			if m == MW.mine then turn(m, m.to, k)
 			elseif not m.lost then

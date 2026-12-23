@@ -126,7 +126,7 @@ end
 
 -- гибель: копоть, столб дыма; если рванула боеукладка, башня улетает
 function MFx.wreck(m, how, seed, quiet)
-	for _, list in m.view.parts do for _, e in list do if e.p.Transparency < 1 then e.p.Color = e.p.Color:Lerp(C3(22, 20, 19), 0.72) e.p.Reflectance = 0 if e.p.Material == Enum.Material.Neon or e.p.Material == Enum.Material.Glass then e.p.Material = Enum.Material.SmoothPlastic end end end end
+	for _, list in m.view.parts do for _, e in list do if e.p:FindFirstChildOfClass("SurfaceAppearance") then e.p:FindFirstChildOfClass("SurfaceAppearance").Color = C3(58, 52, 48) elseif e.p.Transparency < 1 then e.p.Color = e.p.Color:Lerp(C3(22, 20, 19), 0.72) e.p.Reflectance = 0 if e.p.Material == Enum.Material.Neon or e.p.Material == Enum.Material.Glass then e.p.Material = Enum.Material.SmoothPlastic end end end end
 	local a = spotAt(m, "hull", V(0, 14, 2) * m.spec.cell)
 	emit(a, { Texture = SMOKE, Color = CS(C3(20, 18, 17), C3(64, 60, 56)), Size = seq(0, 3, 0.4, 11, 1, 22), Transparency = seq(0, 0.2, 0.6, 0.5, 1, 1), Lifetime = NR(5, 9), Rate = 9, Speed = NR(9, 15), Acceleration = V(1.6, 1.5, 0), RotSpeed = NR(-14, 14), Enabled = true })
 	emit(a, { Texture = FIRE, Color = CS(C3(255, 220, 140), C3(210, 64, 14)), Size = seq(0, 2, 0.5, 4.5, 1, 1), Transparency = seq(0, 0.2, 1, 1), Lifetime = NR(0.5, 1.2), Rate = 30, Speed = NR(4, 11), SpreadAngle = Vector2.new(30, 30), LightEmission = 0.9, LightInfluence = 0, Brightness = 3, Enabled = true })

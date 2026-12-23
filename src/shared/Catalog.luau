@@ -78,12 +78,21 @@ C.List = {
 		mods = jeep, cam = 26 },
 } :: { any }
 C.By = {} :: { [string]: any }
+-- авиация есть только в новых моделях: без ReplicatedStorage.MachineArt её нет
+local Air = (require :: any)((script.Parent :: any).Air)
+C.KMH = Air.KMH
+local Art = game:GetService("ReplicatedStorage"):FindFirstChild("MachineArt")
+for _, m in Air.List do
+	local file = (script.Parent :: any).Machines:FindFirstChild(m.id .. ".data")
+	if Art and Art:FindFirstChild(m.id) and file then Air.load(m, (require :: any)(file)[m.id].arms) table.insert(C.List, m) end
+end
 for _, m in C.List do C.By[m.id] = m end
-C.ModName = { driver = "Механик", gunner = "Наводчик", commander = "Командир", loader = "Заряжающий", engine = "Двигатель", fuel = "Бак", ammo = "Боеукладка", rack = "Укладка в корпусе", breech = "Казённик", trackL = "Левая гусеница", trackR = "Правая гусеница" }
+C.ModName = { driver = "Механик", gunner = "Наводчик", commander = "Командир", loader = "Заряжающий", engine = "Двигатель", fuel = "Бак", ammo = "Боеукладка", rack = "Укладка в корпусе", breech = "Казённик", trackL = "Левая гусеница", trackR = "Правая гусеница", pilot = "Лётчик", engineL = "Левый двигатель", engineR = "Правый двигатель", wingL = "Левое крыло", wingR = "Правое крыло", tail = "Хвост", rotor = "Несущий винт", trotor = "Хвостовой винт" }
 
 -- пробитие снаряда на расстоянии dist стадов
 -- как называется место
 function C.seat(c: any, i: number): string
+	if c.air then return i == 1 and "Лётчик" or i == 2 and "Стрелок" or "Десант" end
 	return i == 1 and (c.kind == "tank" and "Командир танка" or "Водитель") or i == 2 and (c.second == "mg" and "Пулемётчик" or "Наводчик") or "Десант"
 end
 -- угол башни с учётом упора
@@ -94,10 +103,75 @@ function C.pen(s: any, dist: number): number
 	return s.pen * s.far ^ math.max(0, (dist / M - 100) / 700)
 end
 
+-- новые модели: kind -> файл Machines/<файл>.data. Работают, когда в ReplicatedStorage.MachineArt лежит собранная модель (tools/studio/machines.luau)
+C.Data = { t90m = "t90", btr80 = "btr", btr82 = "btr" } :: { [string]: string }
+local RUN: { [string]: number } = {} -- запись кубиков: буква = номер, число = сколько подряд
+for i = 1, 67 do RUN[("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-./:;"):sub(i, i)] = i - 1 end
+local function unrun(s: string, n: number): buffer
+	local b, at = buffer.create(n), 0
+	for c, k in s:gmatch("(%D)(%d*)") do
+		local q = tonumber(k) or 1
+		buffer.fill(b, at, RUN[c], q)
+		at += q
+	end
+	return b
+end
+-- какой файл у вида и есть ли к нему модель
+function C.art(id: string): Instance?
+	local f = game:GetService("ReplicatedStorage"):FindFirstChild("MachineArt")
+	return f and f:FindFirstChild(id)
+end
+local function fresh(id: string): any
+	local mod = C.art(id) and (script.Parent :: any).Machines:FindFirstChild((C.Data[id] or id) .. ".data")
+	if not mod then return nil end
+	local d = (require :: any)(mod)[id]
+	if not d then return nil end
+	local Kit = (require :: any)((script.Parent :: any).Kit)
+	local info = (require :: any)((script.Parent :: any).MachineParts)[id].parts
+	local s = d.cell or 0.357
+	local c = {} for i, q in d.cam do c[i] = Color3.fromRGB(q[1], q[2], q[3]) end
+	local spec = { id = id, cell = s, pal = Kit.pal(c[1], c[2], c[3]), art = id, parts = {}, muzzle = V(d.muzzle[1], d.muzzle[2], d.muzzle[3]), arms = d.arms }
+	for i, p in d.parts do
+		local n = p.nx * p.ny * p.nz
+		local at, pivot = V(p.at[1], p.at[2], p.at[3]), V(p.pivot[1], p.pivot[2], p.pivot[3])
+		local b = { nx = p.nx, ny = p.ny, nz = p.nz, v = unrun(p.v, n), lab = unrun(p.l, n), rounds = {}, mesh = {}, box = {} :: any }
+		local k = 0 -- где лежит каждый кусок
+		for y = 0, p.ny - 1 do for z = 0, p.nz - 1 do for x = 0, p.nx - 1 do
+			if buffer.readu8(b.v, k) ~= 0 then
+				local l = buffer.readu8(b.lab, k)
+				local q = b.box[l]
+				if not q then b.box[l] = { x, y, z, x + 1, y + 1, z + 1 }
+				else q[1], q[2], q[3], q[4], q[5], q[6] = math.min(q[1], x), math.min(q[2], y), math.min(q[3], z), math.max(q[4], x + 1), math.max(q[5], y + 1), math.max(q[6], z + 1) end
+			end
+			k += 1
+		end end end
+		local function put(name: string, lab: number, o: CFrame, more: any?)
+			local q = b.box[lab] or { 0, 0, 0, 0, 0, 0 }
+			local it = { k = "mesh", n = name, lab = lab, m = 0, o = o, x0 = q[1], y0 = q[2], z0 = q[3], x1 = q[4], y1 = q[5], z1 = q[6] }
+			for a, w in more or {} do it[a] = w end
+			table.insert(b.mesh, it)
+		end
+		for _, q in p.m do put(q[1], q[2], CFrame.new(V(q[3], q[4], q[5]) - pivot * s)) end
+		if i == 1 then
+			-- катки и колёса: ось стоит на месте, модель крутится вокруг неё
+			for _, w in d.wheels do
+				local a = info[w.g .. "_1"]
+				put(w.g .. "_1", w.ch, CFrame.new(a[5], a[6], a[7]), { spin = { at = CFrame.new(V(w.at[1], w.at[2], w.at[3]) * s), side = w.side, steer = w.steer, r = w.r * s, z = w.at[3] } })
+			end
+			for _, w in d.rotors or {} do
+				local a = info[w.g .. "_1"]
+				put(w.g .. "_1", 200, CFrame.new(a[5], a[6], a[7]), { spin = { at = CFrame.new(V(w.at[1], w.at[2], w.at[3]) * s) * CFrame.Angles(0, 0, math.rad(w.cant or 0)), axis = w.axis } })
+			end
+		end
+		spec.parts[i] = { name = p.name, at = at, pivot = pivot, parent = p.parent, b = b }
+	end
+	return spec
+end
+
 local specs: { [string]: any } = {}
 -- чертёж из кубиков, один на вид машины
 function C.spec(id: string): any
-	if not specs[id] then specs[id] = (require :: any)((script.Parent :: any).Machines[C.By[id].file])() end
+	if not specs[id] then specs[id] = fresh(id) or (require :: any)((script.Parent :: any).Machines[C.By[id].file])() end
 	return specs[id]
 end
 return C
