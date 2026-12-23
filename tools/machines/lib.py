@@ -175,3 +175,51 @@ def snap(name, eye, to, w_=1500, h=760, lens=60, ortho=None):
     cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.clip_end = 3000; cam.data.lens = lens
     if ortho: cam.data.type = "ORTHO"; cam.data.ortho_scale = ortho
     cam.location = B(*eye); cam.rotation_euler = (B(*to) - B(*eye)).to_track_quat("-Z", "Y").to_euler(); sc.render.resolution_x, sc.render.resolution_y = w_, h; sc.render.image_settings.file_format = "JPEG"; sc.render.image_settings.quality = 92; sc.render.filepath = OUT + "/%s.jpg" % name; bpy.ops.render.render(write_still=True)
+# ---------- общее для танков ----------
+def stack(g, p, lev, bev=0.0, seg=1, sharp=24):
+    """Слои по высоте: [(y, [(x, z)…])…], везде поровну точек."""
+    bm = bmesh.new(); L = [[bm.verts.new(B(x, y, z)) for x, z in s] for y, s in lev]; n = len(L[0])
+    for s, d in zip(L, L[1:]):
+        for i in range(n):
+            try: bm.faces.new((s[i], s[(i + 1) % n], d[(i + 1) % n], d[i]))
+            except ValueError: pass
+    bm.faces.new(L[0]); bm.faces.new(L[-1][::-1]); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.002); return done(bm, g, p, bev, seg, sharp)
+def mz_(half): return list(half) + [(-x, z) for x, z in reversed(half) if abs(x) > 1e-6]
+def along(L, t):
+    """Точка на ломаной L при доле t от 0 до 1."""
+    d = [math.dist(a, b_) for a, b_ in zip(L, L[1:])]; s = t * sum(d)
+    for (a, b_), q in zip(zip(L, L[1:]), d):
+        if s <= q + 1e-6: k = s / q if q else 0; return tuple(x + (y - x) * k for x, y in zip(a, b_))
+        s -= q
+    return tuple(L[-1])
+def band(g, p, A_, D_, cuts_, th, gap=.12, bev=.08, flip=False, bolt=True):
+    """Ряд плит между двумя ломаными (точки x, y, z); cuts_: доли, где швы."""
+    for t0, t1 in zip(cuts_, cuts_[1:]):
+        L = sum(math.dist(a, b_) for a, b_ in zip(A_, A_[1:])); e = gap / 2 / L; q = [along(A_, t0 + e), along(A_, t1 - e), along(D_, t1 - e), along(D_, t0 + e)]; q = q[::-1] if flip else q; plate(g, p, q, th, bev)
+        if bolt:
+            n = (V(q[1]) - V(q[0])).cross(V(q[3]) - V(q[0])).normalized()
+            if (B(*q[1]) - B(*q[0])).cross(B(*q[3]) - B(*q[0])).dot(B(*n)) < 0: n = -n
+            for a, b_ in ((.16, .16), (.84, .16), (.84, .84), (.16, .84)): r_ = (V(q[0]).lerp(V(q[1]), a)).lerp(V(q[3]).lerp(V(q[2]), a), b_) + n * th; c(g, "pdark", tuple(r_ - n * .05), tuple(r_ + n * .1), .15, n=6, bev=0)
+def loop_path(F, K, tops, wy, wr, z0, z1):
+    """Лента гусеницы: F и K = (z, y, r) переднего и заднего колеса, tops = [(z, y)…] верхняя ветвь. Отдаёт точки (z, y)."""
+    arc_ = lambda C, a0, a1, n: [(C[0] + C[2] * math.cos(rad(a0 + (a1 - a0) * i / n)), C[1] + C[2] * math.sin(rad(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+    P_ = arc_((z0, wy, wr), 236, 270, 4) + arc_((z1, wy, wr), 270, 304, 4); return P_ + arc_(K, -48, 92, 12) + [(z, y) for z, y in reversed(tops)] + arc_(F, 88, 228, 12) + P_[:1]
+def tread(g, x, path, pitch, w_, kind=0):
+    """Траки по пути. kind 0: РМШ с грунтозацепами и гребнем, 1: с резиновыми подушками и двумя гребнями."""
+    L = [math.dist(a, b_) for a, b_ in zip(path, path[1:])]; S_ = sum(L); n = round(S_ / pitch); done_ = []
+    for i in range(n):
+        s = i / n * S_; k = 0
+        while s > L[k] and k < len(L) - 1: s -= L[k]; k += 1
+        (z0, y0), (z1, y1) = path[k], path[k + 1]; t = s / L[k]; z, y = z0 + (z1 - z0) * t, y0 + (y1 - y0) * t; a = math.degrees(math.atan2(y1 - y0, z1 - z0)); m = M.Translation(B(x, y, z)) @ E_(0, a)
+        def bx(p, dx, dy, dz, sx, sy, sz): bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); bmesh.ops.transform(bm, matrix=m @ M.Translation(B(dx, dy, dz)) @ M.Diagonal((sx, sz, sy, 1)), verts=bm.verts); done_.append((done(bm, g, p, 0)))
+        P2 = pitch
+        if kind == 0:
+            bx("track", 0, 0, 0, w_ * .94, .34, P2 * .72); bx("tread", 0, -.27, -P2 * .16, w_ * .88, .26, P2 * .2); [bx("tread", q * w_ * .26, -.25, P2 * .16, w_ * .3, .24, P2 * .22) for q in (-1, 1)]; [bx("tread", q * w_ * .47, 0, 0, w_ * .07, .46, P2 * .92) for q in (-1, 1)]; bx("track", 0, .55, 0, .5, .8, P2 * .5)
+        else:
+            [bx("track", q * w_ * .26, 0, 0, w_ * .42, .36, P2 * .62) for q in (-1, 1)]; [bx("rub", q * w_ * .25, -.3, 0, w_ * .36, .28, P2 * .56) for q in (-1, 1)]; [bx("tread", q * w_ * .485, 0, 0, w_ * .06, .44, P2 * .94) for q in (-1, 1)]; bx("track", 0, .2, 0, w_ * .1, .34, P2 * .5); bx("track", 0, .7, 0, .55, .75, P2 * .42)
+def slats(g, p, a, d, y0, y1, n, posts, th=.14, out=None):
+    """Решётка: n полос от точки a (x, z) до d между высотами, стойки."""
+    L = math.dist(a, d); ry = math.degrees(math.atan2(a[0] - d[0], a[1] - d[1])); mx_, mz = (a[0] + d[0]) / 2, (a[1] + d[1]) / 2
+    for i in range(n): b(g, p, mx_, y0 + (y1 - y0) * i / (n - 1), mz, th, .34, L, ry, bev=0)
+    for i in range(posts): t = i / (posts - 1); b(g, p, a[0] + (d[0] - a[0]) * t, (y0 + y1) / 2, a[1] + (d[1] - a[1]) * t, .3, y1 - y0 + .5, .3, ry, bev=0)
+def gun_smooth(g, p, x, y, z0, L_, segs, r0=1.0, n=22): return lathe(g, p, (x, y, z0), (0, 0, -1), segs, n)

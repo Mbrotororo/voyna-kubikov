@@ -8,11 +8,9 @@ VIEWS = dict(a=((-70, 30, -92), (0, 11.5, -3)), b=((74, 44, 62), (0, 12, 2)), c=
 VIEWS.update(globals().get("VIEW2", {}))
 def scene_of(kind):
     """Оставить одну машину: корпус, башня, колёса на местах."""
-    K = KINDS[kind]; CAMO.update(K["camo"]); keep = set(K["parts"].values())
+    K = KINDS[kind]; CAMO.update(K["camo"]); keep = set(K["parts"].values()) | set(K.get("extra", [])) | {g for g in O if GROUPS[g].get("into") in K["parts"].values()}
     for g, o in O.items(): o.hide_render = g not in keep
-    W0 = O.get("wheel")
-    if W0:
-        for q in WHEELS: o = W0.copy(); sc.collection.objects.link(o); o.hide_render = False; o.location = B(*q["at"]); o.rotation_euler = (R.random() * 6, 0, 0 if q["side"] > 0 else pi)
+    for q in WHEELS: o = O[q.get("g", "wheel")].copy(); sc.collection.objects.link(o); o.hide_render = False; o.location = B(*q["at"]); o.rotation_euler = (R.random() * 6, 0, 0 if q["side"] > 0 else pi)
 if "shot" in A:
     kind = A[A.index("shot") + 1]; scene_of(kind); shade(); link("PR"); gpu(24 if "draft" in A else 64); studio(); floor(); far = globals().get("FAR", 1)
     for n in [q for q in A if q in VIEWS] or ["a", "b"]: e, t = VIEWS[n]; snap("%s_%s" % (kind, n), tuple(t[i] + (e[i] - t[i]) * far for i in range(3)), t, lens=52 if n in "ab" else 60)

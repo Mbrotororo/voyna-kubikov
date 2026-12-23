@@ -120,12 +120,11 @@ def turret82():
     lathe(g, "gun", (1.3, y - .9, TZ - 5), (0, 0, -1), [(0, .42), (4.2, .42), (4.3, .26), (6.4, .26), (6.5, .42), (7.3, .46), (7.35, .001)], 12); b(g, "paint", 1.35, y - .9, TZ - 4.6, 1.3, 1.3, 3, bev=.18)
 hull(); wheel(); turret80(); turret82()
 C80 = dict(c=((92, 106, 66), (50, 62, 40), (170, 152, 112)), size=17, seed=3); C82 = dict(c=((94, 112, 72), (58, 74, 48), (176, 160, 122)), size=15, seed=8)
-P80, P82 = dict(p=(0, 20, TZ), up="hull"), dict(p=(0, 20, TZ), up="hull")
-GROUPS = dict(hull=dict(pivot=(0, 0, 0), cuts=dict(z=[-28.5, -21, -14, -7, 0, 8, 17.5, 25, 31.5], y=[13.3], x=[0]), sheet=[-9.0, 11.0]), wheel=dict(pivot=(0, 0, 0)),
-    turret80=dict(pivot=(0, 20, TZ), cuts=dict(x=[0], z=[TZ])), gun80=dict(pivot=(0, 23.1, TZ - 4), cuts=dict(z=[TZ - 10])), num80=dict(pivot=(0, 0, 0), on="hull"),
-    turret82=dict(pivot=(0, 20, TZ), cuts=dict(x=[0], z=[TZ])), gun82=dict(pivot=(0, 27.2, TZ)), num82=dict(pivot=(0, 0, 0), on="hull"))
+GROUPS = dict(hull=dict(pivot=(0, 0, 0), cuts=dict(z=[-28.5, -21, -14, -7, 0, 8, 17.5, 25, 31.5], y=[13.3], x=[0]), sheet=[-9.0, 11.0]), wheel=dict(wheel=1),
+    turret80=dict(pivot=(0, 20, TZ), up="hull", cuts=dict(x=[0], z=[TZ])), gun80=dict(pivot=(0, 23.1, TZ - 4), up="turret", cuts=dict(z=[TZ - 10])), num80=dict(on="hull"),
+    turret82=dict(pivot=(0, 20, TZ), up="hull", cuts=dict(x=[0], z=[TZ])), gun82=dict(pivot=(0, 27.2, TZ), up="turret"), num82=dict(on="hull"))
 GROUPS["gun82"]["cuts"] = dict(z=[TZ - 8])
 SHEETS = dict(wheel=(["wheel"], 1024), t80=(["turret80", "gun80", "num80"], 1024), t82=(["turret82", "gun82", "num82"], 1024))
 WHEELS = [dict(at=(s * WX, WY, z), side=s, steer=i < 2, r=WR, w=1.75, rim=3.1) for i, z in enumerate(WZ) for s in (-1, 1)]
-KINDS = dict(btr80=dict(parts=dict(hull="hull", turret="turret80", gun="gun80", num="num80"), camo=C80, sheets=["hull", "wheel", "t80"], muzzle=(0, 23.1, TZ - 18.65)),
-    btr82=dict(parts=dict(hull="hull", turret="turret82", gun="gun82", num="num82"), camo=C82, sheets=["hull", "wheel", "t82"], muzzle=(0, 27.2, TZ - 27.85)))
+KINDS = dict(btr80=dict(parts=dict(hull="hull", turret="turret80", gun="gun80"), camo=C80, extra=["num80"], sheets=["hull", "wheel", "t80"], muzzle=(0, 23.1, TZ - 18.65)),
+    btr82=dict(parts=dict(hull="hull", turret="turret82", gun="gun82"), camo=C82, extra=["num82"], sheets=["hull", "wheel", "t82"], muzzle=(0, 27.2, TZ - 27.85)))
