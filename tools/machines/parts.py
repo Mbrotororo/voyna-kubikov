@@ -6,13 +6,13 @@ ids = json.load(open(SAVE)) if os.path.exists(SAVE) else {}; CUT = ROOT + "/art/
 for l in open(sys.argv[1], encoding="utf-8") if len(sys.argv) > 1 else []:
     q = l.strip().split("|")
     if len(q) == 5 and re.search(r"\d+$", q[1]): ids[q[0]] = [int(re.search(r"\d+$", q[1]).group())] + [round(float(x), 4) for x in q[2:]]
-json.dump(ids, open(SAVE, "w"), indent=0); tex = {k: int(re.search(r"\d+$", v).group()) for k, v in json.load(open(A + "/up/ids.json")).items()}; L = ["-- Номера моделей и листов краски техники. Пишет tools/machines/parts.py, руками не править.", "-- parts: модель, размер, середина, лист; sheets: картинка, шероховатость, рельеф, средний цвет (им машина окрашена, пока картинка не скачалась)", "return {"]; miss = []; n = 0; avg = {}
+json.dump(ids, open(SAVE, "w"), indent=0); PATCHED = {k for q in glob.glob(ROOT + "/art/jets/patch/*.json") for k in json.load(open(q))}; tex = {k: int(re.search(r"\d+$", v).group()) for k, v in json.load(open(A + "/up/ids.json")).items()}; L = ["-- Номера моделей и листов краски техники. Пишет tools/machines/parts.py, руками не править.", "-- parts: модель, размер, середина, лист; sheets: картинка, шероховатость, рельеф, средний цвет (им машина окрашена, пока картинка не скачалась)", "return {"]; miss = []; n = 0; avg = {}
 def mean(f):
     if not os.path.exists(f): print("нет листа", f); return 110, 114, 96
     a = np.asarray(Image.open(f).convert("RGB").resize((128, 128), Image.BOX), float).reshape(-1, 3); a = a[a.max(1) > 26] if (a.max(1) > 26).sum() > 400 else a      # чёрные поля листа не считаем
     return tuple(int(x) for x in a.mean(0))
 for f in sorted(glob.glob(ROOT + "/src/shared/Machines/*.data.luau")):
-    F = os.path.basename(f)[:-10]; src = open(f, encoding="utf-8").read(); PL = json.load(open(A + "/%s_parts.json" % F)); PL.update({k: v for k, v in CUT.items() if k in PL})      # куски с прорезанными входами: место и размер после jets.py
+    F = os.path.basename(f)[:-10]; src = open(f, encoding="utf-8").read(); PL = json.load(open(A + "/%s_parts.json" % F)); PL.update({k: v for k, v in CUT.items() if k in PL}); pj = ROOT + "/art/jets/patch/%s.json" % F; PL.update({k: v for k, v in (json.load(open(pj)) if os.path.exists(pj) else {}).items() if k in PL and ids.get(k) and max(abs(x - y) for x, y in zip(ids[k][1:], v["size"])) < .02 and k in PATCHED})      # куски с прорезанными входами: место и размер после jets.py
     for m in re.finditer(r"^\t(\w+) = \{ (?:cell|cam) = ", src, re.M):
         k = m.group(1); body = src[m.start():]; body = body[:body.index("\n\t\t} },")] if "\n\t\t} }," in body else body
         use = [q for q in PL if q.split("_", 1)[1] in set(re.findall(r'\{ "(\w+_\d+)", \d+', body)) | {g + "_1" for g in re.findall(r'\{ g = "(\w+)"', body)}] if k not in ("arms", "nuke", "tsar", "jet", "cab", "cabg") else list(PL)
