@@ -6,6 +6,7 @@ local Tween = game:GetService("TweenService")
 local Guns = require(RS.Shared.Guns)
 local Parts = require(RS.Shared.GunParts)
 local Snd = require(script.Parent.GunSound)
+local Ray = require(script.Parent.GunRay)
 local Fx = { order = 45, bullets = {}, onHit = nil, extra = nil } -- extra(b, путь, дальность): встреча с техникой, ставит MachineWorld
 local V, C3 = Vector3.new, Color3.fromRGB
 local cam = workspace.CurrentCamera
@@ -59,21 +60,23 @@ end
 
 local METAL = { [Enum.Material.Metal] = true, [Enum.Material.DiamondPlate] = true, [Enum.Material.CorrodedMetal] = true, [Enum.Material.SmoothPlastic] = true, [Enum.Material.Foil] = true }
 local WOOD = { [Enum.Material.Wood] = true, [Enum.Material.WoodPlanks] = true }
+-- inst: деталь или ответ GunRay (материал и цвет)
 function Fx.impact(inst, pos, n, dir, big)
+	local data = type(inst) == "table"
 	if (pos - cam.CFrame.Position).Magnitude > 900 then return end
 	local mat = inst.Material
-	local metal = METAL[mat] or inst.MaterialVariant ~= "" and METAL[inst.Material]
+	local metal = METAL[mat] or not data and inst.MaterialVariant ~= "" and METAL[inst.Material]
 	Snd.hit(pos, metal, big)
 	local s = spot()
 	local out = (n + (dir - 2 * dir:Dot(n) * n) * 0.6).Unit
 	s.p.CFrame = CFrame.lookAt(pos + n * 0.03, pos + out)
-	local c = inst:IsA("BasePart") and inst.Color or C3(160, 150, 140)
+	local c = (data or inst:IsA("BasePart")) and inst.Color or C3(160, 150, 140)
 	if metal then s.spark:Emit(big and 26 or 12) s.dust.Color = CS(C3(120, 120, 124)) s.dust:Emit(1)
 	else
 		s.dust.Color = CS(c:Lerp(C3(205, 198, 188), 0.55)) s.dust:Emit(big and 7 or 3)
 		s.chip.Color = CS(c) s.chip:Emit(big and 14 or 6)
 	end
-	if inst:IsA("Terrain") then return end
+	if data and inst.id <= 0 or not data and inst:IsA("Terrain") then return end -- на земле и стволах дырок не рисуем
 	local h = hole()
 	h.Size = V(1, 1, 0.02) * V(big and 0.8 or WOOD[mat] and 0.3 or 0.4, big and 0.8 or WOOD[mat] and 0.3 or 0.4, 1)
 	h.CFrame = CFrame.lookAt(pos + n * 0.012, pos + n) * CFrame.Angles(0, 0, math.random(0, 3) * math.pi / 2)
@@ -228,6 +231,7 @@ local function stop(b)
 	elseif b.model then b.model:Destroy() end
 end
 local function human(inst)
+	if not inst then return nil end -- ответ GunRay: дом, дерево или земля
 	local m = inst:FindFirstAncestorOfClass("Model")
 	while m and not m:FindFirstChildOfClass("Humanoid") do m = m:FindFirstAncestorOfClass("Model") end
 	return m
@@ -239,8 +243,7 @@ local function fly(b, dt)
 	local g = b.drop and V(0, -b.drop, 0) or slow and V(0, b.id == "rpg7" and -9 or 0, 0) or V(0, b.g.kind == "throw" and -Guns.G * 1.7 or -Guns.G, 0)
 	local v1 = b.vel + g * dt
 	local d = (b.vel + v1) / 2 * dt
-	rp.FilterDescendantsInstances = b.skip
-	local r: any = workspace:Raycast(b.pos, d, rp)
+	local r: any = Ray.any(b.pos, d, b.skip)
 	if Fx.extra then r = Fx.extra(b, d, r and r.Distance or d.Magnitude) or r end
 	if b.guide then v1 = b.guide(b, dt) or v1 end
 	b.vel = v1
@@ -262,13 +265,13 @@ local function fly(b, dt)
 	if r then
 		b.pos = r.Position
 		stop(b)
-		if type(r) == "table" then
+		if type(r) == "table" and not r.world then
 			Fx.armor(r.Position, r.Normal, d.Unit, b.fat ~= nil)
 			if b.mine then (b.onHit or Fx.onHit)(b, r) end
 			return
 		end
-		local m = human(r.Instance)
-		if not m and not slow then Fx.impact(r.Instance, r.Position, r.Normal, d.Unit, b.id == "m82" or b.fat ~= nil) end
+		local m = not r.world and human(r.Instance) or nil
+		if not m and not slow then Fx.impact(r.world and r or r.Instance, r.Position, r.Normal, d.Unit, b.id == "m82" or b.fat ~= nil) end
 		if b.mine then (b.onHit or Fx.onHit)(b, r, m) end
 		return
 	end

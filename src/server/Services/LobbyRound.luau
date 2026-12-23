@@ -61,7 +61,7 @@ end
 local function fence()
 	local f = Instance.new("Folder") f.Name = "Сбор" f.Parent = workspace
 	for _, at in Base.At do
-		for _, q in { { 0, -152, 412, 3 }, { 0, 172, 412, 3 }, { -205, 10, 3, 327 }, { 205, 10, 3, 327 } } do
+		for _, q in { { 0, -412, 860, 3 }, { 0, 262, 860, 3 }, { -430, -75, 3, 676 }, { 430, -75, 3, 676 } } do
 			local p = Instance.new("Part") p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.Transparency = true, false, false, false, false, 1
 			p.Size, p.CFrame = V(q[3], 90, q[4]), at * CF(q[1], 44, q[2]) p.Parent = f
 			table.insert(walls, p)

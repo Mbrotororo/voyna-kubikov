@@ -488,7 +488,7 @@ function Menu.start()
 	end)
 	-- кнопка на экране бойца
 	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка ангара", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-	local ob = Ui.dock(open, 1, 0, -14, 112, 196, 44.6)
+	local ob = Ui.dock(open, 1, 0, -14, 340, 196, 44.6)
 	local b = Ui.button(ob, "Ангар", 0, 0, 196, 44.6, function() Menu.show(true) end)
 	b:FindFirstChildOfClass("TextLabel").Size = UDim2.fromOffset(120, 30) b:FindFirstChildOfClass("TextLabel").Position = UDim2.fromOffset(56, 7)
 	Ui.live(b, "hangar", 24, 11, 22, { ZIndex = 2 })

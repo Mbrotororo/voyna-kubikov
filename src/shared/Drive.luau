@@ -8,6 +8,9 @@ export type State = { x: number, y: number, z: number, yaw: number, v: number, w
 export type Input = { thr: number, steer: number, brake: boolean?, left: boolean?, right: boolean?, dead: boolean? } -- left, right: сбита гусеница
 export type World = { height: (number, number, number) -> number, block: ((CFrame, number) -> number)? } -- block: какую долю хода оставила преграда
 
+-- какой толщины ствол машина валит: танк любой, БТР средний, броневик тонкий
+function Drive.trunk(c: any): number return c.mass > 30 and 99 or c.mass > 10 and 2.6 or 1.5 end
+
 function Drive.new(cf: CFrame): State
 	local l = cf.LookVector
 	return { x = cf.X, y = cf.Y, z = cf.Z, yaw = math.atan2(-l.X, -l.Z), v = 0, w = 0, vy = 0, air = false, n = Vector3.yAxis, rx = 0, rz = 0, ox = 0, oz = 0 }

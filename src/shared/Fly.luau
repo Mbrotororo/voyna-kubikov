@@ -79,7 +79,12 @@ function Fly.plane(s: State, c: any, i: Input, dt: number): string?
 		s.tp += (up - s.tp) * math.min(dt * 2.4, 1)
 		local dir = V(-math.sin(yaw), 0, -math.cos(yaw))
 		p += dir * speed * dt
-		s.cf = CFrame.new(p.X, h, p.Z) * CFrame.fromOrientation(s.tp, yaw, 0)
+		local rise = (i.height(p.X + dir.X * 8, p.Z + dir.Z * 8, p.Y) - h) / 8 -- склон впереди
+		if rise > 0.42 and speed > 14 then return "crash" end
+		local sl = ((s :: any).slope or 0)
+		sl += (clamp(math.atan(rise), -0.4, 0.4) - sl) * math.min(dt * 5, 1)
+		;(s :: any).slope = sl
+		s.cf = CFrame.new(p.X, h, p.Z) * CFrame.fromOrientation(s.tp + sl, yaw, 0)
 		s.wp, s.wr = 0, 0
 		if ks > 1.02 and s.tp > 0.045 then s.ground = false s.cf += V(0, 0.6, 0) return "up" end
 		return nil
@@ -122,7 +127,8 @@ function Fly.plane(s: State, c: any, i: Input, dt: number): string?
 	s.cf = (CFrame.new(p) * rot):Orthonormalize()
 	h = i.height(p.X, p.Z, p.Y)
 	if p.Y <= h + 0.25 then
-		local fall = -f.Y * s.v + sink
+		local rise = (i.height(p.X + f.X * 8, p.Z + f.Z * 8, p.Y) - h) / 8
+		local fall = -f.Y * s.v + sink + math.max(rise, 0) * s.v -- в склон на скорости не садятся
 		local side = s.cf.RightVector.Y
 		if fall < 24 and math.abs(side) < 0.36 and f.Y > -0.4 and s.v < st * 1.9 and wings == 2 then
 			local _, yaw = s.cf:ToOrientation()

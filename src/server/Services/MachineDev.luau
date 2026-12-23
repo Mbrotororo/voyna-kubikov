@@ -5,9 +5,9 @@ function Dev.start()
 	local RS = game:GetService("ReplicatedStorage")
 	local Machine = require(script.Parent.Machine)
 	local Cat, Mech = require(RS.Shared.Catalog), require(RS.Shared.Mech)
-	-- наземная техника стоит на улице, авиация двумя рядами в поле
+	-- выставка всей техники у точки Map.Spawn: только с признаком Parade у ReplicatedStorage. Наземная на улице, авиация двумя рядами в поле
 	local n = 0
-	for i, c in Cat.List do
+	for i, c in RS:GetAttribute("Parade") and Cat.List or {} do
 		if c.air then
 			if not c.big then n += 1 Machine.spawn(c.id, CFrame.new(-420 + (n - 1) % 10 * 92, 0, n <= 10 and 220 or 330), n % 2 == 0 and "blue" or "red")
 			else Machine.spawn(c.id, CFrame.new(c.id == "b2" and -200 or 200, 0, 520), "blue") end

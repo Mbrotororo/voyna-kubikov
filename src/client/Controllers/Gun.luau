@@ -9,6 +9,7 @@ local Ups = require(RS.Shared.Ups)
 local View = require(script.Parent.GunView)
 local Anim = require(script.Parent.GunAnim)
 local Fx = require(script.Parent.GunFx)
+local Ray = require(script.Parent.GunRay)
 local Snd = require(script.Parent.GunSound)
 local Keys = require(script.Parent.UiKeys)
 local Gun = { order = 50, id = "", ammo = {}, spare = {}, count = {}, aim = false, down = false, third = false }
@@ -100,15 +101,14 @@ local function shoot(q)
 	if Gun.ammo[q.id] == 0 and (Gun.spare[q.id] or 0) > 0 then task.delay(0.35, function() if g() == q and not cur then Gun.reload() end end) end
 end
 
-local rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude
-local function ray(dist) rp.FilterDescendantsInstances = skipList() return workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * dist, rp) end
+local function ray(dist): any return Ray.any(cam.CFrame.Position, cam.CFrame.LookVector * dist, skipList()) end
 local function strike(q)
 	local r = ray(11)
 	local mr = Fx.extra and Fx.extra({ pos = cam.CFrame.Position }, cam.CFrame.LookVector * 11, r and r.Distance or 11)
 	if mr then Fx.armor(mr.Position, mr.Normal, cam.CFrame.LookVector, false) if q.id ~= "saw" then Snd.at(mr.Position, q.id == "hammer" and "bang" or "clank", 260, 1, 30) end act:FireServer("melee", q.id, mr.Position) return end
 	if not r then return end
-	local m = Fx.human(r.Instance)
-	Fx.impact(r.Instance, r.Position, r.Normal, cam.CFrame.LookVector, q.id == "hammer")
+	local m = not r.world and Fx.human(r.Instance) or nil
+	Fx.impact(r.world and r or r.Instance, r.Position, r.Normal, cam.CFrame.LookVector, q.id == "hammer")
 	if q.id == "hammer" then Snd.at(r.Position, "sledge", 320, 0.9, 40) elseif q.id == "wrench" then Snd.at(r.Position, "clank", 200, 1.2, 26) end
 	act:FireServer("melee", q.id, m and r.Position or r.Position - r.Normal * 0.4, m, m and r.Instance.Name)
 end

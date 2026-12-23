@@ -1,4 +1,4 @@
--- Лента убийств справа вверху: ник, снимок оружия или техники, ник. Ники цветом стороны, своя строка с яркой рамкой.
+-- Лента убийств справа вверху, кнопки бойца под ней: ник, снимок оружия или техники, ник. Ники цветом стороны, своя строка с яркой рамкой.
 local RS = game:GetService("ReplicatedStorage")
 local Tween = game:GetService("TweenService")
 local TextS = game:GetService("TextService")
@@ -17,7 +17,7 @@ local function wide(s: string): number
 end
 function Feed.start()
 	local gui = Ui.gui("Лента", 6)
-	local box = Ui.dock(gui, 1, 0, -14, Ui.touch and 222 or 216, 560, Feed.MAX * (H + 4))
+	local box = Ui.dock(gui, 1, 0, -14, 62, 560, Feed.MAX * (H + 4))
 	local list = {}
 	local function row(killer, ks, with, victim, vs, head, kid, vid)
 		local mine = kid == me.UserId or vid == me.UserId

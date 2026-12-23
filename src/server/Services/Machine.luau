@@ -448,35 +448,9 @@ local function mines(m)
 end
 
 -- ---------- мир ----------
--- первый занятый кубик на пути по данным сервера; второй ответ: упёрлись в стену базы, она не ломается
-local hard = RaycastParams.new() hard.FilterType = Enum.RaycastFilterType.Include
-function Machine.march(from: Vector3, dir: Vector3, dist: number): (Vector3?, boolean?)
-	local best, wall = nil, false
-	local base = workspace:FindFirstChild("База")
-	if base then
-		hard.FilterDescendantsInstances = { base:FindFirstChild("Твёрдое") or base }
-		local r = workspace:Raycast(from, dir * dist, hard)
-		if r then best, wall = r.Distance, true end
-	end
-	for _, o in World.Objs do
-		local b, p = o.b, from - o.at
-		local t0, t1 = 0, best or dist
-		for _, a in { { p.X, dir.X, b.nx }, { p.Y, dir.Y, b.ny }, { p.Z, dir.Z, b.nz } } do
-			if math.abs(a[2]) < 1e-6 then if a[1] < 0 or a[1] > a[3] then t0 = 1e9 end
-			else local u, w = -a[1] / a[2], (a[3] - a[1]) / a[2] t0, t1 = math.max(t0, math.min(u, w)), math.min(t1, math.max(u, w)) end
-		end
-		local t = t0
-		while t <= t1 do
-			local q = p + dir * t
-			if Vox.get(b, q.X // 1, q.Y // 1, q.Z // 1) ~= 0 then best, wall = t, false break end
-			t += 0.7
-		end
-	end
-	if dir.Y < 0 then -- земля
-		local t = 0
-		while t < (best or dist) do local q = from + dir * t if q.Y <= Ground.height(q.X, q.Z) then best, wall = t, false break end t += 4 end
-	end
-	return best and from + dir * best or nil, wall
+-- первый занятый кубик, дерево или земля на пути по данным сервера
+function Machine.march(from: Vector3, dir: Vector3, dist: number): Vector3?
+	return (World.ray(from, dir, dist))
 end
 
 -- выстрел: g номер орудия, s номер снаряда
@@ -557,9 +531,8 @@ local function sim(m, dt: number)
 	local spec = m.spec.parts[1].b
 	local H = { height = function(x, z) return Ground.height(x, z) end, block = function(cf, v)
 		local f = cf.LookVector * math.sign(v)
-		local hit, wall = Machine.march(cf.Position + V(0, 4, 0), f, spec.nz * 0.18 + 1)
+		local hit = Machine.march(cf.Position + V(0, 4, 0), f, spec.nz * 0.18 + 1)
 		if not hit then return 1 end
-		if wall then return 0 end
 		World.blast(hit, 3, false) return m.c.kind == "tank" and 0.6 or 0.1
 	end }
 	Drive.step(m.st, m.c, { thr = o.thr or 0, steer = o.steer or 0, left = m.mods.trackL <= 0, right = m.mods.trackR <= 0, dead = m.mods.engine <= 0 or m.mods.driver <= 0 }, dt, H, spec.nz * 0.18, spec.nx * 0.15)
@@ -660,9 +633,10 @@ function Machine.start()
 		end
 	end
 	-- таран: ломаем то, во что упёрлись
-	function A.ram(p, m, pos, hard)
+	function A.ram(p, m, pos, hard, tree)
 		if not m or not vec(pos) or (pos - m.cf.Position).Magnitude > 24 or os.clock() < (m.ram or 0) then return end
 		m.ram = os.clock() + 0.09
+		if tree == true then World.fell(pos, m.cf.LookVector * (m.v < 0 and -1 or 1), Drive.trunk(m.c)) return end
 		local k = m.c.mass > 30 and 1 or m.c.mass > 10 and 0.8 or 0.55
 		if math.abs(m.v) * k > 5 then
 			-- пролом по ширине корпуса и по высоте башни
@@ -671,7 +645,6 @@ function Machine.start()
 			local w, r = b.nx * m.spec.cell * 0.34, m.c.mass > 30 and 3.4 or 2.7
 			for _, q in { V(-w, 3.4, 0), V(0, 3.6, 0), V(w, 3.4, 0), V(-w * 0.55, 7, -side * 0.6), V(w * 0.55, 7, -side * 0.6) } do World.blast(cf * q, r, false) end
 		end
-		if (World :: any).fell then pcall((World :: any).fell, pos, m.cf.LookVector) end
 	end
 	-- прыжок с высоты
 	function A.fall(p, m, speed)

@@ -223,6 +223,13 @@ function Hall.start()
 	local noteT = Ui.text(note, "", 22, 14, 376, 31, { max = 24, z = 2 })
 	local function say(s) noteT.Text = Ui.up(s) note.Visible = true Ui.pop(note, 0.9) local k = os.clock() note:SetAttribute("k", k) task.delay(2.2, function() if note:GetAttribute("k") == k then note.Visible = false end end) end
 	local wait_, held = false, false
+	local land = nil -- когда вышел на базу: занавес держится, пока под ногами не построится земля
+	local lp = RaycastParams.new() lp.FilterType = Enum.RaycastFilterType.Include lp.FilterDescendantsInstances = { workspace.Terrain }
+	local function built(at: Vector3): boolean
+		for _, d in { V(0, 0, 0), V(60, 0, 0), V(-60, 0, 0), V(0, 0, 60), V(0, 0, -60) } do if not workspace:Raycast(at + d + V(0, 40, 0), V(0, -90, 0), lp) then return false end end
+		return true
+	end
+	local drops: any = nil
 	ev.OnClientEvent:Connect(function(what, r)
 		if what == "join" then
 			wait_ = false
@@ -246,8 +253,12 @@ function Hall.start()
 			held = held or want
 		end
 		-- вышел в бой: оружие и вид от первого лица возвращаются, как только сервер снял признак комнаты
-		if held and not Hall.open and r and not inside and not Menu.open then held = false if not (ch :: Model):GetAttribute("In") then Gun.setOff(false) end end
-		local dark = inside and not want and not Menu.open and workspace:GetAttribute("loaded")
+		if held and not Hall.open and r and not inside and not Menu.open then held = false land = os.clock() if not (ch :: Model):GetAttribute("In") then Gun.setOff(false) end end
+		if land and (not r or inside or os.clock() - land > 9 or os.clock() - land > 0.4 and built(r.Position)) then land = nil end
+		local dark = (land ~= nil or inside and not want and not Menu.open) and workspace:GetAttribute("loaded")
+		-- снег и дождь карты едут за камерой, в зале и ангаре им не место
+		drops = drops or workspace:FindFirstChild("Осадки")
+		if drops then drops.Parent = cam.CFrame.X < 12000 and workspace or nil end
 		veil.BackgroundTransparency = dark and 0 or math.min(veil.BackgroundTransparency + dt * 2.6, 1)
 		if not Hall.open or not p then return end
 		if Hall.clock then Hall.clock() end

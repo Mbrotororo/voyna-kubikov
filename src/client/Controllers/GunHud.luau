@@ -6,6 +6,7 @@ local Parts = require(RS.Shared.GunParts)
 local Gun = require(script.Parent.Gun)
 local View = require(script.Parent.GunView)
 local Fx = require(script.Parent.GunFx)
+local Ray = require(script.Parent.GunRay)
 local Sight = require(RS.Shared.Sight)
 local cam = workspace.CurrentCamera
 local Hud = { order = 60 }
@@ -80,12 +81,10 @@ function Hud.start()
 	local METER = { pso = { 0.1, 0.1, C3(255, 214, 110) }, mil = { 0.1, 0.1, C3(255, 214, 110) }, pgo = { 0.04, 0.035, C3(255, 214, 110) }, clu = { 0.17, 0.125, C3(140, 255, 150) } }
 	local meter = new("TextLabel", scope, { AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromScale(0.16, 0.026), SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundTransparency = 1, FontFace = require(script.Parent.Ui).FONT, TextScaled = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5, Text = "" })
 	new("UIStroke", meter, { Thickness = 1, Color = C3(16, 16, 16), Transparency = 0.4 })
-	local rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude
 	local mAt = 0
 	local function measure()
-		rp.FilterDescendantsInstances = { Fx.home, cam, me.Character }
 		local d = cam.CFrame.LookVector * 9000
-		local r = workspace:Raycast(cam.CFrame.Position, d, rp)
+		local r = Ray.any(cam.CFrame.Position, d, { Fx.home, cam, me.Character })
 		if Fx.extra then r = Fx.extra({ pos = cam.CFrame.Position }, d, r and r.Distance or 9000) or r end
 		return r and (r.Position - cam.CFrame.Position).Magnitude / 3.57 or nil
 	end

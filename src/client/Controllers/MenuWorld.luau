@@ -4,7 +4,7 @@
 local RS = game:GetService("ReplicatedStorage")
 local L = game:GetService("Lighting")
 local Flags = require(script.Parent.Flags)
-local World = { at = Vector3.new(9000, 60, 0), pad = Vector3.new(0, 0, -226) } -- pad: где стоит круг для самолётов
+local World = { at = Vector3.new(16000, 60, 0), pad = Vector3.new(0, 0, -226) } -- pad: где стоит круг для самолётов
 local V, CF, C3, rad = Vector3.new, CFrame.new, Color3.fromRGB, math.rad
 local home: Model
 local floor: Part, seams: Folder

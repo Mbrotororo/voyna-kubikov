@@ -84,6 +84,8 @@ if art then
 	end
 	step:Disconnect() home:Destroy()
 end
+-- карта вокруг достраивается под этой же картинкой
+do local t = os.clock() while not workspace:GetAttribute("landReady") and os.clock() - t < 20 do task.wait(0.05) end end
 go(1)
 task.wait(0.35)
 workspace:SetAttribute("loaded", true)

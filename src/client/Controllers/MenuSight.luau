@@ -170,7 +170,7 @@ function Menu.start()
 	Menu.test = function(cmd, a, b, c) if cmd == "dab" then dab(a, b) elseif cmd == "color" then choose(a) elseif cmd == "pack" then return Sight.pack(pic) elseif cmd == "fill" then flood(a, b) elseif cmd == "pad" then return pad.AbsolutePosition, pad.AbsoluteSize end return nil end
 	-- кнопка на экране бойца
 	local open = Ui.new("ScreenGui", me.PlayerGui, { Name = "Кнопка прицела", ResetOnSpawn = false, DisplayOrder = 5, IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-	local ob = Ui.dock(open, 1, 0, -14, 62, 196, 44.6)
+	local ob = Ui.dock(open, 1, 0, -14, 290, 196, 44.6)
 	local b = Ui.button(ob, "Свой прицел", 0, 0, 196, 44.6, function() Menu.show(true) end)
 	b:FindFirstChildOfClass("TextLabel").Size = U(120, 30) b:FindFirstChildOfClass("TextLabel").Position = U(56, 7)
 	Ui.live(b, "sight", 24, 11, 22, { ZIndex = 2 })

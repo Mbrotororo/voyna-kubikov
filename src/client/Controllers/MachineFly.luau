@@ -8,6 +8,7 @@ local Sim = require(RS.Shared.Fly)
 local Ground = require(RS.Shared.Ground)
 local Fx = require(script.Parent.GunFx)
 local MW = require(script.Parent.MachineWorld)
+local Ray = require(script.Parent.GunRay)
 local A = require(script.Parent.MachineAirFx)
 local F = { mac = nil, st = nil, weapon = 0, lock = nil, mark = nil, lead = nil, warn = nil, LIMIT = 2600, TOP = 3500 } -- LIMIT: половина карты в стадах, атрибут Half у workspace её меняет
 local V, rad = Vector3.new, math.rad
@@ -45,11 +46,11 @@ local function bump(m, a, b)
 	local c, move = m.c, b.Position - a.Position
 	local mid = b.Position + b.UpVector * c.mid
 	local tail = mid - b.LookVector * c.len * 0.3
-	local r = workspace:Raycast(tail - move, b.LookVector * c.len * 0.76 + move, ip)
+	local r = Ray.hit(tail - move, b.LookVector * c.len * 0.76 + move, false, true)
 	if r then return r end
 	local w = c.kind == "heli" and 12 or c.wing * 0.46
 	local up = c.kind == "heli" and b.UpVector * 8 or Vector3.zero
-	return workspace:Raycast(mid + up - b.RightVector * w, b.RightVector * w * 2, ip) or c.kind == "heli" and workspace:Raycast(mid + up - b.LookVector * w, b.LookVector * w * 2, ip) or nil
+	return Ray.hit(mid + up - b.RightVector * w, b.RightVector * w * 2, false, true) or c.kind == "heli" and Ray.hit(mid + up - b.LookVector * w, b.LookVector * w * 2, false, true) or nil
 end
 
 -- ---------- захват ----------
@@ -78,7 +79,7 @@ local function seek(m, sh, look, dt)
 	if seeT <= 0 then
 		seeT = 0.2
 		local p = best.cf.Position + V(0, best.c.mid or 4, 0)
-		old.sees = workspace:Raycast(from, p - from, ip) == nil
+		old.sees = Ray.hit(from, p - from, true) == nil
 	end
 	old.t = old.sees and old.t + dt or math.max(old.t - dt * 2, 0)
 	old.on = old.t >= old.T
@@ -90,17 +91,15 @@ local function impact(m, w)
 	local v = F.vel()
 	if sh.rocket then
 		local d = (v * 0.6 + m.cf.LookVector * sh.v * Cat.M)
-		local r = workspace:Raycast(p, d * 5, ip)
-		if r then return r.Position end
-		if d.Y > -1 then return nil end
-		return p + d * ((p.Y - Ground.height(p.X, p.Z)) / -d.Y)
+		local r = Ray.hit(p, d * 5, true)
+		return r and r.Position or nil
 	end
 	if sh.nuke then v -= V(0, 6, 0) else v -= V(0, 4, 0) end
 	local s = 0.2
 	for _ = 1, 160 do
 		if sh.nuke then v = Air.chute(v, s) else v -= V(0, Air.DROP * s, 0) end
 		local d = v * s
-		local r = workspace:Raycast(p, d, ip)
+		local r = Ray.hit(p, d, true, true)
 		if r then return r.Position end
 		p += d
 		local g = Ground.height(p.X, p.Z)
@@ -227,7 +226,7 @@ function F.step(m, dt)
 		from = focus - see.LookVector * c.cam
 		local g = Ground.height(from.X, from.Z) + 2
 		if from.Y < g then from = V(from.X, g, from.Z) end
-		local r = workspace:Raycast(focus, from - focus, ip)
+		local r = Ray.hit(focus, from - focus, true, true)
 		if r then from = r.Position + r.Normal * 0.6 end
 	end
 	local inside = D.sight and (bombs and F.mark ~= nil or not plane)
@@ -238,7 +237,7 @@ function F.step(m, dt)
 	-- точка прицела
 	local look = see.LookVector
 	local start = from + look * (inside and 2 or c.cam * 0.8)
-	local r = workspace:Raycast(start, look * 5200, D.rp)
+	local r = Ray.any(start, look * 5200, D.rpl or {})
 	local aim = r and r.Position or start + look * 5200
 	local om, oh = MW.ray(start, aim, m.id)
 	if oh then aim = oh.pos end

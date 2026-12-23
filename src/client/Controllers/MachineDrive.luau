@@ -10,6 +10,7 @@ local Ground = require(RS.Shared.Ground)
 local MW = require(script.Parent.MachineWorld)
 local Fx = require(script.Parent.GunFx)
 local Snd = require(script.Parent.GunSound)
+local Ray = require(script.Parent.GunRay)
 local Gun = require(script.Parent.Gun)
 local Air = require(RS.Shared.Air)
 local Keys = require(script.Parent.UiKeys)
@@ -24,17 +25,15 @@ local nextMain, nextMg, lastSend, ramT = 0, 0, 0, 0
 local changed = Instance.new("BindableEvent") D.Changed = changed.Event
 local rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude
 local ip = RaycastParams.new() ip.FilterType = Enum.RaycastFilterType.Include
-local op = OverlapParams.new() op.FilterType = Enum.RaycastFilterType.Include op.MaxParts = 24
 
--- во что упирается машина: дома из кубиков и стены баз
-local function world() local l = {} for _, o in { workspace:FindFirstChild("Кубики") or false, workspace:FindFirstChild("База") and workspace["База"]:FindFirstChild("Твёрдое") or false } do if o then table.insert(l, o) end end return l end
+-- во что упирается машина: дома, обломки, деревья и камни по данным мира (GunRay)
 local W = {}
 function W.height(x, z, y)
 	local g = Ground.height(x, z)
-	local r = workspace:Raycast(V(x, y + 2.7, z), V(0, -(y + 2.7 - g) - 0.5, 0), ip)
-	return r and r.Position.Y > g and r.Position.Y or g
+	local top = Ray.top(x, z, y + 2.7, y + 3.2 - g)
+	return top and top > g and top or g
 end
--- упёрлись в дом или забор: просим сервер сломать, а сами теряем ход
+-- упёрлись в дом, забор или дерево: просим сервер сломать, а сами теряем ход. Камень не сдвинуть, тонкой машине толстый ствол тоже
 function W.block(cf, v)
 	local m = D.mac
 	local b = m.spec.parts[1].b
@@ -42,16 +41,20 @@ function W.block(cf, v)
 	local f = v > 0 and -1 or 1
 	local size = V(b.nx * 0.86, 9, 6) * s
 	local at = cf * CFrame.new(0, 3.1 + 4.5 * s, f * (b.nz * 0.4 * s + 0.6))
-	local hit = workspace:GetPartBoundsInBox(at, size, op)
-	if #hit == 0 then return 1 end
-	for _, p in hit do if p.Parent and p.Parent.Name == "Твёрдое" then return 0 end end -- стены базы не ломаются
 	local t = os.clock()
 	local heavy = m.c.mass > 30
-	if math.abs(v) * (heavy and 1 or m.c.mass > 10 and 0.8 or 0.55) > 5 then
+	local fast = math.abs(v) * (heavy and 1 or m.c.mass > 10 and 0.8 or 0.55) > 5
+	local n = Ray.box(at, size)
+	if not n then
+		local q = Ray.trunk(at, size)
+		if not q then return 1 end
+		if not q.wood or q.wide > Drive.trunk(m.c) then if math.abs(v) > 8 then Fx.shake = math.max(Fx.shake or 0, math.min(math.abs(v) / 30, 0.8)) end return 0 end
+		if t > ramT then ramT = t + 0.12 ev:FireServer("ram", q.at + V(0, 3, 0), v, true) Fx.shake = math.max(Fx.shake or 0, 0.25) end
+		return heavy and 0.96 or 0.7
+	end
+	if fast then
 		if t > ramT then
 			ramT = t + 0.1
-			local p = hit[1]
-			local n = p.CFrame * V(math.clamp(p.CFrame:PointToObjectSpace(at.Position).X, -p.Size.X / 2, p.Size.X / 2), math.clamp(p.CFrame:PointToObjectSpace(at.Position).Y, -p.Size.Y / 2, p.Size.Y / 2), math.clamp(p.CFrame:PointToObjectSpace(at.Position).Z, -p.Size.Z / 2, p.Size.Z / 2))
 			ev:FireServer("ram", n, v)
 			Fx.shake = math.max(Fx.shake or 0, math.min(math.abs(v) / 40, 0.9))
 			return heavy and 0.8 or 0.35
@@ -91,8 +94,7 @@ local function sit(m, seat)
 		yaw, pitch, D.shell = y + m.yaw, -0.12, 1
 		Gun.setOff(true)
 		cam.CameraType = Enum.CameraType.Scriptable
-		op.FilterDescendantsInstances = world() ip.FilterDescendantsInstances = op.FilterDescendantsInstances
-		rp.FilterDescendantsInstances = { Fx.home, cam, MW.home, me.Character }
+		D.rpl = { Fx.home, cam, MW.home, me.Character }
 	end
 	D.sight = false D.trigger = false
 	nextMain = os.clock() + 1
@@ -119,7 +121,7 @@ function D.seq() seqN += 1 return seqN end
 function D.fresh() changed:Fire() end
 function D.land(b, r, man)
 	if not r then ev:FireServer("hit", b.seq, b.pos) return end
-	if type(r) == "table" then ev:FireServer("hit", b.seq, r.Position, r.mc, r.part, r.cell) return end
+	if type(r) == "table" and r.mc then ev:FireServer("hit", b.seq, r.Position, r.mc, r.part, r.cell) return end
 	ev:FireServer("hit", b.seq, man and r.Position or r.Position - r.Normal * 0.3, nil, nil, nil, man, man and r.Instance.Name)
 end
 local function muzzle(m, roof) local p = MW.pose(m) return roof and Mech.roof(m.spec, p) or Mech.muzzle(m.spec, p) end
@@ -276,7 +278,7 @@ function D.start()
 			from = focus - look.LookVector * c.cam
 			local g = Ground.height(from.X, from.Z) + 1.2
 			if from.Y < g then from = V(from.X, g, from.Z) end
-			local r = workspace:Raycast(focus, from - focus, ip)
+			local r = Ray.hit(focus, from - focus, true, true)
 			if r then from = r.Position + r.Normal * 0.5 end
 			local _, mh = MW.ray(focus, from, m.id)
 			if mh then from = focus + (from - focus) * math.max(mh.t - 0.06, 0.2) end
@@ -288,7 +290,7 @@ function D.start()
 		-- точка прицела
 		local far = look.LookVector * 7600
 		local start = D.sight and from or from + look.LookVector * (c.cam * 0.7)
-		local r = workspace:Raycast(start, far, rp)
+		local r = Ray.any(start, far, D.rpl or {})
 		local aim = r and r.Position or start + far
 		local om, oh = MW.ray(start, aim, m.id)
 		if oh then aim = oh.pos end
