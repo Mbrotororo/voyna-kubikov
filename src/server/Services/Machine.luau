@@ -26,7 +26,7 @@ local crush
 local function tell(...) Ev:FireAllClients(...) end
 local function pose(m) return { cf = m.cf, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch } end
 local function crewList(m) local l = {} for i = 1, m.c.seats do l[i] = m.seats[i] and m.seats[i].p.UserId or 0 end return l end
-local function brief(m) return { id = m.id, kind = m.kind, up = m.up, side = m.side, cf = m.cf, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch, mods = m.mods, marks = m.marks, dead = m.dead, seats = crewList(m), fire = m.fire, ammo = m.ammo, name = m.name, fl = m.fl, broken = m.broken } end
+local function brief(m) return { id = m.id, kind = m.kind, up = m.up, side = m.side, cf = m.cf, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch, mods = m.mods, marks = m.marks, dead = m.dead, seats = crewList(m), fire = m.fire, ammo = m.ammo, name = m.name, fl = m.fl, broken = m.broken, bare = m.bare, noGun = m.noGun, atom = m.atom } end
 
 function Machine.spawn(kind: string, cf: CFrame, side: string?, up: string?)
 	local c = Ups.machine(kind, up)
@@ -176,7 +176,7 @@ local function kill(m, how: string)
 	Machine.empty(m)
 	tell("dead", m.id, how, math.random(1, 1e6), vel)
 	-- машина погибла, погибли и все, кто в ней сидел (решение 1DEX1 23.12.2026). Спасается только тот, кто вышел или выпрыгнул раньше
-	for _, q in in_ do if q[1].Parent then Gun.man(q[1], "body", 999, 999, m.last, nil, nil, nil, m.with) end end
+	for _, q in in_ do if q[1].Parent then Gun.man(q[1], "body", 999, 999, m.last, nil, nil, nil, m.with or not m.last and "crew" or nil) end end
 	Score.machine(m.kind, m.c.name or m.kind, m.side, m.last, m.with or Gun.tool(m.last))
 	if vel then Machine.drop(m, vel)
 	elseif how == "crash" then Machine.slam(m, m.cf.Position, m.vel or m.cf.LookVector * m.v)
@@ -184,6 +184,8 @@ local function kill(m, how: string)
 	if not vel then cook(m, how == "crash" or how == "ammo") end
 	task.delay(45, function() Machine.remove(m.id) end)
 	if Machine.onDead then Machine.onDead(m) end
+	local hunter = m.atom and m.last and m.last:GetAttribute("Side") ~= m.side and game.Players:GetPlayerFromCharacter(m.last)
+	if hunter then Shop.earn(hunter, "atom") end -- сбил самолёт с ядерной бомбой
 end
 Machine.kill = kill
 -- удар о землю или дом: взрыв, а быстрая тяжёлая машина ещё и пробивает дом насквозь
@@ -316,7 +318,7 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 		if s.kind ~= "ap" or pen < 200 then return "no", info end
 	end
 	-- динамическая защита: блок срабатывает один раз
-	if m.c.era and Mech.ERA[mat] and s.kind ~= "mg" and s.r ~= 0.9 then
+	if m.c.era and not m.bare and Mech.ERA[mat] and s.kind ~= "mg" and s.r ~= 0.9 then
 		local key = part .. cell.X // 6 .. "," .. cell.Y // 5 .. "," .. cell.Z // 6
 		if not m.era[key] then
 			m.era[key] = true
@@ -423,14 +425,92 @@ function crush(m)
 		end
 	end
 end
--- ударная волна ядерной: k = 1 смерть, меньше: побито всё понемногу
-function Machine.shock(m, k: number)
-	if m.dead then return end
-	if k >= 1 then kill(m, m.c.air and Machine.up(m) > 5 and "nuke" or "ammo") return end
-	for _, q in m.c.mods do harm(m, q.id, q.hp * k * (0.5 + math.random() * 0.8)) end
-	if not m.c.air then for _, l in { true, false } do track(m, l, 100 * k * math.random()) end end
-	if math.random() < k then burn(m) end
-	if crew(m) == 0 then kill(m, "crew") end
+-- ---------- ядерная волна ----------
+-- Правило одно для любой техники. Ближе K уничтожена. От K до 2K случай и броня решают: уничтожит, отбросит или сорвёт всё, чем машина воюет и ездит.
+-- От 2K до 3K слетает динамическая броня и навесное, часть модулей побита. Дальше ничего.
+-- вся динамическая броня разом
+local function bare(m)
+	if not m.c.era or m.bare then return end
+	m.bare = true
+	tell("bare", m.id, math.random(1, 1e6))
+end
+-- ствол вылетел из башни: в поле его не поставить, только на своей базе
+local function gunOff(m)
+	if m.noGun or m.c.air then return end
+	m.noGun = true
+	m.mods.breech = 0 m.modDirty = true
+	tell("lose", m.id, "gun", true)
+end
+local function drops(m, share: number) -- навесное срывает с пилонов
+	for j in m.spec.boxes or {} do if math.random() < share then task.delay(math.random() * 0.8, function() if All[m.id] == m then Machine.arm(m, j, 1e4, m.last) end end) end end
+end
+-- сорвало части. Танк остаётся крутить башню, самолёт падает, с земли уже не взлететь
+function Machine.maim(m)
+	bare(m)
+	if m.c.air then
+		local up, heli = Machine.up(m) > 5, m.c.kind == "heli"
+		local l = heli and { "rotor", "trotor" } or { "wingL", "wingR" }
+		if up and not heli then l = { l[math.random(2)], math.random() < 0.5 and "tail" or nil } end
+		for _, id in l do harm(m, id, 1e4) end
+		for _, id in { "engine", "engineL", "engineR" } do if math.random() < 0.6 then harm(m, id, 1e4) end end
+		if up then burn(m) end
+		return
+	end
+	track(m, true, 1e4) track(m, false, 1e4)
+	gunOff(m)
+	for _, q in m.c.mods do if q.crew then harm(m, q.id, math.min(q.hp * 0.7 * math.random(), m.mods[q.id] - 1)) elseif q.id ~= "ammo" and q.id ~= "rack" then harm(m, q.id, q.hp * (0.4 + math.random() * 0.8)) end end
+end
+-- отбросило: летит дугой, крутится и падает на гусеницы, если не перевернуло совсем
+function Machine.toss(m, at: Vector3, k: number)
+	if m.c.air and Machine.up(m) > 5 then -- в воздухе бросает и кренит, остальное сделает лётчик
+		if m.player then Ev:FireClient(m.player, "gust", (m.cf.Position - at).Unit * 90 * k, (math.random() < 0.5 and -1 or 1) * (1.2 + math.random() * 1.6) * k) end
+		return
+	end
+	local way = (m.cf.Position - at) * V(1, 0, 1)
+	way = way.Magnitude > 1 and way.Unit or V(1, 0, 0)
+	local mass = m.c.mass
+	local far, up = k * (mass > 30 and 46 or mass > 10 and 78 or 112), k * (mass > 30 and 10 or mass > 10 and 19 or 28)
+	local from = m.cf.Position + V(0, 5, 0)
+	local wall = World.ray(from, way, far + 12)
+	if wall then far = math.max((wall - from).Magnitude - 12, 0) end
+	local p = m.cf.Position + way * far
+	local _, yaw = m.cf:ToOrientation()
+	yaw += (math.random() < 0.5 and -1 or 1) * (0.5 + math.random() * 2)
+	local s = Drive.new(CFrame.new(p.X, Ground.height(p.X, p.Z), p.Z) * CFrame.Angles(0, yaw, 0))
+	s.n = Ground.normal(p.X, p.Z)
+	local a, b, t = m.cf, Drive.cf(s), 2 * math.sqrt(2 * up / 35)
+	m.cf, m.v, m.toss, m.dirty = b, 0, os.clock() + t, true
+	tell("toss", m.id, a, b, up, t)
+	task.delay(t, function()
+		if All[m.id] ~= m or m.dead then return end
+		for _, l in { true, false } do if math.random() < 0.6 then track(m, l, 1e4) end end
+		for _, q in m.c.mods do if q.crew and math.random() < 0.6 then harm(m, q.id, math.min(q.hp * (0.2 + 0.5 * math.random()), m.mods[q.id] - 1)) end end
+	end)
+end
+-- d: до центра взрыва, K: радиус полного уничтожения, sure: гибнет где угодно (платный вылет)
+function Machine.shock(m, at: Vector3, K: number, sure: boolean?): string?
+	if m.dead then return nil end
+	local d = (m.cf.Position - at).Magnitude
+	local fly = m.c.air and Machine.up(m) > 5
+	local function die() kill(m, fly and "nuke" or "ammo") return "dead" end
+	if sure or d < K then return die() end
+	if d > K * 3 then return nil end
+	if d > K * 2 then
+		local k = 1 - (d / K - 2)
+		bare(m) drops(m, 0.35 + 0.4 * k)
+		for _, q in m.c.mods do if math.random() < 0.25 + 0.4 * k then harm(m, q.id, math.min(q.hp * (0.25 + 0.6 * math.random()), m.mods[q.id] - 1)) end end
+		if fly then Machine.toss(m, at, 0.5 * k) end
+		return "hurt"
+	end
+	local k = 2 - d / K -- 1 у края полного уничтожения, 0 у дальнего края
+	local soft = m.c.air and 1 or m.c.kind == "tank" and 0 or 0.7 -- чем тоньше броня, тем вернее гибель
+	local r = math.random()
+	local dead = 0.12 + 0.38 * k + 0.22 * soft
+	if r < dead then return die() end
+	if r < dead + (1 - dead) * 0.4 then bare(m) drops(m, 0.7) Machine.toss(m, at, 0.6 + 0.5 * k) return "toss" end
+	Machine.maim(m)
+	if crew(m) == 0 then kill(m, "crew") return "dead" end
+	return "maim"
 end
 -- мина под гусеницей
 local function mines(m)
@@ -476,7 +556,7 @@ function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir:
 	else vel, tg = nil, nil end
 	if sh.nuke then
 		tell("shot", m.id, g, s, from, dir, seed, vel, nil)
-		Machine.nuke.drop(m, from, vel or Vector3.zero)
+		Machine.nuke.drop(m, from, vel or Vector3.zero, sh.tsar)
 		return true
 	end
 	if w.mg or w.hang or sh.kind == "atgm" then far = nil end
@@ -487,6 +567,7 @@ function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir:
 	tell("shot", m.id, g, s, from, dir, seed, vel, tg, far)
 	return true
 end
+function Machine.say(p: Player, s: string) Ev:FireClient(p, "note", s) end
 Machine.homing = {} -- ракеты, которые сейчас за кем-то летят
 -- ловушки: залп по четыре. Тепловую ракету уводят почти всегда, радарную реже
 function Machine.flare(m): boolean
@@ -697,6 +778,7 @@ function Machine.start()
 		end
 		if not m or m.player ~= p or m.dead or typeof(cf) ~= "CFrame" or cf ~= cf or math.abs(cf.Y) > 4000 or not num(yaw) or not num(pitch) or not num(v) then return end
 		local t = os.clock()
+		if m.toss and t < m.toss + 0.25 then m.seen = t return end -- летит от взрыва: место считает сервер
 		local dt = math.clamp(t - m.seen, 0.03, 1)
 		m.seen = t
 		if ((cf.Position - m.cf.Position) * V(1, 0, 1)).Magnitude > m.c.vmax * 1.5 * dt + 6 then Ev:FireClient(p, "back", m.id, m.cf) return end
@@ -750,13 +832,14 @@ function Machine.repair(m, k: number)
 	for _, id in { "trackL", "trackR", "engine", "breech", "fuel", "engineL", "engineR", "rotor", "trotor", "wingL", "wingR", "tail" } do
 		local full = 100
 		for _, q in m.c.mods do if q.id == id then full = q.hp end end
+		if id == "breech" and m.noGun and not (Machine.home and Machine.home(m)) then continue end -- вырванный ствол меняют только на базе
 		if m.mods[id] and m.mods[id] < full then
 			local was = m.mods[id]
 			m.fixing = m.fixing or {}
 			m.fixing[id] = (was <= 0 and (m.fixing[id] or 0) or was) + full * k / 100
 			if was > 0 or m.fixing[id] >= full then
 				m.mods[id] = math.min(full, m.fixing[id]) m.fixing[id] = nil
-				if was <= 0 and (id == "trackL" or id == "trackR") then tell("track", m.id, id == "trackL", false) elseif was <= 0 and LOSE[id] then tell("lose", m.id, id, false) end
+				if was <= 0 and (id == "trackL" or id == "trackR") then tell("track", m.id, id == "trackL", false) elseif was <= 0 and LOSE[id] then tell("lose", m.id, id, false) elseif id == "breech" and m.noGun then m.noGun = nil tell("lose", m.id, "gun", false) end
 			end
 			m.modDirty = true
 			tell("fix", m.id, id, m.fixing[id] and m.fixing[id] / full or m.mods[id] / full)

@@ -4,7 +4,7 @@ local Tween = game:GetService("TweenService")
 local Goods = require(RS.Shared.Goods) :: any
 local Ui = require(script.Parent.Ui)
 local Earn = { order = 72 }
-local WHY = { man = "Боец", head = "В голову", module = "Модуль выбит", heal = "Помощь своему", spot = "Самолёт обнаружен", spotkill = "Сбит по твоей наводке" }
+local WHY = { man = "Боец", head = "В голову", module = "Модуль выбит", heal = "Помощь своему", spot = "Самолёт обнаружен", spotkill = "Сбит по твоей наводке", atom = "Сбит самолёт с ядеркой" }
 function Earn.start()
 	local gui = Ui.gui("Награды", 7)
 	local box = Ui.dock(gui, 0.5, 0.5, 0, 150, 420, 96)

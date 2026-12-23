@@ -25,6 +25,8 @@ function Dev.start()
 		elseif cmd == "track" then Machine.track(m, x, 999)
 		elseif cmd == "kill" then Machine.kill(m, x or "crew") elseif cmd == "hurt" then m.mods[x] = y m.modDirty = true
 		elseif cmd == "fix" then Machine.repair(m, x)
+		elseif cmd == "nuke" then Machine.nuke.blow(id, x, game.Players:GetPlayers()[1].Character, nil, y) -- взрыв в точке id от стороны x, y: Царь-бомба
+		elseif cmd == "more" then return m and { bare = m.bare, noGun = m.noGun, toss = m.toss, atom = m.atom, with = m.with }
 		elseif cmd == "blast" then require(script.Parent.Gun).boom(id, x, 100, true)
 		elseif cmd == "launch" then -- ракета g машины id по машине x из её места
 			local to = Machine.All[x].cf.Position + Vector3.new(0, 5, 0)

@@ -64,6 +64,8 @@ local function add(d)
 	m.marks = {}
 	for _, r in d.marks or {} do table.insert(m.marks, { r[3], r[4] }) View.hit(v, r[3], (Mech.bases(spec, m)[r[3]]) * r[4], Mech.bases(spec, m)[r[3]]:VectorToWorldSpace(r[5]), r[6], r[7], r[8]) end
 	for _, q in { "trackL", "trackR" } do if (m.mods[q] or 1) <= 0 then MW.track(m, q == "trackL", true) end end
+	m.atom = d.atom
+	if d.noGun then MFx.gunOff(m, true, true) end
 	if d.dead then MFx.wreck(m, d.dead, 1, true) m.dead = d.dead end
 	if d.fire then m.onFire = true MFx.fire(m, true) end
 end
@@ -165,11 +167,54 @@ function E.dead(id, how, seed, vel)
 	if m.c.air then if vel then A.fall(m, vel) elseif how == "crash" then A.ground(m, m.to.cf.Position, m.vel or m.cf.LookVector * (m.v or 0)) MW.place(m) end end
 end
 function E.crash(id, p, v) local m = All[id] if m then MFx.char(m) A.ground(m, p, v) MW.place(m) end end
-function E.lose(id, part, gone) local m = All[id] if m then A.lose(m, part, gone) end end
+function E.lose(id, part, gone) local m = All[id] if not m then return end if part == "gun" then MFx.gunOff(m, gone) else A.lose(m, part, gone) end end
+-- динамическую броню сдуло волной: блоки рвутся по всему корпусу
+function E.bare(id, seed)
+	local m = All[id] if not m then return end
+	local r = Random.new(seed)
+	for _, pt in m.spec.parts do
+		if pt.name ~= "hull" and pt.name ~= "turret" then continue end
+		local b, at = pt.b, {}
+		for x = 0, b.nx - 1, 3 do for y = 0, b.ny - 1, 2 do for z = 0, b.nz - 1, 3 do
+			if Mech.ERA[buffer.readu8(b.v, x + b.nx * (z + b.nz * y)) % 64] then table.insert(at, V(x + 0.5, y + 0.5, z + 0.5)) end
+		end end end
+		for i = 1, math.min(7, #at) do
+			local p = at[r:NextInteger(1, #at)]
+			local d = (V(b.nx / 2, b.ny * 0.3, b.nz / 2) - p).Unit
+			local sd = r:NextInteger(1, 1e6)
+			task.delay(r:NextNumber(0, 0.5), function()
+				if All[id] ~= m or m.lost then return end
+				local cf = Mech.bases(m.spec, MW.pose(m))[pt.name]
+				local pos, dir = cf * ((p + pt.at - pt.pivot) * m.spec.cell), cf:VectorToWorldSpace(d)
+				View.hit(m.view, pt.name, pos, dir, 0.3, 1, sd)
+				Fx.boom(pos - dir * 0.6, 1.6) MFx.chips(pos, -dir, 12, m.c)
+			end)
+		end
+	end
+end
+-- отбросило взрывом: летит от a к b дугой высотой up за t секунд, крутится и кренится
+function E.toss(id, a, b, up, t)
+	local m = All[id] if not m then return end
+	m.toss = { a = a, b = b, up = up, t = t, t0 = os.clock(), roll = (id % 2 == 0 and 1 or -1) * (0.5 + id % 5 * 0.12) }
+	m.to = { cf = b, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch, t = os.clock() + t } m.v = 0
+end
+local function fly(m) -- кадр полёта; в конце пыль и удар
+	local q = m.toss
+	local k = math.min((os.clock() - q.t0) / q.t, 1)
+	local mid = q.a.Position:Lerp(q.b.Position, k) + V(0, q.up * 4 * k * (1 - k), 0)
+	m.cf = CFrame.new(mid) * q.a.Rotation:Lerp(q.b.Rotation, k) * CFrame.Angles(math.sin(k * math.pi) * q.roll * 0.6, 0, math.sin(k * math.pi) * q.roll)
+	if k >= 1 then
+		m.toss = nil m.cf = q.b
+		Snd.at(q.b.Position, "clank", 500, 0.9, 60) MFx.thud(q.b.Position)
+		if m == MW.own then Fx.shake = math.max(Fx.shake or 0, 1.4) end
+	end
+	MW.place(m)
+end
+function E.atom(id, on) local m = All[id] if m then m.atom = on or nil if MW.onAtom then MW.onAtom(m, on) end end end
 function E.flare(id, n) local m = All[id] if m then m.fl = n A.flare(m) end end
 function E.decoy(seed, p) A.decoy(seed, p) end
 function E.siren(at, side, t) if siren then siren:Destroy() end siren = Snd.loop(nil, "siren", 230, 1) if siren then game:GetService("Debris"):AddItem(siren, t + 3) end if MW.onSiren then MW.onSiren(t) end end
-function E.nuke(at, side) if siren then siren:Destroy() siren = nil end require(script.Parent.MachineNuke).blow(at) end
+function E.nuke(at, side, tsar) if siren then siren:Destroy() siren = nil end require(script.Parent.MachineNuke).blow(at, tsar) end
 -- подвеска j взорвалась под крылом (или на обломках)
 function E.hang(id, j, ammo)
 	local m = All[id] if not m then return end
@@ -250,7 +295,8 @@ function MW.start()
 			end
 			m.lastYaw = select(2, m.cf:ToOrientation())
 			if m.back > 0 then m.back = math.max(0, m.back - dt * (m.back > 1.5 and 14 or 9)) m.dirty = true end
-			if m == MW.mine then turn(m, m.to, k)
+			if m.toss then turn(m, m.to, k) fly(m)
+			elseif m == MW.mine then turn(m, m.to, k)
 			elseif m.fall then MW.place(m)
 			elseif not m.lost then
 				local to = m.to

@@ -63,9 +63,18 @@ function Base.point(side: string): CFrame
 	if not Base.On then return CF(Map.Spawn + V(math.random(-9, 9), 1, math.random(-5, 5))) end
 	local s = Base.SPAWN
 	local a, r = math.random() * math.pi * 2, math.sqrt(math.random()) * (s[3] - 6)
-	return Base.At[side] * CF(s[1] + math.cos(a) * r, 4, s[2] + math.sin(a) * r)
+	local cf = Base.At[side] * CF(s[1] + math.cos(a) * r, 4, s[2] + math.sin(a) * r)
+	return cf + V(0, Ground.height(cf.X, cf.Z) + 4 - cf.Y, 0) -- на месте круга может быть воронка
+end
+-- воронка от ядерной съела часть разметки: прячем её, а когда засыпали, возвращаем
+local hid: { [Instance]: Instance } = {}
+function Base.dug(x: number, z: number, r: number, on: boolean)
+	local home = workspace:FindFirstChild("База")
+	if on and home then for _, p in home:GetDescendants() do if p:IsA("BasePart") and (p.Position - V(x, p.Position.Y, z)).Magnitude < r * 1.05 then hid[p] = p.Parent :: Instance end end for p in hid do p.Parent = nil end
+	elseif not on then for p, f in hid do if (p :: BasePart).Position and ((p :: BasePart).Position - V(x, (p :: BasePart).Position.Y, z)).Magnitude < r * 1.05 then p.Parent = f hid[p] = nil end end end
 end
 local function busy(at: Vector3, r: number): boolean
+	if Ground.pit(at.X, at.Z) < -1.2 then return true end -- воронка
 	for _, m in Machine.All do if (m.cf.Position - at).Magnitude < r + (m.c.big and 70 or 0) then return true end end
 	for _, p in Players:GetPlayers() do
 		local c = p.Character
@@ -161,6 +170,7 @@ function Base.start()
 		for _, s in SIDES do build(s, RS:FindFirstChild("BaseArt"), home) end
 		home.Parent = workspace
 		Machine.home = Base.home
+		if Machine.nuke then Machine.nuke.dug = Base.dug end
 		for _, s in SIDES do garage(s) end
 	end
 	Players.PlayerAdded:Connect(join)

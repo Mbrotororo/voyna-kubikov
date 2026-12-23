@@ -64,3 +64,5 @@ art/hall/up/*
 # двигатели: промежуточное
 art/jets/*
 !art/jets/pieces.json
+art/icons/_*/
+tools/machines/_pv.*

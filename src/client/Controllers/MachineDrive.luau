@@ -66,6 +66,7 @@ function W.block(cf, v)
 	return 0
 end
 
+local tossed = false
 -- что держит моё место: "main" башня и пушка, "mg" пулемёт на крыше, nil десант
 local function holds(m, seat)
 	if seat == 1 then return not (m.c.second == "main" and (m.seats[2] or 0) ~= 0) and "main" or nil end
@@ -237,6 +238,7 @@ function D.start()
 		elseif kind == "back" and Fly.mac and Fly.mac.id == a then Fly.back(b)
 		elseif kind == "back" and st and D.mac and D.mac.id == a then st = Drive.new(b) D.mac.cf = b
 		elseif kind == "note" then Fly.note(a)
+		elseif kind == "gust" then Fly.gust(a, b)
 		elseif kind == "fix" then if D.mac and D.mac.id == a then D.fixing = { t = os.clock(), id = b, k = c } end end
 	end
 	local seat = MW.E.seat
@@ -310,7 +312,9 @@ function D.start()
 		local mods, c = m.mods, m.c
 		local thr = workspace:GetAttribute("Hold") and 0 or Keys.axis("t_fwd", "t_back") -- до начала боя моторы молчат
 		local steer = Keys.axis("t_left", "t_right")
-		if st then
+		if m.toss then if st then tossed = true end
+		elseif st then
+			if tossed then tossed = false st = Drive.new(m.cf) st.n = Ground.normal(m.cf.X, m.cf.Z) end -- взрыв отбросил машину: дальше едем с нового места
 			local b = m.spec.parts[1].b
 			if Keys.on("t_fix") and thr == 0 and math.abs(st.v) < 1 and os.clock() > (D.fixT or 0) then D.fixT = os.clock() + 1 ev:FireServer("fix") end
 			local was = st.yaw
@@ -387,7 +391,7 @@ function D.start()
 		local t = os.clock()
 		if t - lastSend > 1 / 15 then
 			lastSend = t
-			if st then pos:FireServer(m.cf, m.yaw, m.pitch, st.v) elseif D.hold == "mg" then pos:FireServer("aim", m.myaw, m.mpitch) elseif D.hold == "main" then pos:FireServer("aim", m.yaw, m.pitch) end
+			if m.toss then elseif st then pos:FireServer(m.cf, m.yaw, m.pitch, st.v) elseif D.hold == "mg" then pos:FireServer("aim", m.myaw, m.mpitch) elseif D.hold == "main" then pos:FireServer("aim", m.yaw, m.pitch) end
 		end
 	end)
 end

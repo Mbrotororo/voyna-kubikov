@@ -66,22 +66,40 @@ function ops.b(rec)
 	done()
 end
 
+-- дом снесён ядерным взрывом до фундамента. Обломки летят не больше чем от трёх домов за кадр
+local razed, razeT = 0, 0
+function ops.z(rec)
+	local _, _, id, seed, left = table.unpack(rec)
+	if waiting[id] then waiting[id]() end
+	local o = View.Objs[id]
+	if not o then return end
+	local h = Vox.raze(View.body(o), seed, left)
+	if not h then return end
+	o.changed = true
+	if os.clock() - razeT > 0.1 then razed, razeT = 0, os.clock() end
+	razed += 1
+	if razed <= 3 then Fall.spray(o, o.at + o.size / 2, h, 12, true) end
+	View.dirty(o, 0, 0, 0, h.x1, h.y1, h.z1)
+	if View.body(o).n == 0 then View.remove(id) end
+end
+
 -- деревья и камни
 function ops.t(rec)
-	local _, _, keys, pos, r = table.unpack(rec)
-	for _, k in keys do
+	local _, _, keys, pos, r, few = table.unpack(rec)
+	for i, k in keys do
 		local p = Props.fromKey(k)
 		Props.Broken[k] = true
 		Land.fell(k)
-		if p then Fall.tree(p, pos, r) end
+		if p and (not few or i <= few) then Fall.tree(p, pos, r) end -- few: ядерная волна кладёт лес сотнями, на глазах падают первые
 	end
 end
 
 -- воронка
 function ops.h(rec)
 	local _, _, x, z, r, d = table.unpack(rec)
-	Fall.soil(x, z, r)
-	if Ground.dig(x, z, r, d) then Land.dug(x, z, r * 1.5) end
+	if d > 0 then Fall.soil(x, z, r) end
+	if Ground.dig(x, z, r, d) then Land.dug(x, z, r * 1.5, d < 0) end
+	if r > 100 and d > 0 then Land.burn(x, z, r * 4.2) end -- воронка от ядерной: леса вокруг нет
 end
 
 -- вспышка
@@ -97,7 +115,7 @@ function Sync.start()
 		local s
 		repeat s = get:InvokeServer() if not s then task.wait(5.5) end until s
 		seq = s.k
-		for _, c in s.holes do if Ground.dig(c[1], c[2], c[3], c[4]) then Land.dug(c[1], c[2], c[3] * 1.5) end end
+		for _, c in s.holes do if Ground.dig(c[1], c[2], c[3], c[4]) then Land.dug(c[1], c[2], c[3] * 1.5, c[4] < 0) if c[3] > 100 and c[4] > 0 then Land.burn(c[1], c[2], c[3] * 4.2) end end end
 		for _, k in s.props do Props.Broken[k] = true Land.fell(k) end
 		for _, id in s.dead do View.remove(id) end
 		for _, q in s.items do

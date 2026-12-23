@@ -16,15 +16,15 @@ local M, C = Enum.Material, Color3.fromRGB
 Ground.Paint = {
 	winter = {
 		main = { M.Snow, C(236, 242, 250) }, second = { M.Snow, C(236, 242, 250) }, rock = { M.Rock, C(118, 124, 134) }, yard = { M.Snow, C(236, 242, 250) },
-		road = { M.Asphalt, C(104, 108, 116) }, bed = { M.Ice, C(168, 206, 230) }, burn = { M.Mud, C(74, 64, 58) }, bare = { M.Ground, C(132, 120, 108) }, gravel = { M.Slate, C(116, 122, 130) },
+		road = { M.Asphalt, C(104, 108, 116) }, bed = { M.Ice, C(168, 206, 230) }, burn = { M.Mud, C(74, 64, 58) }, ash = { M.Basalt, C(46, 42, 40) }, bare = { M.Ground, C(132, 120, 108) }, gravel = { M.Slate, C(116, 122, 130) },
 	},
 	desert = {
 		main = { M.Sand, C(212, 180, 130) }, second = { M.Sand, C(212, 180, 130) }, rock = { M.Sandstone, C(186, 124, 84) }, yard = { M.Ground, C(182, 146, 102) },
-		road = { M.Asphalt, C(122, 108, 92) }, bed = { M.Limestone, C(150, 128, 108) }, burn = { M.Mud, C(96, 74, 54) }, bare = { M.Ground, C(182, 146, 102) }, gravel = { M.Limestone, C(150, 128, 108) },
+		road = { M.Asphalt, C(122, 108, 92) }, bed = { M.Limestone, C(150, 128, 108) }, burn = { M.Mud, C(96, 74, 54) }, ash = { M.Basalt, C(50, 43, 38) }, bare = { M.Ground, C(182, 146, 102) }, gravel = { M.Limestone, C(150, 128, 108) },
 	},
 	forest = {
 		main = { M.Grass, C(100, 118, 64) }, second = { M.LeafyGrass, C(84, 102, 54) }, rock = { M.Rock, C(112, 112, 106) }, yard = { M.Ground, C(122, 102, 74) },
-		road = { M.Asphalt, C(86, 86, 88) }, bed = { M.Mud, C(70, 56, 44) }, burn = { M.Mud, C(70, 56, 44) }, bare = { M.Ground, C(122, 102, 74) }, gravel = { M.Slate, C(116, 112, 102) },
+		road = { M.Asphalt, C(86, 86, 88) }, bed = { M.Mud, C(70, 56, 44) }, burn = { M.Mud, C(70, 56, 44) }, ash = { M.Basalt, C(42, 38, 35) }, bare = { M.Ground, C(122, 102, 74) }, gravel = { M.Slate, C(116, 112, 102) },
 	},
 }
 
@@ -33,15 +33,15 @@ Ground.Paint = {
 Ground.Far = {
 	winter = {
 		main = { M.Snow, C(248, 255, 255) }, second = { M.Snow, C(240, 249, 252) }, rock = { M.Slate, C(112, 131, 137) }, yard = { M.Snow, C(248, 255, 255) },
-		bed = { M.Ice, C(149, 185, 209) }, burn = { M.SmoothPlastic, C(102, 95, 84) }, bare = { M.SmoothPlastic, C(150, 144, 136) }, gravel = { M.Slate, C(118, 132, 138) },
+		bed = { M.Ice, C(149, 185, 209) }, burn = { M.SmoothPlastic, C(102, 95, 84) }, ash = { M.SmoothPlastic, C(50, 46, 44) }, bare = { M.SmoothPlastic, C(150, 144, 136) }, gravel = { M.Slate, C(118, 132, 138) },
 	},
 	desert = {
 		main = { M.Sand, C(246, 222, 154) }, second = { M.Sand, C(240, 214, 148) }, rock = { M.Sandstone, C(253, 175, 105) }, yard = { M.SmoothPlastic, C(158, 134, 98) },
-		bed = { M.Limestone, C(176, 148, 104) }, burn = { M.SmoothPlastic, C(120, 104, 80) }, bare = { M.SmoothPlastic, C(176, 146, 106) }, gravel = { M.Slate, C(168, 132, 96) },
+		bed = { M.Limestone, C(176, 148, 104) }, burn = { M.SmoothPlastic, C(120, 104, 80) }, ash = { M.SmoothPlastic, C(56, 48, 42) }, bare = { M.SmoothPlastic, C(176, 146, 106) }, gravel = { M.Slate, C(168, 132, 96) },
 	},
 	forest = {
 		main = { M.Grass, C(140, 145, 78) }, second = { M.Grass, C(108, 118, 52) }, rock = { M.Slate, C(112, 110, 103) }, yard = { M.SmoothPlastic, C(104, 93, 70) },
-		bed = { M.SmoothPlastic, C(100, 92, 71) }, burn = { M.SmoothPlastic, C(100, 92, 71) }, bare = { M.SmoothPlastic, C(108, 95, 72) }, gravel = { M.Slate, C(112, 108, 98) },
+		bed = { M.SmoothPlastic, C(100, 92, 71) }, burn = { M.SmoothPlastic, C(100, 92, 71) }, ash = { M.SmoothPlastic, C(48, 43, 38) }, bare = { M.SmoothPlastic, C(108, 95, 72) }, gravel = { M.Slate, C(112, 108, 98) },
 	},
 }
 
@@ -57,6 +57,7 @@ type Bin = { [number]: { any } }
 local pads: Bin, roads: Bin, holes: Bin, caves: Bin, ditches: Bin = {}, {}, {}, {}, {}
 Ground.Roads = {} :: { any }
 Ground.Holes = {} :: { any }
+Ground.Ash = {} :: { { number } } -- выжженные ядерной бомбой круги: x, z, радиус воронки
 local function cell(x: number, z: number): number return (floor(x / CELL) + 512) * 1024 + floor(z / CELL) + 512 end
 local function put(bin: Bin, x0: number, z0: number, x1: number, z1: number, v: any)
 	for ix = floor(x0 / CELL), floor(x1 / CELL) do
@@ -74,7 +75,7 @@ function Ground.set(k: string, s: number)
 	seed = 1.37 + s * 7.13
 	Ground.kind = kind
 	pads, roads, holes, caves, ditches = {}, {}, {}, {}, {}
-	Ground.Roads, Ground.Holes, Ground.Caves, Ground.Quiet = {}, {}, {}, {}
+	Ground.Roads, Ground.Holes, Ground.Caves, Ground.Quiet, Ground.Ash = {}, {}, {}, {}, {}
 end
 
 -- ---------- река (зимой лёд, в пустыне сухое русло) ----------
@@ -211,15 +212,18 @@ end
 local function dug(x: number, z: number): number
 	local l = holes[cell(x, z)]
 	if not l then return 0 end
-	local s = 0
+	local s, low = 0, 16 -- low: глубже самой большой воронки не бывает
 	for _, c in l do
+		if c[4] > low then low = c[4] end
 		local dx, dz = x - c[1], z - c[2]
 		local q = sqrt(dx * dx + dz * dz) / c[3]
 		if q < 1 then s -= c[4] * (1 - q * q)
 		elseif q < 1.5 then s += c[4] * 0.8 * (q - 1) * (1.5 - q) * 4 end -- валик вокруг
 	end
-	return max(-16, min(4, s))
+	return max(-low, min(low > 16 and 9 or 4, s))
 end
+
+function Ground.pit(x: number, z: number): number return dug(x, z) end -- глубина воронки в точке, со знаком минус
 
 -- ---------- пещеры и туннели ----------
 -- Каждый кусок: ход из точки a в точку b (координаты пола), r полширины, h высота. Зал: a = b.
@@ -296,12 +300,25 @@ function Ground.dig(x: number, z: number, r: number, d: number): boolean
 	if #Ground.Holes >= Ground.MAXHOLES then return false end
 	local c = { x, z, r, d }
 	table.insert(Ground.Holes, c)
+	if r > 100 then -- ядерная воронка: вокруг гарь. d меньше нуля: воронку засыпали, гари тоже нет
+		if d > 0 then table.insert(Ground.Ash, { x, z, r })
+		else for i, a in Ground.Ash do if a[1] == x and a[2] == z then table.remove(Ground.Ash, i) break end end end
+	end
 	put(holes, x - r * 1.5, z - r * 1.5, x + r * 1.5, z + r * 1.5, c)
 	return true
 end
 
 -- чем покрыта точка: ключ из Ground.Paint. slope: на сколько стадов земля поднимается за стад
+Ground.ASH = 4.4 -- до скольких радиусов воронки тянется гарь
 function Ground.cover(x: number, z: number, h: number, slope: number): string
+	for _, a in Ground.Ash do
+		local q = sqrt((x - a[1]) ^ 2 + (z - a[2]) ^ 2) / a[3]
+		if q < Ground.ASH then
+			local n = noise(x / 90, z / 90, seed + 81) + 0.5 * noise(x / 24, z / 24, seed + 83)
+			if q < 2.7 + n * 1.2 then return q < 1.5 and n > 0.28 and "burn" or "ash" end -- сплошная гарь с рваным краем
+			if q < 3.5 + n * 1.2 then return "burn" end -- дальше голая земля языками
+		end
+	end
 	local l = holes[cell(x, z)]
 	if l and dug(x, z) < -0.8 then return "burn" end
 	if roadGap(x, z) < 0 and (h > LEVEL + 1 or abs(x - Ground.river(z)) > 130) then return "road" end

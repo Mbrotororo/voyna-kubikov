@@ -161,7 +161,7 @@ end
 -- оружия и пехотных панелей сейчас быть не должно: сидит в любой технике, стоит в зале или в ангаре
 function Gun.away(): boolean
 	local c = me.Character
-	return Gun.off == true or c ~= nil and c:GetAttribute("In") ~= nil
+	return Gun.off == true or c ~= nil and c:GetAttribute("In") ~= nil or not alive() -- погиб: ни оружия, ни плашек до возрождения
 end
 -- сел в технику: оружие убрано, кнопки и камеру ведёт MachineDrive
 function Gun.setOff(on)

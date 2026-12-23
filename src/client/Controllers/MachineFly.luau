@@ -140,6 +140,13 @@ function F.launch(m)
 	if sh.nuke then F.note("Бомба пошла, уходи") Fx.shake = math.max(Fx.shake or 0, 0.7) end
 	D.fresh()
 end
+-- волна ядерной догнала в воздухе: бросает в сторону и кренит
+function F.gust(push, roll)
+	local s = F.st
+	if not F.mac or not s then return end
+	F.gale = { t = os.clock(), push = push, roll = roll }
+	Fx.shake = math.max(Fx.shake or 0, 3)
+end
 function F.note(s) F.say = { s = s, t = os.clock() } end
 -- куда смотрит пушка самолёта: нос, но в пару градусов доворачивает к точке прицела
 function F.gunDir(m)
@@ -209,6 +216,11 @@ function F.step(m, dt)
 			end
 			if res == "land" then Fx.shake = math.max(Fx.shake or 0, 0.5) end
 			if res == "crash" then F.gone = true ev:FireServer("crash", s.cf) break end
+		end
+		local g = F.gale
+		if g then
+			local k = 1 - (os.clock() - g.t) / 1.6
+			if k <= 0 or s.ground then F.gale = nil else s.cf = (s.cf * CFrame.Angles(0, 0, g.roll * k * dt * 2)) + g.push * k * dt end
 		end
 		m.cf, m.v = s.cf, plane and s.v or s.v
 		m.vel = F.vel()

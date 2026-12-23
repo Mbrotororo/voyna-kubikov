@@ -34,10 +34,40 @@ local function build(side)
 			local low = V(math.sign(math.cos(a)) * 0.9, -13.4, 0)
 			local l = bit(V(0.05, 0.05, (top - low).Magnitude), Color3.fromRGB(214, 210, 198))
 			l.CastShadow = false
-			table.insert(q.list, { p = l, o = CFrame.lookAt((top + low) / 2, low) })
+			table.insert(q.list, { p = l, o = CFrame.lookAt((top + low) / 2, low), top = top, low = low })
 		end
 	end
 	return q
+end
+-- купол для ядерной бомбы: раскрывается над корпусом body и летит с ним, пока тот есть
+function Chute.bomb(body: BasePart, size: number, vel: () -> Vector3)
+	local q = build("red")
+	local m = Instance.new("Model") m.Name = "Купол бомбы"
+	for i, e in q.list do e.size = e.p.Size e.p.Parent = m if e.p.Color.G < 0.4 then e.p.Color = Color3.fromRGB(196, 98, 40) end end
+	m.Parent = workspace
+	local t, up, con = 0, Vector3.yAxis, nil
+	con = Run.RenderStepped:Connect(function(dt)
+		t += dt
+		if not body.Parent then con:Disconnect() m:Destroy() return end
+		local v = vel()
+		if v.Magnitude > 1 then up = up:Lerp(-v.Unit, 1 - math.exp(-3 * dt)).Unit end
+		local k = math.clamp((t - 0.5) / 1.4, 0, 1) k = k * k * (3 - 2 * k) -- сначала падает, потом купол наполняется
+		local wide, tall = size * (0.08 + 0.92 * k), size * (0.5 + 0.5 * k)
+		local side = up:Cross(Vector3.zAxis).Magnitude > 0.05 and up:Cross(Vector3.zAxis).Unit or Vector3.xAxis
+		local at = CFrame.fromMatrix(body.Position + up * (13.4 * tall + body.Size.Z * 0.45), side, up)
+		for _, e in q.list do
+			local s = Vector3.new(wide, tall, wide)
+			if e.top then -- стропа от края купола к бомбе
+				local a, b = e.top * s, e.low * s
+				e.p.Size = Vector3.new(0.09 * size, 0.09 * size, (a - b).Magnitude)
+				e.p.CFrame = at * CFrame.lookAt((a + b) / 2, b)
+			else
+				e.p.Size = e.size * Vector3.new((wide + tall) / 2, size, wide)
+				e.p.CFrame = at * (CFrame.new(e.o.Position * s) * e.o.Rotation)
+			end
+			e.p.Transparency = t < 0.5 and 1 or 0
+		end
+	end)
 end
 local function set(ch: Model)
 	local on = ch:GetAttribute("Chute")

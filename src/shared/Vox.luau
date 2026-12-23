@@ -197,6 +197,33 @@ function Vox.blast(b: Body, px: number, py: number, pz: number, r: number, seed:
 	return { n = cnt, mats = mats, x0 = x0, y0 = y0, z0 = z0, x1 = x1, y1 = y1, z1 = z1 }
 end
 
+-- снести целиком (ядерный взрыв): остаются обгорелые низы стен рваной высоты, не выше left. Дёшево: верх стирается одним махом
+function Vox.raze(b: Body, seed: number, left: number): Hit?
+	local nx, nz, v = b.nx, b.nz, b.v
+	local A = nx * nz
+	local was, now = b.n, 0
+	if was == 0 then return nil end
+	left = math.min(left, b.ny)
+	local mats: { [number]: number } = {}
+	for i = 0, math.min(A * b.ny, 60000) - 1, 7 do local m = r8(v, i) % 64 if m ~= 0 then mats[m] = (mats[m] or 0) + 1 end end -- из чего был дом
+	if A * left < buffer.len(v) then buffer.fill(v, A * left, 0) end
+	for z = 0, nz - 1 do
+		for x = 0, nx - 1 do
+			local top = left * (0.15 + 0.6 * hash(x // 5, 1, z // 5, seed) + 0.4 * hash(x, 2, z, seed))
+			local i = x + nx * z
+			for y = 0, left - 1 do
+				local m = r8(v, i)
+				if m ~= 0 then
+					if y >= top then w8(v, i, 0) else now += 1 if m < 64 then w8(v, i, m + 64) end end
+				end
+				i += A
+			end
+		end
+	end
+	b.n = now
+	return { n = was - now, mats = mats, x0 = 0, y0 = 0, z0 = 0, x1 = nx, y1 = b.ny, z1 = nz }
+end
+
 -- ---------- что держится ----------
 local mark = buffer.create(1) -- 0 не был, 1.. номер куска
 local stack = buffer.create(4)

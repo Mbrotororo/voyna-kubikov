@@ -81,11 +81,13 @@ function Go.start()
 		if not id then return "no" end
 		mine[p] = { id = id, t = os.clock() }
 		local new = Machine.All[id]
+		local late = Machine.nuke and Machine.nuke.load(new) -- ядерная одна на сторону в 10 минут
 		new.owner = p
 		Go.hangar(p, false)
 		c:PivotTo(cf * CFrame.new(-10, 4, new.c.air and -new.c.len * 0.2 or 0))
 		task.wait(0.1)
 		Machine.enter(p, id)
+		if late then task.delay(1.5, function() Machine.say(p, string.format("Ядерная через %d:%02d", late // 60, late % 60)) end) end
 		return "ok"
 	end
 	Players.PlayerRemoving:Connect(function(p)

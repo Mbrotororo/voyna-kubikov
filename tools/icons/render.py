@@ -198,7 +198,13 @@ def k_lock(): box("p", "bare", (0, -.45, 0), (2.1, 1.7, .7), None, .2, 3); tube(
 def k_rank(): [prism_z("p", "brass", [(-1.3, z), (0, z + .85), (1.3, z), (1.3, z + .42), (0, z + 1.27), (-1.3, z + .42)]) for z in (-1.35, -.6, .15)]
 def prism_z(g, p, o):
     bm = bmesh.new(); f = bm.faces.new([bm.verts.new((x, y, 0)) for x, y in o]); r = bmesh.ops.extrude_face_region(bm, geom=[f]); bmesh.ops.translate(bm, vec=(0, 0, .3), verts=[q for q in r["geom"] if isinstance(q, bmesh.types.BMVert)]); done(bm, g, p, .06, 3, 40)
-SIGNS = dict(dog=(k_dog, 4.7), lock=(k_lock, 3.7), rank=(k_rank, 3.4))
+def k_atom():  # везёт ядерную бомбу: стальной круг с красной эмалью и золотым трилистником
+    PAL.update(gold=((206, 150, 58), .3, .95, (250, 214, 132), .7)); paints(0)
+    cyl("p", "steel", (0, .1, 0), (0, .1, .2), 1.62, n=72, bevel=.05); cyl("p", "enamr", (0, .1, .16), (0, .1, .25), 1.42, n=72, bevel=.03); cyl("p", "gold", (0, .1, .2), (0, .1, .34), .27, n=40, bevel=.03)
+    for k in range(3):
+        a0 = -pi / 2 + k * 2 * pi / 3 - pi / 6; o = [(math.cos(a0 + pi / 3 * i / 14) * 1.2, .1 + math.sin(a0 + pi / 3 * i / 14) * 1.2) for i in range(15)] + [(math.cos(a0 + pi / 3 * (1 - i / 8)) * .42, .1 + math.sin(a0 + pi / 3 * (1 - i / 8)) * .42) for i in range(9)]
+        pz("gold", o, .2, .14, .03)
+SIGNS = dict(dog=(k_dog, 4.7), lock=(k_lock, 3.7), rank=(k_rank, 3.4), atom=(k_atom, 3.5))
 def sign(n): reset(); SIGNS[n][0](); full(); studio(); shot("k_" + n, (0, -.25, 1), 200, 200, SIGNS[n][1], (0, .1, 0))
 
 # ---------- модули и экипаж (на схеме машины, вид сверху) ----------

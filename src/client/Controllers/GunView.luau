@@ -200,7 +200,8 @@ function View.step(dt, C, o)
 	local scoped = g and g.scope and a > 0.93
 	View.scoped = scoped and g.scope or nil
 	local wrapAct = act and act.kind == "bandage"
-	if not g or scoped or View.hidden then
+	local man = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+	if not g or scoped or View.hidden or not man or man.Health <= 0 then
 		for _, q in View.parts do put(q.p, FAR) end
 		if arms then arm(arms.Left) arm(arms.Right) for _, p in arms.leg do put(p, FAR) end end
 		for _, p in props do put(p, FAR) end

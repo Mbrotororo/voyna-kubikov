@@ -12,6 +12,7 @@ local MW = require(script.Parent.MachineWorld)
 local D = require(script.Parent.MachineDrive)
 local Ray = require(script.Parent.GunRay)
 local Radar = require(script.Parent.MachineRadar)
+local Atom = require(script.Parent.MachineAtom)
 local Compass = { order = 74, SEE = 1200, FOOT = 300, HOLD = 3 } -- метры: до скольки видно технику и пехоту; секунды: сколько метка живёт, когда враг спрятался
 local C3, V2, U = Color3.fromRGB, Vector2.new, UDim2.fromOffset
 local MID = V2(0.5, 0.5)
@@ -101,6 +102,7 @@ function Compass.start()
 	local own = sign(dock, 12) own.Position = U(W / 2, W / 2) own.ImageColor3 = PALE own.Visible = true
 	local pool, sweep = {}, 0
 	local mates, matesAt = {}, 0
+	local signs = {}
 	Run:BindToRenderStep("compass", Enum.RenderPriority.Camera.Value + 6, function(dt)
 		local ch = me.Character
 		local on = ch ~= nil and me:GetAttribute("Side") ~= nil and not me:GetAttribute("Hangar") and not ch:GetAttribute("Hangar") and not ch:GetAttribute("Hall")
@@ -148,7 +150,20 @@ function Compass.start()
 		end
 		if os.clock() > matesAt then matesAt = os.clock() + 0.3 mates = friends() end
 		for _, e in mates do if not e.m or not e.m.dead then mark(e, BLUE, false) end end
-		for _, e in Compass.list() do mark(e, RED, true) end
+		for _, e in Compass.list() do if not e.m or not Atom.foe(e.m) then mark(e, RED, true) end end
+		-- самолёты с ядерной бомбой: знак виден с любого расстояния
+		local bombs = 0
+		for _, q in MW.All do
+			if not Atom.foe(q) then continue end
+			local dx, dz = q.cf.X - from.X, q.cf.Z - from.Z
+			local a = math.atan2(dx, -dz) - head
+			local r = NEAR + math.sqrt(math.min(math.sqrt(dx * dx + dz * dz) / Cat.M / far, 1)) * (EDGE - NEAR)
+			bombs += 1
+			local s = signs[bombs] if not s then s = Ui.img(dock, "k_atom", 0, 0, 26, 26, { AnchorPoint = MID, ZIndex = 10 }) signs[bombs] = s end
+			s.Visible = true s.Position = U(W / 2 + math.sin(a) * r, W / 2 - math.cos(a) * r)
+			local z = 26 + 3 * math.sin(os.clock() * 6) s.Size = U(z, z)
+		end
+		for i = bombs + 1, #signs do signs[i].Visible = false end
 		for i = n + 1, #pool do pool[i].Visible = false end
 	end)
 end

@@ -117,6 +117,36 @@ function MFx.belt(m, left)
 end
 function MFx.beltOff(m, left) local k = left and "L" or "R" if m.belts and m.belts[k] then m.belts[k]:Destroy() m.belts[k] = nil end end
 
+-- тяжёлая машина грохнулась о землю: пыль в стороны
+function MFx.thud(pos)
+	local p = bit(V(6, 1, 12), C3(0, 0, 0)) p.Transparency = 1 p.Position = pos p.Parent = Fx.home
+	emit(p, { Texture = SMOKE, Color = CS(C3(150, 134, 108)), Size = seq(0, 4, 1, 16), Transparency = seq(0, 0.45, 1, 1), Lifetime = NR(1.2, 2.6), Speed = NR(8, 26), SpreadAngle = Vector2.new(85, 85), Drag = 2 }):Emit(26)
+	Debris:AddItem(p, 4)
+end
+-- ствол вырвало из башни: у машины его нет, рядом летит и падает его копия
+function MFx.gunOff(m, gone, quiet)
+	if not gone then for _, p in m.gunOff or {} do p.Transparency = 0 p.CastShadow = true end m.gunOff = nil return end
+	if m.gunOff then return end
+	m.gunOff = {}
+	local list = {}
+	for it, e in m.view.parts.gun or {} do if e.p.Transparency < 1 then table.insert(list, e.p) end end
+	-- маска остаётся в башне, вылетает всё, что впереди неё
+	table.sort(list, function(a, b) return (m.cf:PointToObjectSpace(a.Position)).Z > (m.cf:PointToObjectSpace(b.Position)).Z end)
+	local model = Instance.new("Model") model.Name = "Ствол"
+	for i, p in list do
+		if i == 1 and #list > 1 then continue end
+		table.insert(m.gunOff, p)
+		if not quiet then local c = p:Clone() c.Anchored = false c.CanCollide = true c.CanQuery = false c.Massless = i > 2 c.Parent = model if model.PrimaryPart then local w = Instance.new("WeldConstraint") w.Part0, w.Part1 = model.PrimaryPart, c w.Parent = c else model.PrimaryPart = c end end
+		p.Transparency = 1 p.CastShadow = false
+	end
+	local c = model.PrimaryPart
+	if quiet or not c then return end
+	model.Parent = Fx.home
+	c.AssemblyLinearVelocity = V(math.random(-22, 22), 42 + math.random() * 22, math.random(-22, 22))
+	c.AssemblyAngularVelocity = V(math.random(-5, 5), math.random(-4, 4), math.random(-5, 5))
+	Debris:AddItem(model, 25)
+	Fx.boom(c.Position, 2)
+end
 function MFx.fire(m, on)
 	if m.flame then for _, e in m.flame do e.Enabled = false Debris:AddItem(e.Parent, 4) end m.flame = nil end
 	if not on then return end

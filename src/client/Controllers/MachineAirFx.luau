@@ -87,6 +87,7 @@ function A.launch(m, g, s, from, dir, seed, vel, tg, seq_, onHit, skip)
 		b.guide = function(q, dt) return Air.chute(q.vel, dt) end
 		b.fuse = function(q, d) return q.pos.Y + d.Y < Ground.height(q.pos.X, q.pos.Z) + Air.LOW end
 		b.onHit = nil b.mine = false -- взрыв считает сервер
+		require(script.Parent.MachineChute).bomb(b.body, sh.tsar and 2.6 or 1.5, function() return b.vel end)
 	elseif sh.bomb then
 		b.vel, b.drop, b.life = vel - V(0, 4, 0), Air.DROP, 24
 		if sh.seek == "beam" then b.guide = function(q, dt)

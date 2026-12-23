@@ -188,6 +188,32 @@ function World.heap(at: Vector3, p: Vox.Piece, nid: number): (Vox.Body, Vector3)
 	return heap, Vector3.new(x, math.floor(Ground.height(x + heap.nx / 2, z + heap.nz / 2)), z)
 end
 
+-- дом в эпицентре ядерного взрыва: одним махом до обгорелого фундамента, без десятков взрывов и обвалов
+function World.raze(id: number, left: number) -- left: сколько стадов стены остаётся, 0: ничего (дом провалился в воронку)
+	local o = objs[id]
+	if not o then return end
+	local b, seed = body(o), math.random(1, 1000000)
+	if not Vox.raze(b, seed, left) then return end
+	o.changed = true
+	send({ 0, "z", id, seed, left })
+	if b.n == 0 then drop(id) end
+end
+
+-- большая воронка (ядерная бомба). d < 0: засыпать такую же обратно
+function World.crater(x: number, z: number, r: number, d: number)
+	if Ground.dig(x, z, r, d) then send({ 0, "h", x, z, r, d }) end
+end
+-- лес в кольце от r0 до r1 вокруг точки ложится весь или частью (share). few: сколько стволов падает на глазах, остальные просто исчезают
+function World.level(pos: Vector3, r0: number, r1: number, share: number, few: number)
+	local keys = {}
+	Props.each(pos.X - r1, pos.Z - r1, pos.X + r1, pos.Z + r1, function(p)
+		local d = math.sqrt((p.x - pos.X) ^ 2 + (p.z - pos.Z) ^ 2)
+		if d >= r0 and d < r1 and (share >= 1 or math.random() < share) then table.insert(keys, p.key) end
+	end)
+	for _, k in keys do Props.Broken[k] = true treeHurt[k] = nil end
+	for i = 1, #keys, 300 do send({ 0, "t", table.move(keys, i, math.min(i + 299, #keys), 1, {}), pos, 9, few }) end
+end
+
 -- деревья и камни рядом со взрывом
 function World.uproot(pos: Vector3, r: number): number
 	local reach = r * 1.7 + 3

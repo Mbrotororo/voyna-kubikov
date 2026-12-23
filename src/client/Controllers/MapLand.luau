@@ -118,6 +118,12 @@ local function copse(mix: string, k: number, var: number): Card?
 	end
 	return card(key, list)
 end
+-- выжженные ядерной бомбой круги: дальних рощ там больше нет
+local burnt: { { number } } = {}
+local function bald(x: number, z: number): boolean
+	for _, b in burnt do if (x - b[1]) ^ 2 + (z - b[2]) ^ 2 < b[3] ^ 2 then return true end end
+	return false
+end
 local function woods(t: Tile, f: Instance)
 	local x0, z0, s = t.x, t.z, t.s
 	local cell = Props.CELL
@@ -146,7 +152,7 @@ local function woods(t: Tile, f: Instance)
 			breathe()
 			if x < x0 or z < z0 or x >= x0 + s or z >= z0 + s then continue end
 			local h1, h2 = Vox.hash(ix, 31, iz, 7), Vox.hash(ix, 32, iz, 7)
-			if h1 > Props.density(x, z) * 1.25 or not Ground.free(x, z, step * 0.42) then continue end
+			if h1 > Props.density(x, z) * 1.25 or bald(x, z) or not Ground.free(x, z, step * 0.42) then continue end
 			local mix = Props.mix(x, z)
 			if not mix then continue end
 			local y = Ground.height(x, z)
@@ -160,7 +166,7 @@ end
 
 -- ---------- настоящий рельеф: квадрат 256 на 256, полосами ----------
 local STEP = 4
-local function voxels(x0: number, z0: number, nx: number, nz: number): (number, number)
+local function voxels(x0: number, z0: number, nx: number, nz: number, over: number?): (number, number)
 	local hs, mats = table.create(nx * nz), table.create(nx * nz)
 	local lo, hi = math.huge, -math.huge
 	local paint = Ground.Paint[Ground.kind]
@@ -188,7 +194,7 @@ local function voxels(x0: number, z0: number, nx: number, nz: number): (number, 
 			lo = math.min(lo, c.ay - 6, c.ay + c.dy - 6)
 		end
 	end
-	lo, hi = floor((lo - 14) / STEP) * STEP, math.ceil((hi + 18) / STEP) * STEP
+	lo, hi = floor((lo - 14) / STEP) * STEP, math.ceil((hi + 18 + (over or 0)) / STEP) * STEP -- over: на сколько выше была земля до большой воронки
 	local wall = Ground.kind == "desert" and Enum.Material.Sandstone or Enum.Material.Rock
 	local bed = Ground.kind == "desert" and Enum.Material.Ground or Ground.kind == "winter" and Enum.Material.Slate or Enum.Material.Mud
 	local ny = (hi - lo) / STEP
@@ -400,7 +406,14 @@ local function choose(eye: Vector3, out: { [string]: any })
 		local dx, dz = math.max(x - eye.X, 0, eye.X - x - s), math.max(z - eye.Z, 0, eye.Z - z - s)
 		local dy = math.max(high - 160, 0) -- с самолёта мелкие квадраты не нужны
 		local d = sqrt(dx * dx + dz * dz + dy * dy)
-		if s > LOW and d < s * SPLIT then
+		local split = d < s * SPLIT
+		if not split and s > LOW and d < 6000 then -- ядерную воронку видно издалека: там квадраты мельче
+			for _, a in Ground.Ash do
+				local r = a[3] * (s > 512 and Ground.ASH or 1.8)
+				if x < a[1] + r and a[1] - r < x + s and z < a[2] + r and a[2] - r < z + s then split = true break end
+			end
+		end
+		if s > LOW and split then
 			local h = s / 2
 			go(x, z, h) go(x + h, z, h) go(x, z + h, h) go(x + h, z + h, h)
 			return
@@ -411,6 +424,7 @@ local function choose(eye: Vector3, out: { [string]: any })
 	for i = -5, 4 do for j = -5, 4 do go(i * TOP, j * TOP, TOP) end end
 end
 
+local again = false -- построить квадраты заново, даже если игрок стоит на месте
 local function hits(a: Tile, x: number, z: number, s: number): boolean
 	return a.x < x + s and x < a.x + a.s and a.z < z + s and z < a.z + a.s
 end
@@ -526,8 +540,8 @@ local function update()
 		show(t)
 		breathe()
 		-- убрать старые квадраты, вместо которых всё уже построено
-		for key, o in tiles do
-			if need[key] or not hits(o, t.x, t.z, t.s) then continue end
+		for key, o in table.clone(tiles) do
+			if tiles[key] ~= o or need[key] or not hits(o, t.x, t.z, t.s) then continue end
 			local ok = true
 			for k2, n in need do
 				if hits(o, n[1], n[2], n[3]) and not (tiles[k2] and tiles[k2].ready) then ok = false break end
@@ -543,7 +557,7 @@ local function update()
 		if (workspace.CurrentCamera.CFrame.Position - at).Magnitude > 260 then return end
 	end
 	-- лишнее, что осталось от прошлого выбора
-	for key, o in tiles do if not need[key] then tiles[key] = nil clear(o) breathe() end end
+	for key, o in table.clone(tiles) do if not need[key] and tiles[key] == o then tiles[key] = nil clear(o) breathe() end end
 end
 
 -- ---------- трава, папоротник, кусты, пни рядом с игроком ----------
@@ -587,6 +601,7 @@ local function patch(px: number, pz: number)
 			if y < Ground.LEVEL + 2 or slope > 1.1 then continue end
 			local up = V(-dx, 1, -dz).Unit
 			local cover = Ground.cover(x, z, y, slope)
+			if cover == "ash" then if q < 0.16 then thing(kind == "desert" and "redrock" or "rock", x, y, z, 0.08 + e * 0.14, a) end continue end -- на гари только камни
 			local bald = cover == "bare" or cover == "gravel" or cover == "rock" or cover == "burn"
 			local lush = math.noise(x / 74, z / 74, 8.8)
 			if bald then -- проплешина: камни, хворост, редкие сухие кустики
@@ -654,12 +669,54 @@ local function mow(x: number, z: number, r: number)
 end
 
 -- земля изменилась (воронка): поправить рельеф и снять полосу дороги
-function Land.dug(x: number, z: number, r: number)
+-- ядерная волна: дальние рощи в круге пропадают сразу
+function Land.burn(x: number, z: number, r: number)
+	table.insert(burnt, { x, z, r })
+	for _, t in tiles do
+		if t.s <= 512 or not t.folder or not hits(t, x - r, z - r, r * 2) then continue end
+		for _, m in t.folder:GetChildren() do
+			if m:IsA("MeshPart") and not table.find(t.meshes, m) and (m.Position.X - x) ^ 2 + (m.Position.Z - z) ^ 2 < r * r then m:Destroy() end
+		end
+	end
+end
+-- большая воронка: рельеф рядом переписывается полосами, дальние квадраты строятся заново
+local function pit(x: number, z: number, r: number)
+	for key, t in table.clone(tiles) do
+		if not hits(t, x - r, z - r, r * 2) then continue end
+		if not t.fine or not t.ready then
+			if t.ready and tiles[key] == t then tiles[key] = nil tiles[key .. "*" .. os.clock()] = t end -- старый квадрат стоит, пока не готов новый
+			continue
+		end
+		local x0, z0 = math.max(t.x, floor((x - r) / STEP) * STEP), math.max(t.z, floor((z - r) / STEP) * STEP)
+		local x1, z1 = math.min(t.x + t.s, math.ceil((x + r) / STEP) * STEP), math.min(t.z + t.s, math.ceil((z + r) / STEP) * STEP)
+		for a = x0, x1 - STEP, STEP * 8 do
+			for b = z0, z1 - STEP, STEP * 16 do
+				if tiles[key] ~= t then break end
+				local lo, hi = voxels(a, b, math.min(8, (x1 - a) / STEP), math.min(16, (z1 - b) / STEP), 60)
+				t.lo, t.hi = math.min(t.lo, lo), math.max(t.hi, hi)
+				breathe()
+			end
+		end
+	end
+	again = true
+end
+local buried: { any } = {} -- дороги, пропавшие в большой воронке: вернутся, когда её засыплют
+function Land.dug(x: number, z: number, r: number, filled: boolean?)
 	mow(x, z, r)
 	for i = #strips, 1, -1 do
 		local s = strips[i]
-		if math.abs(s[2] - x) < r + 20 and math.abs(s[3] - z) < r + 20 then s[1]:Destroy() table.remove(strips, i) end
+		if not filled and math.abs(s[2] - x) < r + 20 and math.abs(s[3] - z) < r + 20 then
+			if r > 90 then s[1].Parent = nil table.insert(buried, { s, x, z }) else s[1]:Destroy() end
+			table.remove(strips, i)
+		end
 	end
+	if filled then
+		for i = #buried, 1, -1 do
+			local q = buried[i]
+			if q[2] == x and q[3] == z then q[1][1].Parent = home table.insert(strips, q[1]) table.remove(buried, i) end
+		end
+	end
+	if r > 90 then mow(x, z, r * 2) task.spawn(pit, x, z, r / 1.5 * Ground.ASH) return end -- вместе с гарью вокруг
 	for _, t in tiles do
 		if not t.fine or not t.ready or not hits(t, x - r, z - r, r * 2) then continue end
 		local x0 = math.max(t.x, floor((x - r) / STEP) * STEP)
@@ -747,7 +804,8 @@ function Land.start()
 		end)
 		while true do
 			local p = workspace.CurrentCamera.CFrame.Position
-			if (p - last).Magnitude > 24 then
+			if again or (p - last).Magnitude > 24 then
+				again = false
 				if (p - last).Magnitude > 600 then BUDGET = calm * 2.6 end -- игрока перенесли (вход в бой, возрождение): земля нужна сразу
 				last = p
 				local ok, e = pcall(update)
