@@ -68,6 +68,7 @@ function Hud.start()
 	-- низ по центру: снаряды, зарядка, строка с местом
 	local mid = Ui.dock(gui, 0.5, 1, 0, -14, 660, 176)
 	local rBar, setReload = Ui.bar(mid, 165, 48, 330, 24)
+	local rText = Ui.text(mid, "", 165, 22, 330, 24, { max = 20, low = true, z = 3 }) -- полоска видна только во время зарядки, над ней сколько осталось
 	local slots = {}
 	-- подсказка с кнопками: мелко над схемой слева, гаснет через несколько секунд после посадки
 	local left = Ui.touch and Ui.dock(gui, 0, 0, 14, 62, 284, 298) or Ui.dock(gui, 0, 1, 14, -14, 284, 298)
@@ -310,8 +311,10 @@ function Hud.start()
 		acc = 0
 		role.Visible = #live == 0 and os.clock() - roleAt < 7
 		local w = m.c.guns[1]
-		rBar.Visible = D.hold == "main" and not w.mg and not m.c.air
-		if rBar.Visible then local v = D.reload and math.clamp((os.clock() - D.reload.t) / D.reload.T, 0, 1) or 1 setReload(v, v >= 1 and C.green or C.amber) end
+		local left = D.reload and D.reload.t + D.reload.T - os.clock() or 0
+		rBar.Visible = left > 0 and D.hold == "main" and not w.mg and not m.c.air
+		rText.Visible = rBar.Visible
+		if rBar.Visible then setReload(1 - left / D.reload.T, C.amber) rText.Text = string.format("Зарядка %.1f с", left):gsub("%.", ",") end
 		speed.Text = math.floor(math.abs(m.v) * (m.c.air and Air.KMH or 1) + 0.5) .. " км/ч"
 		if m.c.air and Fly.mac == m then speed.Text = "" end
 		if opt.Visible then local d = D.aim and (D.aim - cam.CFrame.Position).Magnitude or 1e5 meter.Text = d < 7500 and math.floor(d / 3.57 + 0.5) .. " м" or ""
