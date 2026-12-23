@@ -44,6 +44,7 @@ local THROW: { Up } = {
 local TOOL: { Up } = { { id = "quick", name = "Сноровка", text = "работает быстрее", k = -6 } }
 
 function Ups.list(id: string): { Up }
+	if Cat.By[id] and Cat.By[id].once then return {} end
 	if Cat.By[id] then return Cat.By[id].air and AIR or MACHINE end
 	local g = Guns.By[id]
 	if not g then return {} end

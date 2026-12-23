@@ -6,7 +6,7 @@ local Goods = {
 	sight = { name = "Свой прицел", price = 19, pass = 0 },
 	By = {} :: { [string]: any },
 }
-export type Item = { id: string, kind: string, price: number, rank: number, rb: number, product: number, n: number? }
+export type Item = { id: string, kind: string, price: number, rank: number, rb: number, product: number, n: number?, once: boolean? } -- once: разовая вещь только за робуксы (price = -1)
 
 -- звания: сколько опыта нужно
 Goods.Ranks = {
@@ -32,6 +32,8 @@ add("machine", "t90m", 8, 90000, 399) add("machine", "m1a2", 8, 95000, 399) add(
 for _, q in { { "uh60", 5, 45000, 199 }, { "mig21", 5, 40000, 199 }, { "mig23", 6, 55000, 249 }, { "su17", 6, 55000, 249 }, { "mig27", 6, 60000, 249 }, { "su25", 7, 75000, 299 }, { "f4", 7, 80000, 349 }, { "mi24", 7, 90000, 349 },
 	{ "su24", 8, 95000, 349 }, { "mig25", 8, 100000, 399 }, { "ah64", 8, 110000, 399 }, { "mig29", 9, 130000, 449 }, { "mig31", 9, 140000, 449 }, { "su27", 10, 170000, 499 }, { "su33", 10, 180000, 499 }, { "su30", 11, 210000, 549 },
 	{ "su34", 11, 215000, 549 }, { "mig35", 11, 220000, 549 }, { "su35", 12, 270000, 699 }, { "su57", 13, 350000, 899 }, { "tu160", 13, 380000, 999 }, { "b2", 14, 500000, 1499 } } do add("machine", q[1], q[2], q[3], q[4]) end
+-- 3М с ядерной бомбой: 299 робуксов за один вылет, за жетоны не продаётся
+add("machine", "m3", 1, -1, 299) Goods.By.m3.once = true
 -- оружие
 for _, id in { "ak74m", "pm", "rpg7", "rgd5", "m18", "hammer", "wrench", "medkit", "bandage" } do add("gun", id, 1, 0, 0) end
 add("gun", "m9", 1, 1500, 19) add("gun", "pp19", 2, 3000, 29) add("gun", "molotov", 2, 4000, 29) add("gun", "shotgun", 2, 5000, 39) add("gun", "m4", 2, 6000, 49)

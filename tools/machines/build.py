@@ -36,6 +36,15 @@ if "icon" in A:                                                                 
     ico("v_" + kind, (-1, -1.15, .42) if air else (-1, -1.05, .5), 640, 360)
     if air: s_, mid = ico("h_" + kind, (0, 0, 1), 512, 512); import json; f = ICO + "/top.json"; J = json.load(open(f)) if os.path.exists(f) else {}; J[kind] = [round(s_ * .357, 3), round(-mid.x * .357, 3), round(mid.y * .357, 3)]; json.dump(J, open(f, "w"), indent=0, sort_keys=True)
     print("ИКОНКИ", kind)
+if "arms" in A[1:]:                                                                  # иконки подвесок: arms arms. a_<имя>, носом вправо
+    shade(); link("PR"); gpu(48); studio(1.25); sc.render.film_transparent = True; only = [q for q in A[2:]]
+    for g in sorted(q for q in O if q.startswith("arm_")):
+        if only and g[4:] not in only: continue
+        for q, o in O.items(): o.hide_render = q != g
+        pts = np.array([O[g].matrix_world @ v.co for v in O[g].data.vertices]); d = V((-1, -.42, .3)).normalized(); q = (-d).to_track_quat("-Z", "Y"); r_, u_ = q @ V((1, 0, 0)), q @ V((0, 1, 0)); P2 = np.stack([pts @ np.array(r_), pts @ np.array(u_)], 1); a, b_ = P2.min(0), P2.max(0); c_ = V(pts.mean(0)); mid = c_ + V(r_) * float((a[0] + b_[0]) / 2 - c_.dot(r_)) + V(u_) * float((a[1] + b_[1]) / 2 - c_.dot(u_))
+        cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = "ORTHO"; cam.data.ortho_scale = max(b_[0] - a[0], (b_[1] - a[1]) * 2) * 1.04; cam.data.clip_end = 3000; cam.location = mid + d * 900; cam.rotation_euler = q.to_euler()
+        sc.render.resolution_x, sc.render.resolution_y = 384, 192; sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"; sc.render.filepath = ROOT + "/art/icons/hud/a_%s.png" % g[4:]; bpy.ops.render.render(write_still=True)
+    print("ИКОНКИ подвесок")
 if "bake" in A:
     if PLACE:                                                                       # авиация: листы по границе кусков, карты легче
         Q = GROUPS["hull"]; zc = Q["cuts"]["z"]; Q["sheet"] = sorted({min(zc, key=lambda v: abs(v - s)) for s in Q["sheet"]}); MAPS = dict(r=512)

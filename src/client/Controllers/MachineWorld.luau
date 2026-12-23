@@ -8,12 +8,14 @@ local Ground = require(RS.Shared.Ground)
 local View = require(script.Parent.MachineView)
 local Fx = require(script.Parent.GunFx)
 local MFx = require(script.Parent.MachineFx)
+local A = require(script.Parent.MachineAirFx)
 -- mine: машину веду я (место считает MachineDrive), own: я внутри, hold: чем кручу (main или mg), ownGun: мои стволы
 local MW = { order = 52, All = {}, mine = nil, own = nil, hold = nil, ownGun = {}, onEvent = nil }
 local V = Vector3.new
 local cam = workspace.CurrentCamera
 local All = MW.All
 local home
+A.all = All
 
 local function own(spec) -- у каждой машины своя сетка кубиков: в ней появляются дыры
 	local s = table.clone(spec) s.parts = {}
@@ -40,12 +42,24 @@ local function add(d)
 		p.Anchored = true p.Transparency = 1 p.CanQuery = false p.CanTouch = false p.CastShadow = false
 		local top = pt.name == "hull" and (spec.art and c.kind ~= "tank" and 19 or 13.5) or pt.b.ny * 0.55 -- высота коробки
 		local low = pt.name == "hull" and spec.art and -pt.at.Y or 0
+		if c.air then -- авиация: коробка только вокруг фюзеляжа, под крылом можно ходить
+			local h = c.kind == "heli" and 9 or c.big and 9 or 4
+			p.Size = V(c.kind == "heli" and 7 or c.big and 9 or 3.4, h, c.len * (c.kind == "heli" and 0.5 or 0.86))
+			p.Parent = home
+			m.box[i] = { p = p, name = pt.name, at = CFrame.new(0, c.kind == "heli" and 5.4 or c.mid, 0) }
+			continue
+		end
 		p.Size = V(pt.b.nx * 0.86, top, pt.b.nz * (pt.name == "hull" and 0.88 or 0.6)) * spec.cell
 		p.Parent = home
 		m.box[i] = { p = p, name = pt.name, at = CFrame.new((pt.at + V(pt.b.nx / 2, low + top / 2, pt.b.nz / 2) - pt.pivot) * spec.cell) }
 	end
 	All[d.id] = m
+	m.fl = d.fl
 	MW.place(m)
+	if c.air then
+		for _, q in { "wingL", "wingR", "tail", "rotor", "trotor" } do if (m.mods[q] or 1) <= 0 then A.lose(m, q, true, true) end end
+		A.hang(m)
+	end
 	for _, r in d.marks or {} do View.hit(v, r[3], (Mech.bases(spec, m)[r[3]]) * r[4], Mech.bases(spec, m)[r[3]]:VectorToWorldSpace(r[5]), r[6], r[7], r[8]) end
 	for _, q in { "trackL", "trackR" } do if (m.mods[q] or 1) <= 0 then MW.track(m, q == "trackL", true) end end
 	if d.dead then MFx.wreck(m, d.dead, 1, true) m.dead = d.dead end
@@ -138,18 +152,31 @@ function E.track(id, left, gone, at)
 	MW.track(m, left, gone)
 	if gone then MFx.belt(m, left) Fx.armor(at, V(0, 1, 0), V(0, -1, 0), true) else MFx.beltOff(m, left) end
 end
-function E.dead(id, how, seed) local m = All[id] if m then m.dead = how MFx.fire(m, false) MFx.wreck(m, how, seed, false) end end
+function E.dead(id, how, seed, vel)
+	local m = All[id] if not m then return end
+	m.dead = how MFx.fire(m, false) MFx.wreck(m, how, seed, false)
+	if m.c.air then if vel then A.fall(m, vel) elseif how == "crash" then A.ground(m, m.to.cf.Position) MW.place(m) end end
+end
+function E.crash(id, p) local m = All[id] if m then A.ground(m, p) MW.place(m) end end
+function E.lose(id, part, gone) local m = All[id] if m then A.lose(m, part, gone) end end
+function E.flare(id, n) local m = All[id] if m then m.fl = n A.flare(m) end end
+function E.decoy(seed, p) A.decoy(seed, p) end
+function E.siren(at, side, t) if MW.onSiren then MW.onSiren(t) end end
+function E.nuke(at, side) require(script.Parent.MachineNuke).blow(at) end
+function E.load(id, ammo, fl) local m = All[id] if not m then return end m.ammo = ammo m.fl = fl A.hang(m) if MW.onEvent then MW.onEvent("ammo", id, ammo) end end
 function E.fire(id, on) local m = All[id] if m then m.onFire = on MFx.fire(m, on) end end
-function E.shot(id, g, s, from, dir, seed)
+function E.shot(id, g, s, from, dir, seed, vel, tg)
 	local m = All[id] if not m or MW.own == m and MW.ownGun[g] then return end
-	MW.shot(m, g, s, from, dir, seed, nil, nil)
+	MW.shot(m, g, s, from, dir, seed, nil, nil, vel, tg)
+	if m.c.guns[g].hang and m.ammo and m.ammo[g] then m.ammo[g][s] = math.max((m.ammo[g][s] or 0) - 1, 0) A.hang(m) end
 end
 -- выстрел виден всем: снаряд, огонь, пыль, откат
-function MW.shot(m, g, s, from, dir, seed, seq, onHit)
+function MW.shot(m, g, s, from, dir, seed, seq, onHit, vel, tg)
 	local w = m.c.guns[g]
+	if w.hang then return A.launch(m, g, s, from, dir, seed, vel, tg, seq, onHit, { Fx.home, cam, home }) end
 	local sh = w.shells[s]
 	local mz = Mech.muzzle(m.spec, MW.pose(m))
-	if w.roof then mz = Mech.roof(m.spec, MW.pose(m)) or mz elseif w.mg and not w.big then mz = mz * CFrame.new(0.9, 0.1, 6) end
+	if w.roof then mz = Mech.roof(m.spec, MW.pose(m)) or mz elseif m.c.air then mz = CFrame.lookAt(mz.Position, mz.Position + dir) elseif w.mg and not w.big then mz = mz * CFrame.new(0.9, 0.1, 6) end
 	local heavy = not w.mg
 	if g == 1 then m.back = math.max(m.back, w.back or 0) end
 	local tow = sh.kind == "atgm"
@@ -157,6 +184,7 @@ function MW.shot(m, g, s, from, dir, seed, seq, onHit)
 		tracer = heavy or w.big and (seed % 2 == 0 or sh.r > 0) or seed % 3 == 0, fat = heavy and 0.3 or w.big and 0.1 or nil, color = sh.kind == "he" and Color3.fromRGB(255, 170, 90) or sh.kind == "ap" and Color3.fromRGB(255, 236, 190) or nil }
 	Fx.shot(b)
 	if tow then Fx.backblast(mz, 7) else MFx.blast(mz, heavy and 1 or w.big and 0.32 or 0.15, heavy and Ground.height(mz.X, mz.Z)) end
+	if m.c.air then return b end
 	if w.big and seed % 2 == 0 then Fx.shell("rifle", 2, mz * CFrame.new(0.5, 0, 9), mz.RightVector * 9 + V(0, 5, 0)) end
 	return b
 end
@@ -171,6 +199,11 @@ function MW.start()
 	RS:WaitForChild("MachinePos").OnClientEvent:Connect(function(list)
 		for _, q in list do
 			local m = All[q[1]]
+			if m and m.c.air and m ~= MW.mine then -- скорость чужого самолёта: по двум последним местам
+				local dtm = os.clock() - m.to.t
+				if dtm > 0.02 and dtm < 0.6 then m.vel = (m.vel or Vector3.zero):Lerp((q[2].Position - m.to.cf.Position) / math.max(dtm, 1 / 16), 0.45) elseif dtm >= 0.6 then m.vel = Vector3.zero end
+				m.bank = (q[2].LookVector - m.to.cf.LookVector).Magnitude * 8
+			end
 			if m then m.to = { cf = q[2], yaw = q[3], pitch = q[4], myaw = q[6], mpitch = q[7], t = os.clock() } if m ~= MW.mine then m.v = q[5] end end
 		end
 	end)
@@ -191,7 +224,8 @@ function MW.start()
 		local k = 1 - math.exp(-11 * dt)
 		for _, m in All do
 			local v = m.v or 0
-			if m.spec.art and math.abs(v) > 0.3 and not m.lost then -- катки крутятся; гусеница с одной стороны стоит, если сбита
+			if m.c.air then A.step(m, dt)
+			elseif m.spec.art and math.abs(v) > 0.3 and not m.lost then -- катки крутятся; гусеница с одной стороны стоит, если сбита
 				local w = m.lastYaw and ((select(2, m.cf:ToOrientation()) - m.lastYaw + math.pi) % (2 * math.pi) - math.pi) / dt or 0
 				m.wy = (m.wy or 0) + (math.clamp(w, -2, 2) - (m.wy or 0)) * math.min(dt * 6, 1)
 				for i, s in { -1, 1 } do m.view.roll[i] += (v - s * -m.wy * 4.6) * dt end
@@ -201,13 +235,14 @@ function MW.start()
 			m.lastYaw = select(2, m.cf:ToOrientation())
 			if m.back > 0 then m.back = math.max(0, m.back - dt * (m.back > 1.5 and 14 or 9)) m.dirty = true end
 			if m == MW.mine then turn(m, m.to, k)
+			elseif m.fall then MW.place(m)
 			elseif not m.lost then
 				local to = m.to
-				local cf = to.cf + to.cf.LookVector * (m.v or 0) * math.min(os.clock() - to.t, 0.2)
+				local cf = to.cf + (m.c.air and not m.dead and m.vel or to.cf.LookVector * (m.v or 0)) * math.min(os.clock() - to.t, 0.2)
 				local dy = turn(m, to, k)
 				local d = (cf.Position - m.cf.Position).Magnitude
 				if d > 0.01 or dy > 0.002 or (cf.LookVector - m.cf.LookVector).Magnitude > 0.002 or (cf.UpVector - m.cf.UpVector).Magnitude > 0.002 then
-					m.cf = d > 60 and cf or m.cf:Lerp(cf, k)
+					m.cf = d > (m.c.air and 260 or 60) and cf or m.cf:Lerp(cf, k)
 					m.dirty = true
 				end
 				if m.dirty then m.dirty = false MW.place(m) end

@@ -89,7 +89,7 @@ function Health.start()
 				if not r or not h or h.Health <= 0 then fall[m] = nil continue end
 				local f = fall[m]
 				local y, vy = r.Position.Y, r.AssemblyLinearVelocity.Y
-				if m:GetAttribute("In") or r.Anchored or not f or math.abs(y - f.y) > 14 + math.abs(vy) * 0.2 then fall[m] = { y = y, top = y, down = false, hold = os.clock() + 0.25 } continue end
+				if m:GetAttribute("In") or m:GetAttribute("Chute") or r.Anchored or not f or math.abs(y - f.y) > 14 + math.abs(vy) * 0.2 then fall[m] = { y = y, top = y, down = false, hold = os.clock() + 0.25 } continue end
 				f.y = y
 				if vy < -14 then f.down = true f.top = math.max(f.top, y)
 				elseif f.down and vy > -5 then

@@ -25,6 +25,11 @@ function Dev.start()
 		elseif cmd == "hurt" then m.mods[x] = y m.modDirty = true
 		elseif cmd == "fix" then Machine.repair(m, x)
 		elseif cmd == "blast" then require(script.Parent.Gun).boom(id, x, 100, true)
+		elseif cmd == "launch" then -- ракета g машины id по машине x из её места
+			local to = Machine.All[x].cf.Position + Vector3.new(0, 5, 0)
+			local from = m.cf.Position + Vector3.new(0, -4, 0)
+			return Machine.shoot(m, y, 1, 0, from, (to - from).Unit, math.random(1, 1e6), m.vel or Vector3.zero, x)
+		elseif cmd == "flare" then return Machine.flare(m)
 		elseif cmd == "fire" then -- выстрел из точки x в точку y снарядом z
 			local s = z
 			local d = (y - x).Unit

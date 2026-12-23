@@ -89,8 +89,35 @@ local function busy(at: Vector3, r: number): boolean
 	end
 	return false
 end
-function Base.spot(side: string): CFrame?
+-- самолёты встают на полосу носом вдоль неё, вертолёты на площадки
+local function air(side: string, kind: string, big: boolean): CFrame?
+	local at, run = Base.At[side], Plan.run
+	if kind == "heli" then
+		for _, q in Plan.pads do local cf = at * CFrame.new(q[1], 0.2, q[2]) if not busy(cf.Position, 26) then return cf end end
+		for i = 0, 5 do local cf = at * CFrame.new((i % 2 == 0 and 1 or -1) * (240 + i // 2 * 70), 0.1, 20) if not busy(cf.Position, 26) then return cf end end
+		return nil
+	end
+	-- огромным нужен весь конец полосы: крыло шире неё в четыре раза
+	for i = 0, big and 1 or 7 do
+		local s = i % 2 == 0 and -1 or 1
+		local cf = at * CFrame.new(s * (run[3] / 2 - (big and 100 or 40) - i // 2 * 66), 0.14, run[1]) * CFrame.Angles(0, rad(-s * 90) + math.pi, 0)
+		if not busy(cf.Position, big and 120 or 34) then return cf end
+	end
+	return nil
+end
+-- стоит ли машина на своей базе или полосе: там чинят и пополняют
+function Base.home(m): boolean
+	if not Base.On or not Base.At[m.side] then return false end
+	local l = Base.At[m.side]:PointToObjectSpace(m.cf.Position)
+	return math.abs(l.X) < 200 and l.Z > -150 and l.Z < 122 or m.c.air and math.abs(l.X) < 640 and l.Z > 100 and l.Z < 180
+end
+function Base.safe(p: Vector3): boolean
+	for _, at in Base.At do local l = at:PointToObjectSpace(p) if math.abs(l.X) < 215 and l.Z > -165 and l.Z < 122 then return true end end
+	return false
+end
+function Base.spot(side: string, kind: string?, big: boolean?): CFrame?
 	if not Base.On then return nil end
+	if kind == "plane" or kind == "heli" then return air(side, kind, big == true) end
 	for _, q in Plan.spots do
 		local cf = Base.At[side] * CFrame.new(q[1], 0, q[2]) * CFrame.Angles(0, rad(q[3]), 0)
 		if not busy(cf.Position, 18) then return cf end
@@ -142,6 +169,17 @@ function Base.start()
 		local hard = Instance.new("Folder") hard.Name = "Твёрдое" hard.Parent = home
 		for _, s in SIDES do Base.At[s] = place(s) build(s, art :: Instance, home, hard) end
 		home.Parent = workspace
+		Machine.home = Base.home
+		if Machine.nuke then Machine.nuke.safe = Base.safe end
+		-- проверочная земля маленькая: добавляем поле вокруг, чтобы самолётам было где летать. У своей карты друга это не нужно
+		local g = workspace:FindFirstChild("Земля")
+		if g and g:IsA("BasePart") and not Map.Base then
+			local a = g.Size.X / 2
+			for _, q in { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
+				local p = part(home, CFrame.new(q[1] * (a + 1024), g.Position.Y, q[2] * (a + 1024)), V(q[1] == 0 and a * 2 or 2048, g.Size.Y, q[2] == 0 and a * 2 or 2048), g.Color, g.Material, true)
+				p.Name = "Поле"
+			end
+		end
 		for _, s in SIDES do garage(s) end
 	end
 	Players.PlayerAdded:Connect(join)

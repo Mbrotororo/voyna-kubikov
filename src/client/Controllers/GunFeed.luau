@@ -7,7 +7,7 @@ local Art = require(RS.Shared.HudArt) :: any
 local Ui = require(script.Parent.Ui)
 local Feed = { order = 71, MAX = 5, LIVE = 7 }
 local COL = { red = Color3.fromRGB(236, 92, 74), blue = Color3.fromRGB(104, 168, 244) }
-local WORD = { fall = "Разбился", blood = "Истёк кровью" }
+local WORD = { fall = "Разбился", blood = "Истёк кровью", nuke = "Ядерная бомба" }
 local H, SIZE = 38, 18
 
 local function wide(s: string): number

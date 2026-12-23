@@ -9,7 +9,10 @@ function Earn.start()
 	local gui = Ui.gui("Награды", 7)
 	local box = Ui.dock(gui, 0.5, 0.5, 0, 150, 420, 96)
 	local list = {}
+	local me = game:GetService("Players").LocalPlayer
 	local function row(coin, why)
+		-- в машине строки итога попадания стоят сразу под прицелом, награды уходят ниже
+		box.Position = UDim2.new(0.5, 0, 0.5, me.Character and me.Character:GetAttribute("In") and 214 or 150)
 		local f = Ui.box(box, 0, 0, 420, 30)
 		local icon = Ui.img(f, "k_dog", 118, 1, 28, 28)
 		local a = Ui.text(f, "+" .. coin, 150, 2, 66, 26, { max = 24, left = true, heavy = true, color = Ui.C.amber })

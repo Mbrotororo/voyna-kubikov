@@ -4,6 +4,8 @@ local Run = game:GetService("RunService")
 local Cat = require(RS.Shared.Catalog)
 local Ui = require(script.Parent.Ui)
 local D = require(script.Parent.MachineDrive)
+local Fly = require(script.Parent.MachineFly)
+local Air = require(RS.Shared.Air)
 local Hud = { order = 61 }
 local C, U = Ui.C, UDim2.fromOffset
 local C3 = Color3.fromRGB
@@ -13,7 +15,33 @@ local ICON = { ap = "sh_ap", he = "sh_he", heat = "sh_heat", atgm = "sh_atgm", m
 local SHORT = { ["Осколочно-фугасный"] = "Фугасный" }
 local REACH = { t90m = 21, m1a2 = 21, leo2 = 21, btr80 = 11.5, btr82 = 12.9, m1151 = 8.6, m1151t = 6.5 } -- ствол вперёд от оси башни на снимке
 local WHEELS = { btr80 = { -26, -10, 8, 24, 13.5 }, btr82 = { -26, -10, 8, 24, 13.5 }, m1151 = { -16, 16, 10.5 }, m1151t = { -16, 16, 10.5 } } -- места колёс вдоль, последнее число: вбок
-local GLYPH = { engine = { "m_engine", 32 }, fuel = { "m_fuel", 20 }, ammo = { "m_ammo", 23 }, rack = { "m_ammo", 19 }, breech = { "m_breech", 24 } }
+-- снимки авиации сверху: сторона кадра и сдвиг середины в стадах (art/icons/hud/top.json)
+local TOP = {
+	ah64 = { 64.69, 0, 6.63 },
+	b2 = { 193.03, 0, -0.18 },
+	f4 = { 71.34, 0, -1.43 },
+	m3 = { 193.97, 0, -3.39 },
+	mi24 = { 77.16, -0.66, 6.75 },
+	mig21 = { 57.73, 0, -4.11 },
+	mig23 = { 64.35, 0, -0.54 },
+	mig25 = { 86.6, 0, -2.45 },
+	mig27 = { 65.09, 0, -0.89 },
+	mig29 = { 64.08, 0, 0.05 },
+	mig31 = { 83.95, 0, -2.8 },
+	mig35 = { 64.08, 0, 0.05 },
+	su17 = { 70.86, 0, -2.38 },
+	su24 = { 88.62, 0, -3.04 },
+	su25 = { 55.89, 0, -0.36 },
+	su27 = { 85.86, 0, -2.59 },
+	su30 = { 85.86, 0, -2.59 },
+	su33 = { 84.94, 0, -3.03 },
+	su34 = { 89.35, 0, -0.89 },
+	su35 = { 85.86, 0, -2.59 },
+	su57 = { 76.12, 0, -0.89 },
+	tu160 = { 201.87, 0, 3.03 },
+	uh60 = { 73.63, 0, 8.15 },
+}
+local GLYPH = { engineL = { "m_engine", 24 }, engineR = { "m_engine", 24 }, engine = { "m_engine", 32 }, fuel = { "m_fuel", 20 }, ammo = { "m_ammo", 23 }, rack = { "m_ammo", 19 }, breech = { "m_breech", 24 } }
 
 function Hud.start()
 	local gui = Ui.gui("Техника", 6)
@@ -49,7 +77,8 @@ function Hud.start()
 		local busy = 0 for _, id in m.seats do if id ~= 0 then busy += 1 end end
 		word(Cat.seat(m.c, D.seat or 1), C.amber)
 		if not D.hold and D.seat ~= 1 then word("занято " .. busy .. " из " .. #m.seats, C.dim) end
-		key("F") word("пересесть") key("E") word("выйти")
+		if m.c.seats > 1 then key("F") word("пересесть") end
+		key("E") word(m.c.air and "выйти, в воздухе держать" or "выйти")
 	end
 	-- слева: шильдик с именем и скоростью, под ним схема
 	local left = Ui.touch and Ui.dock(gui, 0, 0, 14, 62, 284, 298) or Ui.dock(gui, 0, 1, 14, -14, 284, 298)
@@ -65,6 +94,21 @@ function Hud.start()
 	local function buildScheme(m)
 		field:ClearAllChildren() bits = {}
 		local id = m.c.id
+		turret = nil
+		if m.c.air then
+			local z = TOP[id] or { m.c.len * 1.1, 0, 0 }
+			local kf = 191 / z[1]
+			Ui.img(field, "h_" .. id, 120, 95.5, 191, 191, { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 2 })
+			for _, q in m.c.mods do
+				local g = q.crew and { "m_crew", 17 } or GLYPH[q.id]
+				local w = g and math.min(g[2], 20) or 16
+				local f = Ui.new("Frame", field, { AnchorPoint = Vector2.new(0.5, 0.5), Position = U(120 + (q.at.X * m.spec.cell - z[2]) * kf, 95.5 + (q.at.Z * m.spec.cell - z[3]) * kf), Size = U(w + 6, w + 6), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 6 })
+				Ui.new("UICorner", f, { CornerRadius = UDim.new(1, 0) })
+				if g then local ic = Ui.img(f, g[1], 0, 0, w, w, { ZIndex = 7, AnchorPoint = Vector2.new(0.5, 0.5) }) ic.Position = UDim2.fromScale(0.5, 0.5) end
+				bits[q.id] = { f }
+			end
+			return
+		end
 		local h, t = m.spec.parts[1].b, m.spec.parts[2].pivot.Z * S
 		local half = h.nz / 2 * S
 		local front = math.max(half, (REACH[id] or half) - t)
@@ -108,6 +152,7 @@ function Hud.start()
 			local b = bits[q.id]
 			if b then local c = tone(m.mods[q.id] or q.hp, q.hp) b[1].BackgroundTransparency = c and 0.12 or 1 if c then b[1].BackgroundColor3 = c end end
 		end
+		if m.c.air then return end
 		for _, id in { "trackL", "trackR" } do
 			local c = tone(m.mods[id], 100)
 			for _, w in bits[id] do if w:IsA("Frame") then w.Visible = c ~= nil if c then w.BackgroundColor3 = c end else w.ImageColor3 = c or C3(92, 94, 90) end end
@@ -118,20 +163,28 @@ function Hud.start()
 		slots = {}
 		local all = {}
 		local G = m.c.guns
-		if D.hold == "main" then
+		if m.c.air then
+			if D.hold == "main" and G[1].ammo[1] > 0 then table.insert(all, { g = 1, s = 1, sh = G[1].shells[1], key = "ЛКМ", name = G[1].name, pic = G[1].shells[1].r >= 0.9 and "sh_auto" or "sh_mg" }) end
+			if D.seat == 1 then
+				for k, g in Fly.list(m) do
+					local s = G[g].shells[1]
+					table.insert(all, { g = g, s = 1, sh = s, key = tostring(k), n = k, name = G[g].name, pic = Ui.has("a_" .. G[g].hang) and "a_" .. G[g].hang or s.bomb and "sh_he" or s.rocket and "sh_heat" or "sh_atgm" })
+				end
+			end
+		elseif D.hold == "main" then
 			for i, s in G[1].shells do table.insert(all, { g = 1, s = i, sh = s, key = tostring(i), name = #G[1].shells == 1 and G[1].name or SHORT[s.name] or s.name, pic = G[1].mg and G[1].name:find("30") and "sh_auto" or ICON[s.kind] }) end
 			if G[2] then table.insert(all, { g = 2, s = 1, sh = G[2].shells[1], key = "Пробел", name = G[2].name, pic = "sh_mg" }) end
 		elseif D.hold == "mg" and G[3] then table.insert(all, { g = 3, s = 1, sh = G[3].shells[1], key = "ЛКМ", name = G[3].name, pic = "sh_mg" }) end
-		if #all == 1 then all[1].key = "ЛКМ" end
-		local w = 126
+		if #all == 1 and not all[1].n then all[1].key = "ЛКМ" end
+		local w = math.min(126, math.floor(664 / math.max(#all, 1)) - 6)
 		local x0 = 330 - (#all * (w + 6) - 6) / 2
 		for i, q in all do
 			q.b = Ui.plate(mid, "slot", x0 + (i - 1) * (w + 6), 80, w, 96, { button = true })
-			Ui.img(q.b, q.pic, 18, 25, 90, 44, { ZIndex = 2 })
-			q.count = Ui.text(q.b, "", 60, 11, 54, 21, { max = 19, right = true, z = 3, low = true })
+			Ui.img(q.b, q.pic, 18 * w / 126, 27, w - 36 * w / 126, 40, { ZIndex = 2 })
+			q.count = Ui.text(q.b, "", w - 66, 11, 54, 21, { max = 19, right = true, z = 3, low = true })
 			Ui.text(q.b, q.name, 12, 66, w - 24, 19, { max = 15, z = 3, color = C.dim })
 			Ui.tag(q.b, q.key, 10, 10, 20, { ZIndex = 3 })
-			q.b.Activated:Connect(function() if q.g == 1 and #G[1].shells > 1 then D.pick(q.s) end end)
+			q.b.Activated:Connect(function() if q.n then D.pick(q.n) elseif q.g == 1 and #G[1].shells > 1 then D.pick(q.s) end end)
 			slots[i] = q
 		end
 	end
@@ -145,7 +198,7 @@ function Hud.start()
 		order += 1
 		local t = Ui.text(feed, text, 0, 0, 420, big and 30 or 24, { max = big and 27 or 21, color = color, heavy = big }) t.LayoutOrder = order
 		table.insert(live, t)
-		if #live > 6 then table.remove(live, 1):Destroy() end
+		if #live > 4 then table.remove(live, 1):Destroy() end
 		Ui.pop(t, 0.7)
 		task.delay(2.4, function() local i = table.find(live, t) if i then table.remove(live, i) t:Destroy() end end)
 	end
@@ -189,6 +242,7 @@ function Hud.start()
 			local n = m.ammo[q.g][q.s] or 0
 			q.count.Text = tostring(n)
 			q.count.TextColor3 = n > 0 and C.bone or C.red
+			if m.c.air then Ui.set(q.b, q.n and q.g == Fly.weapon and "slotOn" or "slot") continue end
 			Ui.set(q.b, n > 0 and q.g == 1 and q.s == D.shell and #m.c.guns[1].shells > 1 and "slotOn" or "slot")
 		end
 	end
@@ -197,7 +251,7 @@ function Hud.start()
 	local acc = 0
 	Run:BindToRenderStep("machineHud", Enum.RenderPriority.Camera.Value + 4, function(dt)
 		local m = D.mac
-		opt.Visible = m ~= nil and D.sight
+		opt.Visible = m ~= nil and D.sight and not (m.c.kind == "plane" and not (Fly.mark and m.c.guns[Fly.weapon] and m.c.guns[Fly.weapon].shells[1].bomb))
 		local fx = D.fixing
 		fix.Visible = fx ~= nil and os.clock() - fx.t < 1.4
 		if fix.Visible then ft.Text = Ui.up("Чиним: " .. (Cat.ModName[fx.id] or "")) setFix(fx.k, C.green) end
@@ -214,9 +268,10 @@ function Hud.start()
 		acc = 0
 		role.Visible = #live == 0 and (os.clock() - roleAt < 7 or not D.hold)
 		local w = m.c.guns[1]
-		rBar.Visible = D.hold == "main" and not w.mg
+		rBar.Visible = D.hold == "main" and not w.mg and not m.c.air
 		if rBar.Visible then local v = D.reload and math.clamp((os.clock() - D.reload.t) / D.reload.T, 0, 1) or 1 setReload(v, v >= 1 and C.green or C.amber) end
-		speed.Text = math.floor(math.abs(m.v) + 0.5) .. " км/ч"
+		speed.Text = math.floor(math.abs(m.v) * (m.c.air and Air.KMH or 1) + 0.5) .. " км/ч"
+		if m.c.air and Fly.mac == m then speed.Text = "" end
 		if opt.Visible then local d = D.aim and (D.aim - cam.CFrame.Position).Magnitude or 1e5 meter.Text = d < 4900 and math.floor(d / 3.57 + 0.5) .. " м" or "" end
 		for _, q in slots do if q.sh.kind == "mg" or w.mg then local n = tostring(m.ammo[q.g][q.s] or 0) if q.count.Text ~= n then q.count.Text = n end end end
 		if turret then turret.Rotation = -math.deg(m.yaw) end

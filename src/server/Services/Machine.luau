@@ -118,6 +118,7 @@ end
 local function kill(m, how: string)
 	if m.dead then return end
 	m.dead = how m.fire = false
+	if (how == "crash" or how == "left") and not m.last then m.with = "fall" end -- сам врезался
 	local vel = m.c.air and how ~= "crash" and Machine.up(m) > 5 and (m.vel or m.cf.LookVector * m.v) or nil -- сбит в воздухе: падает
 	local in_ = {}
 	for i = 1, m.c.seats do if m.seats[i] then table.insert(in_, { m.seats[i].ch, i }) end end
@@ -327,6 +328,15 @@ function crush(m)
 		end
 	end
 end
+-- ударная волна ядерной: k = 1 смерть, меньше: побито всё понемногу
+function Machine.shock(m, k: number)
+	if m.dead then return end
+	if k >= 1 then kill(m, m.c.air and Machine.up(m) > 5 and "nuke" or "ammo") return end
+	for _, q in m.c.mods do harm(m, q.id, q.hp * k * (0.5 + math.random() * 0.8)) end
+	if not m.c.air then for _, l in { true, false } do track(m, l, 100 * k * math.random()) end end
+	if math.random() < k then burn(m) end
+	if crew(m) == 0 then kill(m, "crew") end
+end
 -- мина под гусеницей
 local function mines(m)
 	for i = #Gun.mines, 1, -1 do
@@ -386,6 +396,7 @@ function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir:
 	if t < m.next[g] - math.min(step * 0.3, 0.25) then return false end
 	if w.roof then -- пулемёту на крыше всё это не мешает
 	elseif m.mods.breech and m.mods.breech <= 0 and g == 1 or m.mods.gunner and m.mods.gunner <= 0 and (m.mods.commander or 0) <= 0 then return false end
+	if sh.nuke and not (Machine.nuke and Machine.nuke.can(m)) then if m.player then Ev:FireClient(m.player, "note", "Ядерная уже была в этом бою") end return false end
 	if (from - m.cf.Position).Magnitude > (m.c.air and 70 + math.abs(m.v) * 0.4 or 36) or math.abs(dir.Magnitude - 1) > 0.02 then return false end
 	m.next[g] = math.max(m.next[g], t - step) + step
 	m.ammo[g][s] -= 1
@@ -394,6 +405,11 @@ function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir:
 		local to = tg and All[tg]
 		if not (sh.seek == "ir" or sh.seek == "rad") or not to or to.dead or to.side == m.side or (to.cf.Position - from).Magnitude > sh.reach * 1.25 then tg = nil end
 	else vel, tg = nil, nil end
+	if sh.nuke then
+		tell("shot", m.id, g, s, from, dir, seed, vel, nil)
+		Machine.nuke.drop(m, from, vel or Vector3.zero)
+		return true
+	end
 	m.shots[seq] = { t = t, from = from, dir = dir, s = sh, vel = vel, tg = tg, seed = seed }
 	if tg then table.insert(Machine.homing, { t = t, tg = tg, seed = seed, seek = sh.seek, life = sh.reach / (sh.v * M) + 2 }) end
 	tell("shot", m.id, g, s, from, dir, seed, vel, tg)
@@ -537,9 +553,10 @@ function Machine.start()
 		local to = num(mc) and All[mc] or nil
 		if to and (not vec(cell) or type(part) ~= "string" or (to.cf.Position - pos).Magnitude > (to.c.air and 130 or 40)) then to = nil end
 		if typeof(man) ~= "Instance" or not man:IsA("Model") or not CS:HasTag(man, "Man") or type(limb) ~= "string" then man = nil end
+		local gone = to and to.dead -- добивать обломки можно, но похвалы за это нет
 		local was = not to or to.dead or to.side == p.Character:GetAttribute("Side")
 		local res, info = Machine.land(q, pos, p.Character, to, part, cell and V(cell.X // 1, cell.Y // 1, cell.Z // 1), man, limb)
-		if to then
+		if to and not gone then
 			Ev:FireClient(p, "result", res, info, to.dead)
 			if not was then if to.dead then Shop.earn(p, "machine") elseif info then for _, w in info do if w ~= "era" then Shop.earn(p, "module") end end end end
 		end
@@ -628,6 +645,7 @@ function Machine.start()
 				table.insert(list, { id, m.cf, m.yaw, m.pitch, m.v, m.myaw, m.mpitch })
 			end
 			if not m.dead then swap(m, os.clock()) end
+			if m.c.air and not m.flew and m.cf.Y > 40 then m.flew = true end
 			if m.modDirty then m.modDirty = false tell("mods", id, m.mods) end
 			for i = 1, m.c.seats do local q = m.seats[i] if q and (not q.ch.Parent or q.ch.Humanoid.Health <= 0) then Machine.leave(m, q.p) end end
 			if math.abs(m.v) > 3 and not m.dead then crush(m) end
@@ -638,7 +656,7 @@ end
 -- пополнение раз в секунду: по пятой части запаса
 function Machine.supply(m)
 	local more = false
-	for i, g in m.c.guns do for j, full in g.ammo do if m.ammo[i][j] < full then more = true m.ammo[i][j] = math.min(full, m.ammo[i][j] + math.ceil(full / 5)) end end end
+	for i, g in m.c.guns do for j, full in g.ammo do if m.ammo[i][j] < full and not g.shells[j].nuke then more = true m.ammo[i][j] = math.min(full, m.ammo[i][j] + math.ceil(full / 5)) end end end
 	if m.fl and m.fl < m.c.flares then more = true m.fl = math.min(m.c.flares, m.fl + math.ceil(m.c.flares / 5)) end
 	if more then tell("load", m.id, m.ammo, m.fl) end
 	Machine.repair(m, 34)

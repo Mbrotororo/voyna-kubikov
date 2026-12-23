@@ -17,12 +17,14 @@ function Shop.owns(p: Player, id: string): boolean return Goods.free(id) or p:Ge
 local function show(p: Player, d: any)
 	p:SetAttribute("coin", d.coin) p:SetAttribute("xp", d.xp)
 	for _, id in Goods.Supply do p:SetAttribute("stock_" .. id, d.stock[id] or 0) end
+	for id, g in Goods.By do if g.once then local n = d.stock[id] or 0 p:SetAttribute("stock_" .. id, n) p:SetAttribute("own_" .. id, n > 0) end end -- разовые вылеты
 end
 local function give(p: Player, id: string)
 	local d = Profile.of(p)
 	if not d then return end
 	local g = Goods.By[id]
 	if g and g.kind == "supply" then local s = Goods.Supply[id] d.stock[s] = math.min((d.stock[s] or 0) + g.n, 999) show(p, d) return end
+	if g and g.once then d.stock[id] = (d.stock[id] or 0) + 1 show(p, d) return end
 	d.own[id] = true
 	p:SetAttribute("own_" .. id, true)
 end
@@ -58,6 +60,7 @@ function Shop.spend(p: Player, id: string): boolean
 	show(p, d)
 	return true
 end
+function Shop.use(p: Player, id: string) if Shop.spend(p, id) then if p:GetAttribute("ride") == id then p:SetAttribute("ride", nil) end task.spawn(Profile.save, p) end end
 function Shop.stock(p: Player, id: string): number local d = Profile.of(p) return d and d.stock and d.stock[id] or 0 end
 
 local function join(p: Player)
@@ -67,7 +70,7 @@ local function join(p: Player)
 	if STUDIO and not d.test then d.test = true d.coin = 300000 d.xp = 21500 d.stock = { bandage = 5, medkit = 2 } d.ix = { btr80 = 3200, ak74m = 2400, m1151 = 900 } end -- для проверки в Studio
 	for id, v in d.ix do p:SetAttribute("ix_" .. id, v) end
 	for id, v in d.up do p:SetAttribute("up_" .. id, v) end
-	for id in Goods.By do if d.own[id] or Goods.free(id) then p:SetAttribute("own_" .. id, true) end end
+	for id, g in Goods.By do if not g.once and (d.own[id] or Goods.free(id)) then p:SetAttribute("own_" .. id, true) end end
 	local g = Goods.sight
 	local has = d.own.sight == true
 	if not has and g.pass > 0 then local ok, r = pcall(function() return MP:UserOwnsGamePassAsync(p.UserId, g.pass) end) has = ok and r end

@@ -118,7 +118,7 @@ function MFx.fire(m, on)
 	if m.flame then for _, e in m.flame do e.Enabled = false Debris:AddItem(e.Parent, 4) end m.flame = nil end
 	if not on then return end
 	local nz = m.spec.parts[1].b.nz
-	local a = spotAt(m, "hull", V(0, 13, nz * 0.3) * m.spec.cell)
+	local a = spotAt(m, "hull", m.c.air and V(0, m.c.mid + 1, m.c.len * 0.16) or V(0, 13, nz * 0.3) * m.spec.cell)
 	m.flame = { emit(a, { Texture = FIRE, Color = CS(C3(255, 226, 150), C3(220, 70, 16)), Size = seq(0, 1.4, 0.5, 3.4, 1, 0.6), Transparency = seq(0, 0.2, 1, 1), Lifetime = NR(0.5, 1.1), Rate = 40, Speed = NR(4, 9), SpreadAngle = Vector2.new(26, 26), LightEmission = 0.9, LightInfluence = 0, Brightness = 3, Enabled = true }),
 		emit(a, { Texture = SMOKE, Color = CS(C3(26, 24, 22), C3(70, 66, 62)), Size = seq(0, 2, 1, 11), Transparency = seq(0, 0.3, 0.7, 0.6, 1, 1), Lifetime = NR(2.5, 5), Rate = 14, Speed = NR(7, 13), Acceleration = V(1, 3, 0), RotSpeed = NR(-20, 20), Enabled = true }) }
 	local l = Instance.new("PointLight") l.Color = C3(255, 150, 60) l.Range = 26 l.Brightness = 2.5 l.Parent = a
@@ -127,13 +127,13 @@ end
 -- гибель: копоть, столб дыма; если рванула боеукладка, башня улетает
 function MFx.wreck(m, how, seed, quiet)
 	for _, list in m.view.parts do for _, e in list do if e.p:FindFirstChildOfClass("SurfaceAppearance") then e.p:FindFirstChildOfClass("SurfaceAppearance").Color = C3(58, 52, 48) elseif e.p.Transparency < 1 then e.p.Color = e.p.Color:Lerp(C3(22, 20, 19), 0.72) e.p.Reflectance = 0 if e.p.Material == Enum.Material.Neon or e.p.Material == Enum.Material.Glass then e.p.Material = Enum.Material.SmoothPlastic end end end end
-	local a = spotAt(m, "hull", V(0, 14, 2) * m.spec.cell)
+	local a = spotAt(m, "hull", m.c.air and V(0, m.c.mid + 1, 2) or V(0, 14, 2) * m.spec.cell)
 	emit(a, { Texture = SMOKE, Color = CS(C3(20, 18, 17), C3(64, 60, 56)), Size = seq(0, 3, 0.4, 11, 1, 22), Transparency = seq(0, 0.2, 0.6, 0.5, 1, 1), Lifetime = NR(5, 9), Rate = 9, Speed = NR(9, 15), Acceleration = V(1.6, 1.5, 0), RotSpeed = NR(-14, 14), Enabled = true })
 	emit(a, { Texture = FIRE, Color = CS(C3(255, 220, 140), C3(210, 64, 14)), Size = seq(0, 2, 0.5, 4.5, 1, 1), Transparency = seq(0, 0.2, 1, 1), Lifetime = NR(0.5, 1.2), Rate = 30, Speed = NR(4, 11), SpreadAngle = Vector2.new(30, 30), LightEmission = 0.9, LightInfluence = 0, Brightness = 3, Enabled = true })
 	if quiet then return end
 	local top = (m.cf * CFrame.new(0, 5, 0)).Position
 	Fx.boom(top, how == "ammo" and 9 or 4) MFx.chips(top, V(0, 1, 0), 40, m.c)
-	if how == "ammo" then
+	if how == "ammo" and not m.c.air then
 		local r = Random.new(seed)
 		local b = Mech.bases(m.spec, { cf = m.cf, yaw = m.yaw, pitch = m.pitch })
 		m.lost = { cf = b.turret, gun = b.turret:Inverse() * b.gun, mg = b.mg and b.turret:Inverse() * b.mg, v = V(r:NextNumber(-9, 9), r:NextNumber(34, 48), r:NextNumber(-9, 9)), w = V(r:NextNumber(-2.5, 2.5), r:NextNumber(-2, 2), r:NextNumber(-2.5, 2.5)), t = 0 }
@@ -147,7 +147,7 @@ end
 function MFx.step(m, dt)
 	-- пыль из-под гусениц
 	local v = math.abs(m.v or 0)
-	if v > 5 and not m.dead and not m.dust then
+	if v > 5 and not m.dead and not m.dust and not m.c.air then
 		m.dust = {}
 		for _, sx in { -1, 1 } do
 			local b = m.spec.parts[1].b

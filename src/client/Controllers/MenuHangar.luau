@@ -295,12 +295,12 @@ function Menu.start()
 	local roll = Ui.new("ScrollingFrame", belt, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5, ScrollBarImageColor3 = C.amber, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.new(), ElasticBehavior = Enum.ElasticBehavior.Never })
 	local cells = {}
 
-	local function money(id) local g = Goods.By[id] return g.price > 0 and Goods.num(g.price) or "" end
+	local function money(id) local g = Goods.By[id] return g.price > 0 and Goods.num(g.price) or g.once and g.rb .. " " .. utf8.char(0xE002) or "" end
 	local function cellState(id, q)
 		local own = Goods.By[id].kind ~= "supply" and owned(id)
 		local far = not own and rank() < Goods.By[id].rank
 		q.lock.Visible = far
-		q.cost.Text = own and "" or money(id) q.coin.Visible = not own
+		q.cost.Text = own and "" or money(id) q.coin.Visible = not own and not Goods.By[id].once
 		q.name.Position = UDim2.fromOffset(16, own and 72 or 63)
 		q.pic.ImageColor3 = own and C.white or far and C3(120, 122, 118) or C3(205, 205, 200)
 		Ui.set(q.f, id == Menu.id and "slotwOn" or "slotw")
@@ -336,23 +336,25 @@ function Menu.start()
 		end
 		local own = g.kind ~= "supply" and owned(id)
 		local far = rank() < g.rank
-		coin.Visible, price.Visible = not own, not own
+		coin.Visible, price.Visible = not own and not g.once, not own or g.once == true
 		price.Text = money(id)
+		price.Position = UDim2.fromOffset(g.once and 48 or 84, 282)
 		lock.Visible = not own and far
-		need.Text = own and Ui.up("Есть у тебя") or far and Ui.up(Goods.Ranks[g.rank][2]) or ""
+		need.Text = g.once and Ui.up(own and "Вылетов: " .. (me:GetAttribute("stock_" .. id) or 0) or "За один вылет") or own and Ui.up("Есть у тебя") or far and Ui.up(Goods.Ranks[g.rank][2]) or ""
 		need.TextColor3 = own and C.green or C.red
 		local main = ""
 		if own then
 			if g.kind == "machine" then main = not inHall() and "Выехать" or me:GetAttribute("ride") == id and "Взято в бой" or "Взять в бой"
 			elseif g.kind == "suit" then local w = me:GetAttribute("suit") == suit(id).id .. ":" .. kind(id) main = w and "Надето" or "Надеть" wearOn = w
 			else main = "Клавиша " .. Guns.By[id].slot end
+		elseif g.once then main = "Нет вылетов"
 		else main = far and "Нужно звание" or (me:GetAttribute("coin") or 0) < g.price and "Не хватает " .. Goods.num(g.price - (me:GetAttribute("coin") or 0)) or "Купить" end
 		if note and os.clock() < noteT then main = note end
 		buyT.Text = Ui.up(main)
 		local can = own and (g.kind == "machine" and main ~= "Взято в бой" or g.kind == "suit" and not wearOn) or not own and main == "Купить"
 		buySet(can)
-		rbB.Visible = not own and g.rb > 0 and (g.product > 0 or STUDIO)
-		rbT.Text = Ui.up("Сразу за ") .. g.rb .. " " .. utf8.char(0xE002)
+		rbB.Visible = (not own or g.once == true) and g.rb > 0 and (g.product > 0 or STUDIO)
+		rbT.Text = Ui.up(g.once and "Вылет за " or "Сразу за ") .. g.rb .. " " .. utf8.char(0xE002)
 		for i, q in cells do cellState(i, q) end
 		freshUps(id, own)
 	end
@@ -363,7 +365,7 @@ function Menu.start()
 		if g.kind ~= "supply" and owned(id) then
 			if g.kind == "machine" then if inHall() then ev:FireServer("ride", me:GetAttribute("ride") ~= id and id or nil) else ev:FireServer("go", id) end
 			elseif g.kind == "suit" then RS.Suit:FireServer(suit(id).id .. ":" .. kind(id)) end
-		elseif rank() >= g.rank and (me:GetAttribute("coin") or 0) >= g.price then ev:FireServer("buy", id) end
+		elseif g.price > 0 and rank() >= g.rank and (me:GetAttribute("coin") or 0) >= g.price then ev:FireServer("buy", id) end
 	end
 	function Menu.robux()
 		local g = Goods.By[Menu.id]
@@ -412,7 +414,7 @@ function Menu.start()
 	end
 	ev.OnClientEvent:Connect(function(what, r, id)
 		if what ~= "buy" or not Menu.open then return end
-		if r == "ok" then say("Куплено") Ui.pop(card, 0.96) elseif r == "up" then fresh() Ui.pop(card, 0.96) elseif r == "coin" then say("Не хватает жетонов") elseif r == "rank" then say("Нужно звание") elseif r == "wait" then say("Подожди немного") elseif r == "no" then say("Сейчас нельзя") end
+		if r == "ok" then say("Куплено") Ui.pop(card, 0.96) elseif r == "up" then fresh() Ui.pop(card, 0.96) elseif r == "coin" then say("Не хватает жетонов") elseif r == "rank" then say("Нужно звание") elseif r == "wait" then say("Подожди немного") elseif r == "busy" then say("Полоса занята") elseif r == "no" then say("Сейчас нельзя") end
 	end)
 	me.AttributeChanged:Connect(function() if Menu.open and Menu.tab ~= "profile" then fresh() end end)
 

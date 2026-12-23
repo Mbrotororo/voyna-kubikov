@@ -17,9 +17,9 @@ local mine: { [Player]: { id: number, t: number } } = {}
 
 local function man(p: Player) local c = p.Character local h = c and c:FindFirstChildOfClass("Humanoid") local r = c and c:FindFirstChild("HumanoidRootPart") return h and h.Health > 0 and r and c or nil, r, h end
 -- свободная стоянка на базе своей стороны; без баз место вдоль дороги у точки появления
-local function free(side: string): CFrame
-	local spot = Base.spot(side)
-	if spot then return spot end
+local function free(side: string, c: any): CFrame?
+	local spot = Base.spot(side, c.kind, c.big)
+	if spot or c.air and Base.On then return spot end
 	for i = 1, 24 do
 		local x = Map.Spawn.X + (i % 2 == 0 and -1 or 1) * (6 + math.ceil(i / 2) * 15)
 		local at = V(x, 0, Map.Spawn.Z - 6)
@@ -48,7 +48,15 @@ function Go.hangar(p: Player, on: boolean): boolean
 	end
 	return true
 end
+-- платный вылет: списываем, когда бомба сброшена или сбили в воздухе. Не взлетел: вылет остаётся
+local function spent(m)
+	if not m.c.once or m.paid or not m.owner or not m.owner.Parent then return end
+	m.paid = true
+	Shop.use(m.owner, m.kind)
+end
 function Go.start()
+	if Machine.nuke then Machine.nuke.spent = spent end
+	Machine.onDead = function(m) if m.flew then spent(m) end end
 	Shop.hangar = Go.hangar
 	-- на чём игрок сейчас воюет: туда и идёт опыт прокачки
 	Shop.using = function(p: Player): string?
@@ -63,15 +71,19 @@ function Go.start()
 		if was and os.clock() - was.t < (Run:IsStudio() and 1 or 25) then return "wait" end
 		local c = man(p)
 		if not c or c:GetAttribute("In") or c:GetAttribute("Hall") then return "no" end
+		local side = Base.side(p)
+		if Base.On and Cat.By[kind].air and not Base.spot(side, Cat.By[kind].kind, Cat.By[kind].big) then return "busy" end -- полоса занята
 		-- у каждого одна машина: прежняя пустая уезжает
 		if was and Machine.All[was.id] and not next(Machine.All[was.id].seats) then Machine.remove(was.id) end
-		local side = Base.side(p)
-		local cf = free(side)
+		local cf = free(side, Cat.By[kind])
+		if not cf then return "busy" end
 		local id = Machine.spawn(kind, cf, side, p:GetAttribute("up_" .. kind))
 		if not id then return "no" end
 		mine[p] = { id = id, t = os.clock() }
+		local new = Machine.All[id]
+		new.owner = p
 		Go.hangar(p, false)
-		c:PivotTo(cf * CFrame.new(-10, 4, 0))
+		c:PivotTo(cf * CFrame.new(-10, 4, new.c.air and -new.c.len * 0.2 or 0))
 		task.wait(0.1)
 		Machine.enter(p, id)
 		return "ok"

@@ -32,6 +32,16 @@ function Dev.start()
 		elseif cmd == "fire" then D.fire(a)
 		elseif cmd == "shell" then D.shell = a
 		elseif cmd == "list" then local r = {} for id, m in MW.All do r[tostring(id)] = { kind = m.kind, cf = m.cf, parts = m.view.count, driver = m.driver } end return r
+		elseif cmd == "air" then -- что видит лётчик: захват, метка бомб, тревога, надпись
+			local F = require(script.Parent.MachineFly)
+			local l = F.lock
+			local sd = {} for s, b in require(script.Parent.MachineAirFx).seeds do table.insert(sd, tostring(s) .. " цель " .. tostring(b.tg) .. " место " .. tostring(b.pos) .. " t=" .. b.t) end
+			return { seeds = table.concat(sd, "; "), my = F.mac and F.mac.id, weapon = F.weapon, lock = l and { id = l.m.id, kind = l.m.kind, t = l.t, on = l.on or false, sees = l.sees, d = l.d }, mark = F.mark, threat = F.threat, warn = F.warn, say = F.say, st = F.st and { v = F.st.v, thr = F.st.thr, ground = F.st.ground, g = F.st.g, spin = F.st.spin, vel = F.st.vel }, fl = F.mac and F.mac.fl, gone = F.gone, cam = workspace.CurrentCamera.CFrame }
+		elseif cmd == "all" then local r = {} for id, m in MW.All do r[tostring(id)] = { kind = m.kind, side = m.side, dead = m.dead or false, cf = m.cf, mods = m.mods, vel = m.vel } end return r
+		elseif cmd == "pick" then D.pick(a)
+		elseif cmd == "put" then require(script.Parent.MachineFly).back(a, b)
+		elseif cmd == "use" then D.use()
+		elseif cmd == "trigger" then D.trigger = a
 		elseif cmd == "state" then local m = D.mac return m and { id = m.id, cf = m.cf, yaw = m.yaw, pitch = m.pitch, v = m.v, mods = m.mods, ammo = m.ammo, seat = D.seat, hold = D.hold, myaw = m.myaw, mpitch = m.mpitch, aim = D.aim, gun = D.gun, off = D.off, res = D.result } end
 		return true
 	end
