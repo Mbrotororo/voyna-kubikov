@@ -240,7 +240,8 @@ local function gunAt(m, roof)
 	local function seg(to)
 		local r = Ray.any(p, to - p, D.rpl or {})
 		local e = r and r.Position or to
-		local _, h = MW.ray(p, e, m.id)
+		local om, h = MW.ray(p, e, m.id)
+		if not roof then D.meet = h and { m = om, h = h, dir = (e - p).Unit, dist = (h.pos - mz.Position).Magnitude, sh = sh } or nil end -- кого и куда достанет снаряд: прицел красится по пробитию
 		return h and h.pos or r and e
 	end
 	if roof or w.mg or w.hang or sh.kind == "atgm" then local to = p + mz.LookVector * 7600 return seg(to) or to end

@@ -8,6 +8,8 @@ local D = require(script.Parent.MachineDrive)
 local Aim = require(script.Parent.MachineAim)
 local Fly = require(script.Parent.MachineFly)
 local Air = require(RS.Shared.Air)
+local Mech = require(RS.Shared.Mech)
+local MW = require(script.Parent.MachineWorld)
 local Cab = require(script.Parent.MachineCab)
 local Hud = { order = 61 }
 local C, U = Ui.C, UDim2.fromOffset
@@ -55,6 +57,10 @@ function Hud.start()
 	local aim = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(5, 5), BackgroundColor3 = C.bone, BorderSizePixel = 0 })
 	Ui.new("UICorner", aim, { CornerRadius = UDim.new(1, 0) }) Ui.new("UIStroke", aim, { Thickness = 1, Color = C.ink, Transparency = 0.3 })
 	local ring = Ui.img(gui, "r_gun", 0, 0, 50, 50, { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 2 }) Ui.fit(ring)
+	-- пробьёт ли этот снаряд то место, куда смотрит ствол: зелёная точка да, жёлтая на грани, красная нет (наклон листа уже учтён)
+	local pip = Ui.new("Frame", gui, { Name = "pip", AnchorPoint = Vector2.new(0.5, 0.5), Size = U(9, 9), BackgroundColor3 = C.green, BorderSizePixel = 0, Visible = false, ZIndex = 5 }) Ui.fit(pip)
+	Ui.new("UICorner", pip, { CornerRadius = UDim.new(1, 0) }) Ui.new("UIStroke", pip, { Thickness = 1.6, Color = C.ink, Transparency = 0.15 })
+	local PIP = { [1] = C3(122, 214, 74), [0] = C3(255, 196, 60), [-1] = C3(236, 66, 48) }
 	-- оптика: чёрные края, сетка, метры до цели
 	local opt = Ui.new("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 0 })
 	local eye = Ui.new("Frame", opt, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.25, 1.02), SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundTransparency = 1 })
@@ -302,7 +308,7 @@ function Hud.start()
 	local lastSeat, wasQuiet = nil, false
 	local function refresh()
 		local m = D.mac
-		hint.Visible = not m and D.near ~= nil
+		hint.Visible = not m and D.near ~= nil and not game.Players.LocalPlayer:GetAttribute("Shop") -- в открытом магазине не нужна
 		if hint.Visible then ht.Text = Ui.up("Сесть: " .. D.near.c.name) end
 		local quiet = Hud.quiet()
 		mid.Visible, left.Visible = m ~= nil, m ~= nil and not quiet -- иконки оружия остаются и под зелёным прицелом
@@ -322,6 +328,7 @@ function Hud.start()
 		end
 	end
 	D.Changed:Connect(refresh)
+	game.Players.LocalPlayer:GetAttributeChangedSignal("Shop"):Connect(refresh)
 	Keys.changed:Connect(function() lastSeat = nil refresh() end) -- поменял клавишу в настройках: подписи на плашках новые сразу
 	refresh()
 	local acc = 0
@@ -338,7 +345,7 @@ function Hud.start()
 		local fx = D.fixing
 		fix.Visible = fx ~= nil and os.clock() - fx.t < 1.4
 		if fix.Visible then ft.Text = Ui.up("Чиним: " .. (Cat.ModName[fx.id] or "")) setFix(fx.k, C.green) end
-		if not m then timer.Visible = false return end
+		if not m then timer.Visible = false pip.Visible = false return end
 		local gx, gy
 		if D.gun and D.hold then
 			local p, on = cam:WorldToViewportPoint(D.gun)
@@ -354,9 +361,16 @@ function Hud.start()
 			end
 		end
 		reload(m, gx, gy)
+		if pip.Visible and gx then pip.Position = U(gx, gy) end
 		acc += dt
 		if acc < 0.06 then return end
 		acc = 0
+		local q = D.hold == "main" and not m.c.air and not m.c.lob and D.meet
+		local on = q and gx ~= nil and q.m.side ~= m.side and not q.m.dead and not q.m.c.air and q.h.part ~= "arm" and not q.sh.seek
+		pip.Visible = on == true
+		if on then
+			pip.BackgroundColor3 = PIP[Mech.guess(q.m.spec, q.m.c, q.h, Mech.bases(q.m.spec, MW.pose(q.m))[q.h.part], q.dir, q.sh, q.dist, q.m.grids and q.m.grids[q.h.part], q.m.bare)]
+		end
 		role.Visible = #live == 0 and os.clock() - roleAt < 7
 		local w = m.c.guns[1]
 		speed.Text = math.floor(math.abs(m.v) * (m.c.air and Air.KMH or 1) + 0.5) .. " км/ч"

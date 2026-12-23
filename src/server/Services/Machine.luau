@@ -338,7 +338,8 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 			table.insert(info, "era")
 		end
 	end
-	local mm = Mech.armor(m.c, part, cell, nl)
+	local mm, plate = Mech.plate(m.spec, m.c, part, cell, nl, dl)
+	nl = plate
 	local cos = math.max(0, -dl:Dot(nl))
 	local res, left = Mech.meet(s.kind, pen, mm, cos)
 	if s.kind == "he" and res ~= "pen" and s.r >= 5 then -- фугас рвёт ходовую рядом и глушит экипаж

@@ -1,10 +1,18 @@
 -- Только в Studio: по одной машине каждого вида на тестовой улице и команды проверки.
+local Mech = require(game:GetService("ReplicatedStorage").Shared.Mech)
+local function plate(mc: any, h: any, d: Vector3): string -- лист под снарядом: толщина, наклон к снаряду и сколько брони на пути
+	local b = Mech.bases(mc.spec, mc)[h.part]
+	local dl = b:VectorToObjectSpace(d)
+	local mm, n = Mech.plate(mc.spec, mc.c, h.part, h.cell, b:VectorToObjectSpace(h.n), dl)
+	local cos = math.max(-dl.Unit:Dot(n), 0.12)
+	return string.format("%d лист %d° итог %d", mm, math.deg(math.acos(math.min(cos, 1))), mm / cos)
+end
 local Dev = { order = 96 }
 function Dev.start()
 	if not game:GetService("RunService"):IsStudio() then return end
 	local RS = game:GetService("ReplicatedStorage")
 	local Machine = require(script.Parent.Machine)
-	local Cat, Mech = require(RS.Shared.Catalog), require(RS.Shared.Mech)
+	local Cat = require(RS.Shared.Catalog)
 	-- выставка всей техники у точки Map.Spawn: только с признаком Parade у ReplicatedStorage. Наземная на улице, авиация двумя рядами в поле
 	local n = 0
 	for i, c in RS:GetAttribute("Parade") and Cat.List or {} do
@@ -49,7 +57,7 @@ function Dev.start()
 			local n = h.n
 			local r, info = Machine.strike(mc, h.part, h.cell, d, s, s.dist or (h.pos - x).Magnitude)
 			if h.part == "arm" then return "подвеска " .. h.cell.X .. " " .. r end
-			return mc.id .. " " .. h.part .. " угол " .. math.floor(math.deg(math.acos(math.clamp(-d:Dot(n), -1, 1)))) .. " броня " .. math.floor(Mech.armor(mc.c, h.part, h.cell, Mech.bases(mc.spec, mc)[h.part]:VectorToObjectSpace(n))) .. " итог " .. r .. " " .. table.concat(info, ",") .. (mc.dead and " УБИТ " .. mc.dead or "")
+			return mc.id .. " " .. h.part .. " угол " .. math.floor(math.deg(math.acos(math.clamp(-d:Dot(n), -1, 1)))) .. " броня " .. plate(mc, h, d) .. " итог " .. r .. " " .. table.concat(info, ",") .. (mc.dead and " УБИТ " .. mc.dead or "")
 		elseif cmd == "shell" then -- настоящий снаряд z из id в точку y: в машину или в стену
 			local d = (x - id).Unit
 			local mc, h = Machine.find(id, id + d * 3000)

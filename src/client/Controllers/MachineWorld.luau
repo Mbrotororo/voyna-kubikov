@@ -179,6 +179,7 @@ function E.lose(id, part, gone) local m = All[id] if not m then return end if pa
 -- динамическую броню сдуло волной: блоки рвутся по всему корпусу
 function E.bare(id, seed)
 	local m = All[id] if not m then return end
+	m.bare = true
 	local r = Random.new(seed)
 	for _, pt in m.spec.parts do
 		if pt.name ~= "hull" and pt.name ~= "turret" then continue end

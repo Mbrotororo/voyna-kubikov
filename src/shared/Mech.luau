@@ -2,6 +2,7 @@
 --!strict
 -- Счёт по технике: где стоят части, в какой кубик попал снаряд, наклон брони, пробитие. Одинаково на сервере и у игрока.
 local Cat = require(script.Parent.Catalog) :: any
+local Plates = require(script.Parent.Plates) :: any
 local Mech = {}
 local r8 = buffer.readu8
 local V = Vector3.new
@@ -154,6 +155,91 @@ function Mech.armor(cat: any, part: string, cell: Vector3, n: Vector3): number
 	-- скошенный лоб: лист один, поэтому верх лба считается лбом
 	if n.Z < -0.3 and n.Y > 0 and c > a then return fz end
 	return a * z.side + b * (n.Y > 0 and z.top or z.low) + c * fz
+end
+-- где у части перёд, нос и крыша: считаем один раз по кубикам
+local function face(pt: any): any
+	if pt.face then return pt.face end
+	local b = pt.b
+	local z0, z1, x0, x1, y1 = b.nz, 0, b.nx, 0, 0
+	local first: { [number]: number } = {}
+	for y = 0, b.ny - 1 do
+		for x = 0, b.nx - 1 do
+			for z = 0, b.nz - 1 do
+				if get(b, b.v, x, y, z) ~= 0 then
+					if math.abs(x + pt.at.X + 0.5) < 4 and (not first[y] or z < first[y]) then first[y] = z end
+					z0, z1, x0, x1, y1 = math.min(z0, z), math.max(z1, z), math.min(x0, x), math.max(x1, x), math.max(y1, y)
+				end
+			end
+		end
+	end
+	local lo, sum, n = b.nz, 0, 0
+	for _, z in first do lo = math.min(lo, z) end
+	for y, z in first do if z <= lo + 1 then sum += y n += 1 end end
+	pt.face = { z0 = z0, z1 = z1, x0 = x0, x1 = x1, y1 = y1, nose = n > 0 and sum / n or 0, front = lo }
+	return pt.face
+end
+-- лист, в который пришёл снаряд: толщина и куда лист смотрит (в осях части). nl: грубый наклон по кубикам, dl: полёт снаряда
+function Mech.plate(spec: any, cat: any, part: string, cell: Vector3, nl: Vector3, dl: Vector3): (number, Vector3)
+	local p = Plates[cat.id]
+	local pt = nil
+	for _, q in spec.parts do if q.name == part then pt = q end end
+	if not p or not pt or part ~= "hull" and part ~= "turret" or part == "turret" and not p.tur then return Mech.armor(cat, part, cell, nl), nl end
+	local f = face(pt)
+	local x, w = cell.X - (f.x0 + f.x1) / 2, (f.x1 - f.x0) / 2
+	local deep, len = cell.Z - f.front, f.z1 - f.z0
+	local best, mm, dir = -9, 0, nl
+	local function try(n: Vector3, bonus: number, t: number)
+		if n:Dot(dl) > -0.03 then return end -- лист смотрит в другую сторону
+		local s = n:Dot(nl) + bonus
+		if s > best then best, mm, dir = s, t, n end
+	end
+	local function lean(a: number, az: number): Vector3 local r, y = math.rad(a), math.rad(az) return V(math.sin(y) * math.cos(r), math.sin(r), -math.cos(y) * math.cos(r)) end
+	local side = x < 0 and -1 or 1
+	if part == "hull" then
+		local up = cell.Y > f.nose
+		local rise = math.max(math.tan(math.rad(p.up[2])) * (f.y1 - f.nose), 4) -- на сколько верхний лист уходит назад
+		local edge = math.abs(x) > w - 4
+		try(lean(p.up[2], 0), up and deep < math.min(rise + 3, len * 0.36) and 0.6 or -0.9, p.up[1])
+		try(lean(-p.nose[2], 0), not up and deep < len * 0.22 and 0.6 or -0.9, p.nose[1])
+		local s = p.side or 0
+		try(lean(up and s or -s * 0.5, 90 * side), edge and 0.3 or -0.35, cat.hull.side)
+		try(V(0, 0, 1), cell.Z > f.z1 - 6 and 0.3 or -0.3, cat.hull.rear)
+		try(V(0, 1, 0), 0.1, cat.hull.top)
+		try(V(0, -1, 0), 0, cat.hull.low)
+	else
+		local t = cat.turret
+		if cell.Y >= f.y1 - 2 or nl.Y > 0.85 then try(V(0, 1, 0), 0.4, t.top) end
+		try(V(0, -1, 0), -0.4, t.low)
+		if p.round then -- литая: лист смотрит туда, где стоит точка на круге
+			local az = math.deg(math.atan2(x, (f.z0 + f.z1) / 2 - cell.Z))
+			local a = math.abs(az)
+			local k = a <= 40 and t.front or a < 80 and t.front + (t.side - t.front) * (a - 40) / 40 or a <= 120 and t.side or t.side + (t.rear - t.side) * math.min((a - 120) / 40, 1)
+			try(lean(a < 80 and p.tur[1] or p.ts, az), 0.6, k)
+		else
+			local fore = cell.Z - f.z0 < len * 0.45
+			local az = math.abs(x) < 2.5 and 0 or p.tur[2] * side -- середина закрыта маской пушки, она смотрит прямо
+			try(lean(p.tur[1], az), fore and 0.5 or -0.5, t.front)
+			try(lean(p.ts or 0, 90 * side), math.abs(x) > w * 0.55 and 0.3 or -0.3, t.side)
+			try(V(0, 0, 1), cell.Z > f.z1 - 8 and 0.3 or -0.3, t.rear)
+		end
+	end
+	if best == -9 then return Mech.armor(cat, part, cell, nl), nl end
+	return mm, dir
+end
+-- пробьёт ли снаряд это место: 1 да, 0 на грани, -1 нет. То же, что считает сервер, для цвета прицела
+function Mech.guess(spec: any, cat: any, h: Hit, turn: CFrame, dir: Vector3, s: any, dist: number, grid: buffer?, bare: boolean?): number
+	local pt = nil
+	for _, q in spec.parts do if q.name == h.part then pt = q end end
+	if not pt then return 1 end
+	local dl = turn:VectorToObjectSpace(dir).Unit
+	local pen = Cat.pen(s, dist)
+	local chem = s.kind == "heat" or s.kind == "atgm"
+	if cat.era and not bare and Mech.ERA[h.m % 64] and s.kind ~= "mg" and (chem or s.r >= 2) and get(pt.b, grid or pt.b.v, h.cell.X, h.cell.Y, h.cell.Z) ~= 0 then pen *= chem and 0.14 or 0.78 end
+	local mm, n = Mech.plate(spec, cat, h.part, h.cell, turn:VectorToObjectSpace(h.n), dl)
+	local cos = math.max(0, -dl:Dot(n))
+	if Mech.meet(s.kind, pen, mm, cos) == "rico" then return -1 end
+	local k = pen / (mm / math.max(cos, 0.12))
+	return k > 1.12 and 1 or k > 0.92 and 0 or -1
 end
 -- итог встречи снаряда с бронёй: "rico", "no", "pen" и остаток пробития
 function Mech.meet(kind: string, pen: number, mm: number, cos: number): (string, number)

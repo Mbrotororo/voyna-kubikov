@@ -22,6 +22,7 @@ local Room = require(script.Parent.MenuRoom)
 local Field = require(script.Parent.MenuField)
 local Yard = require(script.Parent.MenuYard)
 local Recoil = require(RS.Shared.Recoil)
+local Plates = require(RS.Shared.Plates) :: any
 local Set = require(script.Parent.MenuSet)
 local Sight = require(script.Parent.MenuSight)
 local Prof = require(script.Parent.MenuProfile)
@@ -75,7 +76,9 @@ local function stats(id)
 	elseif c then
 		local arm, pen = math.max(c.hull.front, c.turret.front), 0
 		for _, q in c.guns do for _, sh in q.shells do pen = math.max(pen, sh.pen) end end
-		return { { "Броня", arm / 610, math.floor(arm + 0.5) .. " мм" }, { "Пробитие", pen / 990, math.floor(pen + 0.5) .. " мм" }, { "Дальность", (c.guns[1].shells[1].max or 0) / 2000, (c.guns[1].shells[1].max or 0) .. " м" }, { "Скорость", c.vmax / 136, math.floor(c.vmax + 0.5) .. " км/ч" }, { "Мест", c.seats / 13, tostring(c.seats) }, { "Радар", Cat.eye(c) / 2000, Cat.eye(c) .. " м" } }
+		local p, deg = Plates[c.id], "" -- наклон того листа, что толще: лоб башни или верхний лист корпуса
+		if p then deg = " " .. math.floor(p.tur and c.turret.front >= c.hull.front and math.deg(math.acos(math.cos(math.rad(p.tur[1])) * math.cos(math.rad(p.tur[2])))) or p.up[2]) .. "°" end
+		return { { "Броня", arm / 610, math.floor(arm + 0.5) .. " мм" .. deg }, { "Пробитие", pen / 990, math.floor(pen + 0.5) .. " мм" }, { "Дальность", (c.guns[1].shells[1].max or 0) / 2000, (c.guns[1].shells[1].max or 0) .. " м" }, { "Скорость", c.vmax / 136, math.floor(c.vmax + 0.5) .. " км/ч" }, { "Мест", c.seats / 13, tostring(c.seats) }, { "Радар", Cat.eye(c) / 2000, Cat.eye(c) .. " м" } }
 	elseif g then
 		local r = {}
 		if g.dmg then local d = g.dmg * (g.pellets or 1) table.insert(r, { "Урон", d / 220, g.pellets and math.floor(g.dmg + 0.5) .. " x " .. g.pellets or tostring(math.floor(d + 0.5)) }) end
