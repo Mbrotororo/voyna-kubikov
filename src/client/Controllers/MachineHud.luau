@@ -51,9 +51,7 @@ function Hud.start()
 	-- прицел: точка взгляда и кольцо ствола
 	local aim = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(5, 5), BackgroundColor3 = C.bone, BorderSizePixel = 0 })
 	Ui.new("UICorner", aim, { CornerRadius = UDim.new(1, 0) }) Ui.new("UIStroke", aim, { Thickness = 1, Color = C.ink, Transparency = 0.3 })
-	local ring = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Size = U(24, 24), BackgroundTransparency = 1 })
-	Ui.new("UICorner", ring, { CornerRadius = UDim.new(1, 0) })
-	local rs = Ui.new("UIStroke", ring, { Thickness = 2, Color = C.bone })
+	local ring = Ui.img(gui, "r_gun", 0, 0, 50, 50, { AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 2 }) Ui.fit(ring)
 	-- оптика: чёрные края, сетка, метры до цели
 	local opt = Ui.new("Frame", gui, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 0 })
 	local eye = Ui.new("Frame", opt, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.25, 1.02), SizeConstraint = Enum.SizeConstraint.RelativeYY, BackgroundTransparency = 1 })
@@ -61,14 +59,42 @@ function Hud.start()
 	local net = Ui.new("Frame", opt, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(10, 10), BackgroundTransparency = 1 })
 	Ui.fit(net)
 	local function ln(x, y, w, h) Ui.new("Frame", net, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x, 0.5, y), Size = U(w, h), BackgroundColor3 = C3(18, 20, 18), BorderSizePixel = 0 }) end
-	for _, s in { -1, 1 } do ln(s * 128, 0, 200, 2) for i = 1, 5 do ln(s * (28 + i * 40), 0, 2, i % 2 == 0 and 16 or 9) end end
-	ln(0, 118, 2, 190) for i = 1, 4 do ln(0, 28 + i * 40, i % 2 == 0 and 22 or 12, 2) end
-	local meter = Ui.text(net, "", 96, 22, 170, 28, { max = 24, left = true, low = true, color = C3(255, 196, 84) })
+	for _, s in { -1, 1 } do ln(s * 144, 0, 200, 2) for i = 1, 5 do ln(s * (44 + i * 40), 0, 2, i % 2 == 0 and 16 or 9) end end -- середина пустая: там кольцо перезарядки
+	ln(0, 139, 2, 190) for i = 1, 4 do ln(0, 44 + i * 40, i % 2 == 0 and 22 or 12, 2) end
+	local meter = Ui.text(net, "", 52, 14, 170, 28, { max = 24, left = true, low = true, color = C3(255, 196, 84) })
 
-	-- низ по центру: снаряды, зарядка, строка с местом
+	-- перезарядка вокруг прицела, как в World of Tanks: деления загораются по часовой стрелке, рядом секунды. Стоит на метке ствола, туда смотрит дуло. Готово: кольцо вспыхнуло зелёным и растаяло
+	local timer = Ui.new("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(80, 80), BackgroundTransparency = 1, Visible = false, ZIndex = 3 })
+	Ui.fit(timer)
+	local wheel = Ui.new("Frame", timer, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = U(80, 80), BackgroundTransparency = 1 })
+	local grow = Ui.new("UIScale", wheel, {})
+	local base = Ui.img(wheel, "r_base", 0, 0, 80, 80)
+	local arcs = {}
+	for k = 0, 1 do -- правая и левая половины: каждая видна только в своей части круга
+		local half = Ui.new("Frame", wheel, { Position = U(k == 0 and 40 or 0, 0), Size = U(40, 80), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 2 })
+		local i = Ui.img(half, "r_fill", k == 0 and -40 or 0, 0, 80, 80)
+		arcs[k + 1] = { i = i, g = Ui.new("UIGradient", i, { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.499, 0), NumberSequenceKeypoint.new(0.5, 1), NumberSequenceKeypoint.new(1, 1) }) }) }
+	end
+	local head = Ui.img(wheel, "r_head", 0, 0, 80, 80, { ZIndex = 3, ImageColor3 = C3(255, 232, 186) })
+	local lText = Ui.text(timer, "", 87, 0, 80, 28, { max = 25, left = true, low = true, heavy = true, z = 4 })
+	local function reload(m, x, y) -- x, y: метка ствола на экране; ствол смотрит мимо экрана: только секунды у точки взгляда
+		local r = D.reload
+		local left = r and r.t + r.T - os.clock() or -9
+		timer.Visible = left > -0.4 and D.hold == "main" and not m.c.guns[1].mg and not m.c.air and not m.dead
+		if not timer.Visible then return end
+		wheel.Visible = x ~= nil
+		timer.Position = x and U(x, y) or UDim2.fromScale(0.5, 0.5)
+		local k, gone = math.clamp(1 - left / r.T, 0, 1), math.clamp(-left / 0.4, 0, 1)
+		arcs[1].g.Rotation, arcs[2].g.Rotation = math.min(k * 360, 180), math.max(k * 360, 180)
+		local col = C.amber:Lerp(C.green, math.clamp((k - 0.8) / 0.2, 0, 1))
+		for _, a in arcs do a.i.ImageColor3, a.i.ImageTransparency = col, gone end
+		base.ImageTransparency, grow.Scale = gone, 1 + 0.22 * gone * (2 - gone)
+		head.Visible, head.Rotation = left > 0, k * 360
+		lText.Text = left > 0 and string.format("%.1f", left):gsub("%.", ",") or ""
+	end
+
+	-- низ по центру: снаряды, строка с местом
 	local mid = Ui.dock(gui, 0.5, 1, 0, -14, 660, 176)
-	local rBar, setReload = Ui.bar(mid, 165, 48, 330, 24)
-	local rText = Ui.text(mid, "", 165, 22, 330, 24, { max = 20, low = true, z = 3 }) -- полоска видна только во время зарядки, над ней сколько осталось
 	local slots = {}
 	-- подсказка с кнопками: мелко над схемой слева, гаснет через несколько секунд после посадки
 	local left = Ui.touch and Ui.dock(gui, 0, 0, 14, 62, 284, 298) or Ui.dock(gui, 0, 1, 14, -14, 284, 298)
@@ -297,24 +323,23 @@ function Hud.start()
 		local fx = D.fixing
 		fix.Visible = fx ~= nil and os.clock() - fx.t < 1.4
 		if fix.Visible then ft.Text = Ui.up("Чиним: " .. (Cat.ModName[fx.id] or "")) setFix(fx.k, C.green) end
-		if not m then return end
+		if not m then timer.Visible = false return end
+		local gx, gy
 		if D.gun and D.hold then
 			local p, on = cam:WorldToViewportPoint(D.gun)
 			if on and wasQuiet then local s = cam.ViewportSize on = math.abs(p.X - s.X / 2) + math.abs(p.Y - s.Y / 2) > 16 end -- в зелёном прицеле кольцо видно, только пока пушка догоняет
 			ring.Visible = on
 			ring.Position = U(p.X, p.Y)
+			if on then gx, gy = p.X, p.Y end
 			local ready = not D.reload or os.clock() - D.reload.t >= D.reload.T
-			rs.Color = (D.off or 0) > 0.04 and C.amber or ready and C.bone or C.dim
+			ring.ImageColor3 = (D.off or 0) > 0.04 and C.amber or ready and C.bone or C.dim
 		end
+		reload(m, gx, gy)
 		acc += dt
 		if acc < 0.06 then return end
 		acc = 0
 		role.Visible = #live == 0 and os.clock() - roleAt < 7
 		local w = m.c.guns[1]
-		local left = D.reload and D.reload.t + D.reload.T - os.clock() or 0
-		rBar.Visible = left > 0 and D.hold == "main" and not w.mg and not m.c.air
-		rText.Visible = rBar.Visible
-		if rBar.Visible then setReload(1 - left / D.reload.T, C.amber) rText.Text = string.format("Зарядка %.1f с", left):gsub("%.", ",") end
 		speed.Text = math.floor(math.abs(m.v) * (m.c.air and Air.KMH or 1) + 0.5) .. " км/ч"
 		if m.c.air and Fly.mac == m then speed.Text = "" end
 		if opt.Visible then local d = D.aim and (D.aim - cam.CFrame.Position).Magnitude or 1e5 meter.Text = d < 7500 and math.floor(d / 3.57 + 0.5) .. " м" or ""

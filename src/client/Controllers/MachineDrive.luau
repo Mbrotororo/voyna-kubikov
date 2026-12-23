@@ -176,6 +176,15 @@ function D.pick(n)
 	if w.shells[n] and D.shell ~= n then D.shell = n if not w.mg then nextMain = math.max(nextMain, os.clock() + w.reload * 0.6) D.reload = { t = os.clock(), T = w.reload * 0.6 } end changed:Fire() end
 end
 
+-- куда на самом деле смотрит дуло: первая преграда на линии ствола. Там стоят метка пушки и кольцо перезарядки
+local function gunAt(m, roof)
+	local mz = muzzle(m, roof)
+	local far = mz.LookVector * 7600
+	local r = Ray.any(mz.Position, far, D.rpl or {})
+	local to = r and r.Position or mz.Position + far
+	local _, h = MW.ray(mz.Position, to, m.id)
+	return h and h.pos or to
+end
 -- пушка догоняет точку прицела
 function D.swing(m, aim, dt)
 	local c = m.c
@@ -187,11 +196,9 @@ function D.swing(m, aim, dt)
 	local gl = (mount(m, m.yaw) or Mech.bases(m.spec, { cf = m.cf, yaw = m.yaw, pitch = 0 }).gun):PointToObjectSpace(aim)
 	local wp = math.clamp(math.atan2(gl.Y, math.sqrt(gl.X * gl.X + gl.Z * gl.Z)), math.rad(c.lo), math.rad(c.hi))
 	m.pitch += math.clamp(wp - m.pitch, -math.rad(c.elev) * dt * slow, math.rad(c.elev) * dt * slow)
-	local mz = muzzle(m)
-	D.gun = mz.Position + mz.LookVector * math.max((aim - mz.Position).Magnitude, 20)
+	D.gun = gunAt(m)
 	D.off = math.abs((wy - m.yaw + math.pi) % (2 * math.pi) - math.pi)
 end
-
 function D.start()
 	ev, pos = RS:WaitForChild("Machine"), RS:WaitForChild("MachinePos")
 	Fly.init(D, ev, pos, ip)
@@ -231,7 +238,7 @@ function D.start()
 		local p = group()
 		if Keys.is(i, p .. "seat") then ev:FireServer("swap") return end
 		if Keys.is(i, p .. "fire") then D.trigger = true
-		elseif Keys.is(i, p .. "aim") then D.sight = D.hold ~= nil or D.mac.c.kind == "plane" zoom = 1
+		elseif Keys.is(i, p .. "aim") then if p == "t_" then D.sight = not D.sight and D.hold ~= nil else D.sight = D.hold ~= nil or D.mac.c.kind == "plane" end zoom = 1 -- на земле прицел включается и выключается нажатием
 		elseif Keys.is(i, p .. "heat") then Heat.toggle()
 		elseif D.mac.c.air and Keys.is(i, p .. "cab") then if Cab.has(D.mac) then Cab.toggle() end
 		elseif D.hold == "main" or D.mac.c.air and D.seat == 1 then for n = 1, 6 do if Keys.is(i, p .. n) then D.pick(n) end end end
@@ -239,14 +246,22 @@ function D.start()
 	UIS.InputEnded:Connect(function(i)
 		if Keys.is(i, "use") then D.eject = nil end
 		local p = D.mac and group() or "t_"
-		if Keys.is(i, p .. "fire") then D.trigger = false elseif Keys.is(i, p .. "aim") then D.sight = false end
+		if Keys.is(i, p .. "fire") then D.trigger = false elseif p ~= "t_" and Keys.is(i, p .. "aim") then D.sight = false end
 	end)
 	-- колёсико: в прицеле меняет кратность, снаружи приближает и отдаляет камеру
 	UIS.InputChanged:Connect(function(i)
 		if not D.mac or Keys.open or i.UserInputType ~= Enum.UserInputType.MouseWheel then return end
 		D.wheel(i.Position.Z > 0 and 1 or -1)
 	end)
-	function D.wheel(n) if D.sight then zoom = math.clamp(zoom + n, 1, 3) else D.back = math.clamp(D.back * 0.9 ^ n, D.mac and D.mac.c.kind == "heli" and 0.86 or 0.72, 1.6) end end -- у вертолёта ближе нельзя: хвостовой винт лезет в камеру
+	function D.wheel(n)
+		local ground = D.mac and not D.mac.c.air and D.hold ~= nil
+		local near = D.mac and D.mac.c.kind == "heli" and 0.86 or 0.72 -- у вертолёта ближе нельзя: хвостовой винт лезет в камеру
+		if D.sight then
+			if ground and zoom + n < 1 then D.sight = false return end -- отдалил до конца: вышел из прицела
+			zoom = math.clamp(zoom + n, 1, 3)
+		elseif ground and n > 0 and D.back <= near + 0.001 then D.sight, zoom = true, 1 -- приблизил до конца: вошёл в прицел
+		else D.back = math.clamp(D.back * 0.9 ^ n, near, 1.6) end
+	end
 	D.key = function(k, on) Keys.down[type(k) == "string" and k or k.Name] = on or nil end -- кнопки телефона и проверка
 	D.look = function(y, p) if Fly.mac then return Fly.look(y, p) end if y then yaw, pitch = y, p end return yaw, pitch end
 
@@ -312,8 +327,9 @@ function D.start()
 		D.aim = aim D.over = om
 		-- башня или пулемёт догоняет взгляд
 		D.gun, D.off = nil, 0
+		D.locked = not c.air and D.hold ~= nil and Keys.on("t_lock") -- ПКМ зажата: башня и пулемёт стоят, осматривается только камера
 		if D.hold == "main" then
-			D.swing(m, aim, dt)
+			if D.locked then D.gun = gunAt(m) else D.swing(m, aim, dt) end
 			if D.trigger or Keys.down.ButtonR2 then D.fire(1) end
 			if Keys.on("t_second") then D.fire(2) end
 			if not c.guns[1].mg and D.trigger and nextMain > os.clock() then D.trigger = false end
@@ -321,12 +337,13 @@ function D.start()
 			local p = MW.pose(m) p.myaw = 0 p.mpitch = 0
 			local l = Mech.bases(m.spec, p).mg:PointToObjectSpace(aim)
 			local dy = (math.atan2(-l.X, -l.Z) - m.myaw + math.pi) % (2 * math.pi) - math.pi
-			m.myaw = (m.myaw + math.clamp(dy, -2.6 * dt, 2.6 * dt) + math.pi) % (2 * math.pi) - math.pi
-			local wp = math.clamp(math.atan2(l.Y, math.sqrt(l.X * l.X + l.Z * l.Z)), -0.3, 1.05)
-			m.mpitch += math.clamp(wp - m.mpitch, -1.8 * dt, 1.8 * dt)
-			local mz = muzzle(m, true)
-			D.gun = mz.Position + mz.LookVector * math.max((aim - mz.Position).Magnitude, 20)
-			D.off = math.abs(dy)
+			if not D.locked then
+				m.myaw = (m.myaw + math.clamp(dy, -2.6 * dt, 2.6 * dt) + math.pi) % (2 * math.pi) - math.pi
+				local wp = math.clamp(math.atan2(l.Y, math.sqrt(l.X * l.X + l.Z * l.Z)), -0.3, 1.05)
+				m.mpitch += math.clamp(wp - m.mpitch, -1.8 * dt, 1.8 * dt)
+				D.off = math.abs(dy)
+			end
+			D.gun = gunAt(m, true)
 			if D.trigger then D.fire(3) end
 		end
 		MW.place(m)
