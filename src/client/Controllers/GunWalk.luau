@@ -16,6 +16,7 @@ function Walk.start()
 			local ch = me.Character
 			local hum = ch and ch:FindFirstChildOfClass("Humanoid")
 			if not hum or hum.Health <= 0 or ch:GetAttribute("In") then return end
+			if me:GetAttribute("Shop") then me:Move(Vector3.zero, true) return end -- открыт магазин: боец стоит
 			me:Move(Vector3.new(Keys.axis("g_right", "g_left"), 0, Keys.axis("g_back", "g_fwd")), true)
 			if Keys.on("g_jump") then hum.Jump = true end
 		end)

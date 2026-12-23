@@ -109,7 +109,7 @@ function View.equip(id)
 end
 function View.fire(g)
 	st.cyc = 0
-	st.vz += g.kick.Z * 13 st.vr += g.kick.X * 5.2 st.vy += (math.random() - 0.5) * g.kick.Y * 9
+	st.vz += g.kick.Z * 17 st.vr += math.min(g.kick.X, 4.5) * 15 st.vy += (math.random() - 0.5) * g.kick.Y * 26
 end
 
 local function reach(_, S, T, hint)

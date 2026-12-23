@@ -18,7 +18,10 @@ local cam = workspace.CurrentCamera
 local act, look, seq = nil, nil, 0
 local cur = nil -- действие: { kind, t, T, … }
 local nextShot, sprint, heat = 0, false, 0
-local kickP, kickY, backP = 0, 0, 0
+local Recoil = require(RS.Shared.Recoil)
+local kickP, kickY, backP, backY = 0, 0, 0, 0
+local burst, burstT, lastP = 0, 0, 0 -- который выстрел подряд; наклон взгляда в прошлом кадре
+local hit = { p = 0, was = 0, vp = 0, r = 0, vr = 0, z = 0 } -- удар в плечо: голова дёргается и сама встаёт на место, прицел не сбивает
 local changed = Instance.new("BindableEvent")
 Gun.Changed = changed.Event -- для виджетов: сменилось оружие, патроны, прицел
 
@@ -100,7 +103,12 @@ local function shoot(q)
 	end
 	-- отдача уводит взгляд вверх и вбок, часть сама возвращается
 	local k = (1 - a * 0.25) * (View.st.move > 0.3 and 1.15 or 1)
-	kickP += q.kick.X * k kickY += (math.random() * 2 - 1) * q.kick.Y * k
+	if (wound("rarm") or wound("larm")) then k *= 1.35 end
+	burst = math.max(burst - math.max(t - burstT - 60 / (q.rpm or 60) * 1.25, 0) * 11, 0) + 1 burstT = t -- пауза в стрельбе успокаивает ствол
+	local up, side, back = Recoil.step(q, math.floor(burst))
+	kickP += up * k kickY += side * k backP += up * k * back backY += side * k * back
+	local jolt = math.min(q.kick.X, 5)
+	hit.vp += jolt * 9 hit.vr += (math.random() < 0.5 and -1 or 1) * (0.5 + math.random() * 0.5) * jolt * 13 hit.z = math.min(hit.z + q.kick.Z * 0.35, 0.3)
 	Fx.shake = math.max(Fx.shake or 0, q.kick.X * 0.12)
 	changed:Fire()
 	if Gun.ammo[q.id] == 0 and (Gun.spare[q.id] or 0) > 0 then task.delay(0.35, function() if g() == q and not cur then Gun.reload() end end) end
@@ -275,22 +283,36 @@ function Gun.start()
 		-- отдача: резко вверх, потом плавно назад
 		local d = math.min(dt * 24, 1)
 		local up, side = kickP * d, kickY * d
-		kickP -= up kickY -= side backP += up * 0.62
-		local down = (Gun.down and q and q.auto) and 0 or backP * math.min(dt * 5, 1)
-		backP -= down
+		kickP -= up kickY -= side
+		-- игрок сам ведёт мышь вниз против отдачи: столько же не вернётся, иначе прицел уедет в землю
+		local pitch = math.deg(math.asin(math.clamp(cam.CFrame.LookVector.Y, -1, 1)))
+		if pitch < lastP then backP = math.max(backP - (lastP - pitch), 0) end
+		local held = Gun.down and q and q.auto and q.mag and (Gun.ammo[q.id] or 0) > 0
+		local down, home = held and 0 or backP * math.min(dt * 5, 1), held and 0 or backY * math.min(dt * 5, 1)
+		backP -= down backY -= home
+		for _ = 1, 2 do
+			local h = math.min(dt, 0.05) / 2
+			hit.vp += (-hit.p * 420 - hit.vp * 26) * h hit.p += hit.vp * h
+			hit.vr += (-hit.r * 420 - hit.vr * 24) * h hit.r += hit.vr * h
+		end
+		hit.z *= math.exp(-14 * dt)
+		local jump = 1 - View.st.a * (q and q.scope and 0.75 or 0.45) -- в прицеле голова прижата к прикладу
+		-- взгляд помнит прошлый кадр, поэтому добавляем только разницу: сколько подбросило, столько и вернётся
+		local bump = hit.p * jump - hit.was hit.was = hit.p * jump
 		heat = math.max(heat - dt * 1.6, 0)
 		local shake = Fx.shake or 0
 		local arm = (wound("rarm") or wound("larm")) and 1 or 0
 		local t = os.clock()
 		local sw = Gun.aim and (q and q.scope and 0.1 or 0.05) * (1 + arm * 2.4) or arm * 0.06
-		cam.CFrame *= CFrame.Angles(math.rad(up - down) + math.cos(t * 1.1) * sw * dt * 0.09, math.rad(side) + math.sin(t * 0.8) * sw * dt * 0.09, 0)
+		cam.CFrame *= CFrame.Angles(math.rad(up - down + bump) + math.cos(t * 1.1) * sw * dt * 0.09, math.rad(side - home) + math.sin(t * 0.8) * sw * dt * 0.09, 0)
+		lastP = math.deg(math.asin(math.clamp(cam.CFrame.LookVector.Y, -1, 1)))
 		-- хромота: взгляд проседает на больную ногу
 		local limp = 0
 		if leg > 0 and sp > 1 then step += dt * (leg == 2 and 5 or 6.4) limp = math.max(0, math.sin(step)) ^ 2 end
 		View.st.limp = limp
 		local roll = limp * (wound("lleg") and 1 or -1) * 0.022
 		local look0 = cam.CFrame
-		cam.CFrame = look0 * CFrame.new(0, -limp * 0.22 - low * 2.9, 0) * CFrame.Angles((math.random() - 0.5) * shake * 0.012, (math.random() - 0.5) * shake * 0.012, roll + (math.random() - 0.5) * shake * 0.02)
+		cam.CFrame = look0 * CFrame.new(0, -limp * 0.22 - low * 2.9, hit.z * jump) * CFrame.Angles((math.random() - 0.5) * shake * 0.012, (math.random() - 0.5) * shake * 0.012, math.rad(hit.r * jump) + roll + (math.random() - 0.5) * shake * 0.02)
 		-- прицел приближает
 		local a = View.st.a
 		cam.FieldOfView = base + ((q and q.fov or base) - base) * a * a + (fast and sp > 15 and 4 or 0)

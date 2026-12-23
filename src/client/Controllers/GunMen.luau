@@ -219,7 +219,7 @@ local function pose(o, dt, near)
 		G = (CFrame.new(low) * chest * CFrame.new(-low)):Inverse() * up * READY.grip:Lerp(AIM.grip, o.aim):Lerp(REST.grip, o.rest)
 	end
 	local kick = o.cyc < 0.14 and math.sin(o.cyc / 0.14 * math.pi) or 0
-	G = G * CFrame.new(0, 0, kick * (g.kick and g.kick.Z or 0) * 0.8) * CFrame.Angles(kick * (g.kick and g.kick.X or 0) * 0.03, 0, 0)
+	G = G * CFrame.new(0, 0, kick * (g.kick and g.kick.Z or 0) * 0.8) * CFrame.Angles(kick * (g.kick and math.min(g.kick.X, 4) or 0) * 0.05, 0, 0)
 	if Anim.rest[g.id] then G = G * Anim.rest[g.id] end
 	if po and po.gun then G = G * po.gun end
 	if o.rest > 0.01 and not long then G = G:Lerp(REST2, o.rest) end

@@ -15,31 +15,31 @@ export type Gun = {
 }
 local L: { Gun } = {
 	-- автоматы
-	{ id = "ak12", name = "АК-12", kind = "gun", slot = 1, style = "ak", auto = true, rpm = 700, mag = 30, spare = 120, dmg = 34, wall = 40, pen = 10, speed = 900 * M, kick = V(0.62, 0.26, 0.10), calm = 9, hip = 1.7, sharp = 0.05,
+	{ id = "ak12", name = "АК-12", kind = "gun", slot = 1, style = "ak", auto = true, rpm = 700, mag = 30, spare = 120, dmg = 34, wall = 40, pen = 10, speed = 900 * M, kick = V(0.66, 0.32, 0.12), calm = 9, hip = 1.7, sharp = 0.05,
 		aim = { eye = V(0, 0.183, 1.12), to = V(0, 0.196, -0.97) }, fov = 52, aimT = 0.24, reload = 2.4, grip = V(0, -0.36, 0.71), fore = V(0, -0.02, -0.55), mz = V(0, 0, -1.67), eject = V(0.1, 0.06, 0.12), slide = "bolt", back = 0.3, shell = "rifle" },
-	{ id = "ak74m", name = "АК-74М", kind = "gun", slot = 1, style = "ak", auto = true, rpm = 650, mag = 30, spare = 120, dmg = 33, wall = 40, pen = 10, speed = 900 * M, kick = V(0.68, 0.3, 0.11), calm = 8.5, hip = 1.8, sharp = 0.06,
+	{ id = "ak74m", name = "АК-74М", kind = "gun", slot = 1, style = "ak", auto = true, rpm = 650, mag = 30, spare = 120, dmg = 33, wall = 40, pen = 10, speed = 900 * M, kick = V(0.78, 0.4, 0.14), calm = 8.5, hip = 1.8, sharp = 0.06,
 		aim = { eye = V(0, 0.186, 0.86), to = V(0, 0.17, -1.25) }, fov = 54, aimT = 0.25, reload = 2.5, grip = V(0, -0.34, 0.66), fore = V(0, 0, -0.52), mz = V(0, 0, -1.68), eject = V(0.1, 0.06, 0.09), slide = "bolt", back = 0.3, shell = "rifle" },
-	{ id = "m4", name = "М4", kind = "gun", slot = 1, style = "m4", auto = true, rpm = 800, mag = 30, spare = 120, dmg = 30, wall = 36, pen = 9, speed = 880 * M, kick = V(0.5, 0.24, 0.08), calm = 10, hip = 1.6, sharp = 0.05,
+	{ id = "m4", name = "М4", kind = "gun", slot = 1, style = "m4", auto = true, rpm = 800, mag = 30, spare = 120, dmg = 30, wall = 36, pen = 9, speed = 880 * M, kick = V(0.56, 0.28, 0.1), calm = 10, hip = 1.6, sharp = 0.05,
 		aim = { eye = V(0, 0.186, 1.1), to = V(0, 0.2, -0.88) }, fov = 52, aimT = 0.22, reload = 2.2, grip = V(0, -0.38, 0.56), fore = V(0, 0, -0.5), mz = V(0, 0, -1.5), eject = V(0.08, 0.03, 0.15), slide = "bolt", back = 0.2, shell = "rifle" },
 	-- пулемёты
-	{ id = "pkm", name = "ПКМ", kind = "gun", slot = 1, style = "box", auto = true, rpm = 700, mag = 100, spare = 200, dmg = 46, wall = 70, pen = 14, speed = 825 * M, kick = V(0.8, 0.42, 0.15), calm = 7, hip = 3, sharp = 0.09,
+	{ id = "pkm", name = "ПКМ", kind = "gun", slot = 1, style = "box", auto = true, rpm = 700, mag = 100, spare = 200, dmg = 46, wall = 70, pen = 14, speed = 825 * M, kick = V(0.92, 0.46, 0.18), calm = 7, hip = 3, sharp = 0.09,
 		aim = { eye = V(0, 0.222, 1.55), to = V(0, 0.2, -1.55) }, fov = 56, aimT = 0.42, reload = 5.2, grip = V(0, -0.42, 1.06), fore = V(0, -0.06, -0.3), mz = V(0, 0, -1.94), eject = V(-0.14, -0.04, 0.4), slide = "bolt", back = 0.36, shell = "rifle", size = 1.35 },
-	{ id = "m249", name = "М249", kind = "gun", slot = 1, style = "box", auto = true, rpm = 800, mag = 100, spare = 200, dmg = 32, wall = 40, pen = 9, speed = 915 * M, kick = V(0.56, 0.34, 0.1), calm = 8, hip = 2.7, sharp = 0.08,
+	{ id = "m249", name = "М249", kind = "gun", slot = 1, style = "box", auto = true, rpm = 800, mag = 100, spare = 200, dmg = 32, wall = 40, pen = 9, speed = 915 * M, kick = V(0.68, 0.38, 0.13), calm = 8, hip = 2.7, sharp = 0.08,
 		aim = { eye = V(0, 0.25, 2.8), to = V(0, 0.235, 0.05) }, fov = 56, aimT = 0.38, reload = 4.8, grip = V(0, -0.46, 1.96), fore = V(0, -0.12, 0.92), mz = V(0, 0, -0.35), eject = V(0.15, -0.05, 1.6), slide = "bolt", back = 0.34, shell = "rifle" },
 	-- снайперские
-	{ id = "svd", name = "СВД", kind = "gun", slot = 1, style = "ak", rpm = 160, mag = 10, spare = 40, dmg = 86, wall = 90, pen = 16, speed = 830 * M, kick = V(2.1, 0.5, 0.2), calm = 5, hip = 3.4, sharp = 0.012,
+	{ id = "svd", name = "СВД", kind = "gun", slot = 1, style = "ak", rpm = 160, mag = 10, spare = 40, dmg = 86, wall = 90, pen = 16, speed = 830 * M, kick = V(2.9, 0.7, 0.26), calm = 5, hip = 3.4, sharp = 0.012,
 		aim = { eye = V(0, 0.25, 1.75), to = V(0, 0.25, -1) }, fov = 13, scope = "pso", aimT = 0.34, reload = 2.9, grip = V(0, -0.38, 1.2), fore = V(0, 0, -0.2), mz = V(0, 0, -2.2), eject = V(0.1, 0.04, 0.6), slide = "bolt", back = 0.34, shell = "rifle", size = 1.35 },
-	{ id = "m82", name = "М82", kind = "gun", slot = 1, style = "m4", rpm = 75, mag = 10, spare = 20, dmg = 190, wall = 700, pen = 28, speed = 853 * M, kick = V(4.4, 1.1, 0.42), calm = 3.6, hip = 5, sharp = 0.008,
+	{ id = "m82", name = "М82", kind = "gun", slot = 1, style = "m4", rpm = 75, mag = 10, spare = 20, dmg = 190, wall = 700, pen = 28, speed = 853 * M, kick = V(6.2, 1.6, 0.5), calm = 3.6, hip = 5, sharp = 0.008,
 		aim = { eye = V(0, 0.27, 1.6), to = V(0, 0.27, -1) }, fov = 8, scope = "mil", aimT = 0.46, reload = 3.4, grip = V(0, -0.48, 1.32), fore = V(0, -0.1, -0.05), mz = V(0, 0, -2.6), eject = V(0.13, 0.02, 0.7), slide = "bolt", back = 0.42, shell = "rifle", size = 2.5 },
 	-- вблизи
-	{ id = "pp19", name = "ПП-19", kind = "gun", slot = 1, style = "ak", auto = true, rpm = 750, mag = 30, spare = 150, dmg = 25, wall = 18, pen = 4, speed = 460 * M, kick = V(0.38, 0.2, 0.07), calm = 11, hip = 1.3, sharp = 0.12,
+	{ id = "pp19", name = "ПП-19", kind = "gun", slot = 1, style = "ak", auto = true, rpm = 750, mag = 30, spare = 150, dmg = 25, wall = 18, pen = 4, speed = 460 * M, kick = V(0.42, 0.24, 0.08), calm = 11, hip = 1.3, sharp = 0.12,
 		aim = { eye = V(0, 0.192, 0.95), to = V(0, 0.168, -0.8) }, fov = 56, aimT = 0.2, reload = 2.2, grip = V(0, -0.31, 0.57), fore = V(0, 0, -0.45), mz = V(0, 0, -0.93), eject = V(0.1, 0.07, 0.1), slide = "bolt", back = 0.24, shell = "pistol", size = 0.75 },
-	{ id = "shotgun", name = "Дробовик", kind = "gun", slot = 1, style = "pump", rpm = 70, mag = 7, spare = 35, dmg = 17, wall = 26, pen = 3, speed = 400 * M, pellets = 9, kick = V(3, 0.7, 0.3), calm = 5, hip = 3, sharp = 2,
+	{ id = "shotgun", name = "Дробовик", kind = "gun", slot = 1, style = "pump", rpm = 70, mag = 7, spare = 35, dmg = 17, wall = 26, pen = 3, speed = 400 * M, pellets = 9, kick = V(4.2, 1, 0.38), calm = 5, hip = 3, sharp = 2,
 		aim = { eye = V(0, 0.085, 1.05), to = V(0, 0.056, -1.6) }, fov = 58, aimT = 0.24, reload = 0.62, grip = V(0, -0.2, 0.66), fore = V(0, -0.08, -0.4), mz = V(0, 0, -1.75), eject = V(0.1, 0, 0.05), slide = "pump", back = 0.36, shell = "shell", size = 0.85 },
 	-- пистолеты
-	{ id = "pm", name = "ПМ", kind = "gun", slot = 2, style = "pistol", rpm = 380, mag = 8, spare = 40, dmg = 29, wall = 12, pen = 2, speed = 315 * M, kick = V(1.5, 0.4, 0.13), calm = 10, hip = 1.4, sharp = 0.2,
+	{ id = "pm", name = "ПМ", kind = "gun", slot = 2, style = "pistol", rpm = 380, mag = 8, spare = 40, dmg = 29, wall = 12, pen = 2, speed = 315 * M, kick = V(2.1, 0.6, 0.16), calm = 10, hip = 1.4, sharp = 0.2,
 		aim = { eye = V(0, 0.056, 1.9), to = V(0, 0.046, -0.27) }, fov = 60, aimT = 0.17, reload = 1.7, grip = V(0, -0.25, 0.14), mz = V(0, 0, -0.3), eject = V(0.05, 0.02, 0.02), slide = "slide", back = 0.12, shell = "pistol", size = 0.65 },
-	{ id = "m9", name = "М9", kind = "gun", slot = 2, style = "pistol", rpm = 400, mag = 15, spare = 60, dmg = 28, wall = 12, pen = 2, speed = 380 * M, kick = V(1.4, 0.36, 0.12), calm = 10, hip = 1.4, sharp = 0.18,
+	{ id = "m9", name = "М9", kind = "gun", slot = 2, style = "pistol", rpm = 400, mag = 15, spare = 60, dmg = 28, wall = 12, pen = 2, speed = 380 * M, kick = V(2, 0.55, 0.15), calm = 10, hip = 1.4, sharp = 0.18,
 		aim = { eye = V(0, 0.058, 1.95), to = V(0, 0.05, -0.36) }, fov = 60, aimT = 0.17, reload = 1.7, grip = V(0, -0.3, 0.22), mz = V(0, 0, -0.4), eject = V(0.05, 0.02, 0), slide = "slide", back = 0.15, shell = "pistol", size = 0.7 },
 	-- против техники
 	{ id = "rpg7", name = "РПГ-7", kind = "launch", slot = 3, style = "rocket", mag = 1, spare = 5, dmg = 160, pen = 500, speed = 115 * M, r = 7, kick = V(5, 1.6, 0.4), calm = 3, hip = 2, sharp = 0.25,

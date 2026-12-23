@@ -186,8 +186,6 @@ function Shop.start()
 		elseif what == "hangar" and Shop.hangar then Shop.hangar(p, a == true)
 		elseif what == "slot" then -- положить вещь b в ячейку a
 			if type(a) ~= "number" or a % 1 ~= 0 or a < 1 or a > Belt.N or type(b) ~= "string" or not Guns.By[b] or not Shop.owns(p, b) then return end
-			local c = p.Character
-			if Shop.here and not Shop.here(p) and not (c and c:GetAttribute("Hangar")) then ev:FireClient(p, "buy", "far", b) return end
 			d.slots = table.concat(Belt.put(Belt.of(p), a, b), ",")
 			p:SetAttribute("slots", d.slots)
 		elseif what == "keys" then -- свои клавиши игрока
