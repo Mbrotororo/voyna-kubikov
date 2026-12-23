@@ -106,8 +106,10 @@ end
 -- клавиша
 function Ui.tag(parent, key: string, x, y, h, p: any?)
 	local long = utf8.len(key) > 2
-	local w = h * (long and 2.95 or 1.27)
+	local n = utf8.len(key)
+	local w = h * (n > 7 and 1.05 + n * 0.31 or long and 2.95 or 1.27) -- «Правый Shift» шире обычной таблички
 	local f = Ui.plate(parent, long and "tagw" or "tag", x, y, w, h, p)
+	if n > 7 and f:IsA("ImageLabel") then f.ScaleType = Enum.ScaleType.Slice f.SliceCenter = Rect.new(44, 20, 255, 80) f.SliceScale = h / 101 end
 	Ui.text(f, key, w * 0.14, h * 0.14, w * 0.72, h * 0.72, { max = h * 0.66, line = 0, z = (p and p.ZIndex or 1) + 1 })
 	return f, w
 end

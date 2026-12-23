@@ -424,6 +424,9 @@ local function choose(eye: Vector3, out: { [string]: any })
 	for i = -5, 4 do for j = -5, 4 do go(i * TOP, j * TOP, TOP) end end
 end
 
+-- артиллерист смотрит на землю издалека: подробную землю строим там, куда он целится (Land.look ставит MachineAimHud)
+local function eyeAt(): Vector3 return Land.look or workspace.CurrentCamera.CFrame.Position end
+
 local again = false -- построить квадраты заново, даже если игрок стоит на месте
 local function hits(a: Tile, x: number, z: number, s: number): boolean
 	return a.x < x + s and x < a.x + a.s and a.z < z + s and z < a.z + a.s
@@ -514,7 +517,7 @@ local function pave()
 end
 
 local function update()
-	local eye = workspace.CurrentCamera.CFrame.Position
+	local eye = eyeAt()
 	local ch = me.Character
 	local root = ch and ch:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root and (root.Position - eye).Magnitude < 60 then eye = root.Position end
@@ -554,7 +557,7 @@ local function update()
 		end
 		breathe()
 		-- ушли далеко, пока строили: выбрать квадраты заново
-		if (workspace.CurrentCamera.CFrame.Position - at).Magnitude > 260 then return end
+		if (eyeAt() - at).Magnitude > 260 then return end
 	end
 	-- лишнее, что осталось от прошлого выбора
 	for key, o in table.clone(tiles) do if not need[key] and tiles[key] == o then tiles[key] = nil clear(o) breathe() end end
@@ -815,7 +818,7 @@ function Land.start()
 			if not good then warn("[MapLand] дороги: " .. tostring(why)) end
 		end)
 		while true do
-			local p = workspace.CurrentCamera.CFrame.Position
+			local p = eyeAt()
 			if wipe then
 				local ok, e = pcall(reset)
 				if not ok then warn("[MapLand] " .. tostring(e)) end
@@ -838,7 +841,7 @@ function Land.start()
 	task.spawn(function()
 		while not workspace:GetAttribute("landReady") do task.wait(0.2) end
 		while true do
-			local eye = workspace.CurrentCamera.CFrame.Position
+			local eye = eyeAt()
 			local ok, more = pcall(function()
 				local a = furnish(eye)
 				return sow(eye) or a

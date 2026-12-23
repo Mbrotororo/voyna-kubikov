@@ -239,22 +239,26 @@ function Hud.start()
 				end
 			end
 		elseif D.hold == "main" then
-			for i, s in G[1].shells do table.insert(all, { g = 1, s = i, sh = s, key = Keys.label(p .. i), name = #G[1].shells == 1 and G[1].name or SHORT[s.name] or s.name, pic = pic(G[1], s) }) end
+			for i, s in G[1].shells do table.insert(all, { g = 1, s = i, sh = s, key = Keys.label(p .. (#G[1].shells == 1 and "fire" or i)), many = #G[1].shells > 1, name = #G[1].shells == 1 and G[1].name or SHORT[s.name] or s.name, pic = pic(G[1], s) }) end
 			if G[2] then table.insert(all, { g = 2, s = 1, sh = G[2].shells[1], key = Keys.label(p .. "second"), name = G[2].name, pic = pic(G[2], G[2].shells[1]) }) end
 		elseif D.hold == "mg" and G[3] then table.insert(all, { g = 3, s = 1, sh = G[3].shells[1], key = Keys.label(p .. "fire"), name = G[3].name, pic = pic(G[3], G[3].shells[1]) }) end
 		if #all == 1 and not all[1].n then all[1].key = Keys.label(p .. "fire") end
 		local w = math.min(126, math.floor(664 / math.max(#all, 1)) - 6)
 		local x0 = 330 - (#all * (w + 6) - 6) / 2
+		local long = false
 		for i, q in all do
 			q.b = Ui.plate(mid, "slot", x0 + (i - 1) * (w + 6), 80, w, 96, { button = true })
 			Ui.img(q.b, q.pic, 18 * w / 126, 27, w - 36 * w / 126, 40, { ZIndex = 2 })
 			q.count = Ui.text(q.b, "", w - 66, 11, 54, 21, { max = 19, right = true, z = 3, low = true })
 			Ui.text(q.b, q.name, 12, 66, w - 24, 19, { max = 15, z = 3, color = C.dim })
 			q.tag = Ui.tag(q.b, q.key, 10, 10, 20, { ZIndex = 3 })
-			if m.c.air and q.n then q.go = Ui.tag(q.b, Keys.label(p .. "second"), 10, 10, 20, { ZIndex = 3, Visible = false }) end -- у выбранной ракеты написано, чем её пускать
+			-- у выбранной ракеты и у выбранного снаряда написано, чем стрелять, у остальных чем выбрать
+			if q.many or m.c.air and q.n then q.go = Ui.tag(q.b, Keys.label(p .. (q.many and "fire" or "second")), 10, 10, 20, { ZIndex = 3, Visible = false }) end
+			long = long or math.max(q.tag.Size.X.Offset, q.go and q.go.Size.X.Offset or 0) > w - 62
 			q.b.Activated:Connect(function() if q.n then D.pick(q.n) elseif q.g == 1 and #G[1].shells > 1 then D.pick(q.s) end end)
 			slots[i] = q
 		end
+		if long then for _, q in slots do q.count.Position = U(w - 66, 47) end end -- длинное имя клавиши: числа опускаются к картинкам
 	end
 
 	-- итог попадания: журнал слева над схемой, новая строка снизу. Прицел остаётся чистым (просьба 1DEX1)
@@ -296,7 +300,6 @@ function Hud.start()
 	-- глазами лётчика и в прицеле вертолёта свой зелёный прицел (MachineCabHud), плашки не нужны
 	function Hud.quiet() local m = D.mac return m ~= nil and m.c.air and (Cab.inside() or D.sight and m.c.kind == "heli") or false end
 	local lastSeat, wasQuiet = nil, false
-	Keys.changed:Connect(function() lastSeat = nil end)
 	local function refresh()
 		local m = D.mac
 		hint.Visible = not m and D.near ~= nil
@@ -313,10 +316,13 @@ function Hud.start()
 			q.count.Text = tostring(n)
 			q.count.TextColor3 = n > 0 and C.bone or C.red
 			if m.c.air then local on = q.n ~= nil and q.g == Fly.weapon Ui.set(q.b, on and "slotOn" or "slot") if q.go then q.go.Visible, q.tag.Visible = on, not on end continue end
-			Ui.set(q.b, n > 0 and q.g == 1 and q.s == D.shell and #m.c.guns[1].shells > 1 and "slotOn" or "slot")
+			local on = q.g == 1 and q.s == D.shell and #m.c.guns[1].shells > 1
+			Ui.set(q.b, n > 0 and on and "slotOn" or "slot")
+			if q.go then q.go.Visible, q.tag.Visible = on, not on end
 		end
 	end
 	D.Changed:Connect(refresh)
+	Keys.changed:Connect(function() lastSeat = nil refresh() end) -- поменял клавишу в настройках: подписи на плашках новые сразу
 	refresh()
 	local acc = 0
 	Run:BindToRenderStep("machineHud", Enum.RenderPriority.Camera.Value + 4, function(dt)

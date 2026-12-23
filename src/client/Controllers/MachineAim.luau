@@ -8,12 +8,12 @@ local Fx = require(script.Parent.GunFx)
 local MW = require(script.Parent.MachineWorld)
 local Ray = require(script.Parent.GunRay)
 local Groza = require(RS.Shared.Groza)
-local Aim = { lock = nil, locks = {}, cone = nil, lead = nil, near = false, at = nil, h = 420, bloom = 0, HMIN = 170, HMAX = 900 }
+local Aim = { lock = nil, locks = {}, cone = nil, lead = nil, near = false, at = nil, h = 300, bloom = 0, HMIN = 75, HMAX = 900 }
 local V, M, G = Vector3.new, Cat.M, 9.81 * Cat.M
 local D -- MachineDrive
 
 function Aim.init(drive) D = drive end
-function Aim.reset() Aim.lock, Aim.locks, Aim.cone, Aim.lead, Aim.at, Aim.eye, Aim.bloom = nil, {}, nil, nil, nil, nil, 0 end
+function Aim.reset() Aim.lock, Aim.locks, Aim.cone, Aim.lead, Aim.at, Aim.eyeY, Aim.bloom = nil, {}, nil, nil, nil, nil, 0 end
 local function mid(q) return q.cf.Position + V(0, q.c.mid or 4, 0) end
 local function vel(q) return q.vel or q.cf.LookVector * (q.v or 0) end
 local function up(q) return q.cf.Y - Ground.height(q.cf.X, q.cf.Z) end
@@ -114,7 +114,9 @@ function Aim.lobbed(m) return m.c.lob ~= nil and (m.c.guns[1].lob or D.sight) en
 function Aim.banned(m, at) return m.c.guns[1].groza == true and at ~= nil and Groza.near(at) end
 -- радиус круга разброса в стадах на дальности L
 function Aim.cep(sh, L) return (sh.cep or 10) * M * (0.4 + 0.6 * math.min(L / ((sh.max or 1500) * M), 1)) * (1 + Aim.bloom * 1.4) end
--- кадр вида сверху: мышь двигает точку удара по земле. Отдаёт камеру и точку
+-- наклон камеры к земле: вблизи положе, чтобы видеть бойцов и стены домов, издалека круче
+local function slope(h) return math.rad(36 + 20 * math.clamp((h - 75) / 525, 0, 1)) end
+-- кадр вида сверху: мышь двигает точку удара по земле, камера висит сзади наискосок. Отдаёт камеру и точку
 function Aim.view(m, dm, dt)
 	local sh = m.c.guns[1].shells[D.shell or 1] or m.c.guns[1].shells[1]
 	local o = m.cf.Position
@@ -126,8 +128,8 @@ function Aim.view(m, dm, dt)
 	local d = (at - o) * V(1, 0, 1)
 	local f = d.Magnitude > 1 and d.Unit or m.cf.LookVector
 	local r = f:Cross(Vector3.yAxis)
-	local k = Aim.h * 0.0016
-	d += r * dm.X * k - f * dm.Y * k
+	local k = Aim.h * 0.0013
+	d += r * dm.X * k - f * dm.Y * k / math.sin(slope(Aim.h))
 	d = d.Unit * math.clamp(d.Magnitude, (sh.min or 130) * M, (sh.max or 1500) * M * 0.985)
 	local x, z = o.X + d.X, o.Z + d.Z
 	local half = Ground.HALF or 8928
@@ -135,8 +137,13 @@ function Aim.view(m, dm, dt)
 	at = V(x, Ground.height(x, z), z)
 	Aim.at = at
 	Aim.eyeH = (Aim.eyeH or Aim.h) + (Aim.h - (Aim.eyeH or Aim.h)) * math.min(dt * 8, 1)
-	local from = at + V(0, Aim.eyeH, 0) - f * Aim.eyeH * 0.3
-	return CFrame.lookAt(from, at, f), at
+	Aim.eyeY = Aim.eyeY and math.abs(Aim.eyeY - at.Y) < 300 and Aim.eyeY + (at.Y - Aim.eyeY) * math.min(dt * 7, 1) or at.Y -- на бугре камера не дёргается
+	local a = slope(Aim.eyeH)
+	local to = V(x, Aim.eyeY, z)
+	local from = to + V(0, math.sin(a), 0) * Aim.eyeH - f * math.cos(a) * Aim.eyeH
+	local low = Ground.height(from.X, from.Z) + 16 -- холм за спиной не закрывает вид
+	if from.Y < low then from = V(from.X, low, from.Z) end
+	return CFrame.lookAt(from, to), at
 end
 function Aim.wheel(n)
 	local top = D.mac and D.mac.c.guns[1].groza and 2600 or Aim.HMAX

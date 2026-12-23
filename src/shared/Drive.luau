@@ -26,6 +26,7 @@ function Drive.kick(s: State, yaw: number, k: number)
 end
 -- шаг; len, wid: половина длины и ширины по земле. Возвращает силу удара о землю или 0
 function Drive.step(s: State, c: any, i: Input, dt: number, q: World, len: number, wid: number): number
+	if c.still then s.v, s.w = 0, 0 return 0 end -- зенитка на станке никуда не едет
 	local tank = c.kind == "tank"
 	local thr, steer = i.thr, i.steer
 	local broken = i.left or i.right
