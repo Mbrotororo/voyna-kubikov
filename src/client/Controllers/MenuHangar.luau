@@ -29,7 +29,7 @@ local V, CF, C3, C = Vector3.new, CFrame.new, Color3.fromRGB, Ui.C
 local cam = workspace.CurrentCamera
 local FOV = 38
 local STUDIO = Run:IsStudio()
-local TABS = { { "profile", "Профиль" }, { "machine", "Техника" }, { "gun", "Оружие" }, { "suit", "Форма" }, { "supply", "Припасы" } }
+local TABS = { { "profile", "Профиль" }, { "machine", "Техника" }, { "gun", "Оружие" }, { "suit", "Форма" }, { "supply", "Припасы" }, { "coin", "Жетоны" } }
 local TEXT = {
 	t90m = "Тяжёлая броня, пушка 125 мм и ракеты через ствол. Башня крутится кругом", m1a2 = "Самая толстая башня, боеукладка за вышибными панелями: взрыв уходит наружу", leo2 = "Самая сильная пушка из трёх танков и быстрый ход",
 	btr80 = "Везёт 13 человек. Пулемёт 14,5 мм против пехоты и лёгких машин", btr82 = "Везёт 13 человек. Автоматическая пушка 30 мм", m1151 = "Самая быстрая. Пулемёт 12,7 мм на крыше", m1151t = "Быстрая машина с ракетой: пробивает любой танк",
@@ -37,9 +37,15 @@ local TEXT = {
 	tm62 = "Кладётся на землю. Рвёт гусеницу и дно любой машины", rgd5 = "Осколочная граната: бросил и спрятался", m18 = "Дым закрывает обзор на полминуты", molotov = "Бутылка с огнём: поджигает землю и бойцов",
 	ak12 = "Новый автомат. Ровная отдача, бьёт в цель и на бегу", ak74m = "Надёжный автомат для любого боя", m4 = "Автомат с мягкой отдачей, удобен на средней дистанции", pkm = "Пулемёт с лентой на 100 патронов: прижимает врага к земле", m249 = "Лёгкий пулемёт, бегать с ним легче, чем с ПКМ", svd = "Снайперская винтовка с прицелом: стреляет быстро, прицел показывает метры", m82 = "Самая мощная винтовка. Пробивает силовую броню и лёгкую технику", pp19 = "Маленький и быстрый: лучший в домах и подъездах", shotgun = "Вблизи валит с одного выстрела, издалека почти не бьёт", pm = "Запасной пистолет, есть у каждого", m9 = "Пистолет на 15 патронов",
 	hammer = "Кувалда двумя руками: ломает стены и головы", saw = "Пилит двери, доски и врагов вблизи", wrench = "Чинит технику: подойди и держи кнопку", medkit = "Возвращает 70 здоровья себе или товарищу", bandage = "Останавливает кровь: перевязывает руку, ногу или голову",
+	coins1 = "Горсть жетонов на первую покупку", coins2 = "Полный мешочек: хватит на автомат и пулемёт", coins3 = "Патронный ящик доверху: лёгкая машина или вертолёт",
+	coins4 = "Тяжёлый ящик: хватит на танк и истребитель", coins5 = "Целый сейф: самая дорогая техника сразу",
 	bandage5 = "Пять бинтов в запас. В бою берутся после двух бесплатных", medkit2 = "Две аптечки в запас. В бою берутся после бесплатной",
 }
 local NAME = { bandage5 = "Бинты, 5 штук", medkit2 = "Аптечки, 2 штуки" }
+for _, id in Goods.Coins do NAME[id] = Goods.num(Goods.By[id].n) .. " жетонов" end
+local R = " " .. utf8.char(0xE002) -- знак робуксов
+-- на сколько набор выгоднее самого маленького, в процентах
+local function gain(g) local a = Goods.By.coins1 return math.floor((g.n / g.rb) / (a.n / a.rb) * 100 - 100 + 0.5) end
 
 local function suit(id) return Suits.By[id:sub(6)] end
 local function nameOf(id) return NAME[id] or Cat.By[id] and Cat.By[id].name or Guns.By[id] and Guns.By[id].name or suit(id) and suit(id).name or id end
@@ -52,6 +58,7 @@ local function lists(tab)
 	if tab == "machine" then for _, c in Cat.List do table.insert(l, c.id) end
 	elseif tab == "gun" then for _, g in Guns.List do table.insert(l, g.id) end
 	elseif tab == "suit" then for _, s in Suits.List do table.insert(l, "suit_" .. s.id) end
+	elseif tab == "coin" then return table.clone(Goods.Coins)
 	else l = { "bandage5", "medkit2" } end
 	local at = {} for i, id in l do at[id] = i end
 	table.sort(l, function(a, b) local p, q = Goods.By[a], Goods.By[b] if p.rank ~= q.rank then return p.rank < q.rank end if p.price ~= q.price then return p.price < q.price end return at[a] < at[b] end)
@@ -59,6 +66,7 @@ local function lists(tab)
 end
 -- полоски в карточке: название, доля, число
 local function stats(id)
+	if Goods.By[id].kind == "coin" then return {} end
 	local c, g, s = Cat.By[id] and Ups.machine(id, Ups.of(me, id)), Ups.gun(id, Ups.of(me, id)), Goods.By[id].kind == "suit" and suit(id)
 	if c and c.air then
 		local n = 0 for _, q in c.guns do if q.hang then n += q.ammo[1] end end
@@ -107,7 +115,7 @@ local function post(f, h, r)
 	local function add(rad_, hh, y, col, mat) local p = ghost(Instance.new("Part")) p.Shape = Enum.PartType.Cylinder p.Size = V(hh, rad_ * 2, rad_ * 2) p.Color, p.Material = col, mat p.CFrame = CF(Here.at + V(0, y, 0)) * CFrame.Angles(0, 0, math.pi / 2) p.Parent = f table.insert(list, p) end
 	add(1.5, 0.3, Here.top + 0.15, C3(48, 51, 53), Enum.Material.Metal) add(0.34, h - 0.4, Here.top + h / 2, C3(86, 92, 92), Enum.Material.Metal) add(math.max(r, 0.5), 0.16, Here.top + h - 0.08, C3(58, 62, 62), Enum.Material.Metal) add(math.max(r, 0.5) + 0.05, 0.05, Here.top + h - 0.13, C3(150, 108, 24), Enum.Material.Metal)
 end
-local function stageGun(id, n, f)
+local function stageGun(id, n, f, low) -- low: вещь стоит, а не висит на штыре
 	local art = RS.GunArt:FindFirstChild(id)
 	if not art then return nil end
 	local lo, hi = V(1, 1, 1) * 1e3, V(1, 1, 1) * -1e3
@@ -115,14 +123,15 @@ local function stageGun(id, n, f)
 	local e, c = hi - lo, (lo + hi) / 2
 	local long = math.max(e.Z, e.X * n, 0.3)
 	local H = 4.2
-	post(f, H, math.max(e.X * n, e.Z) * (e.Z > 1.2 and 0.24 or 0.62))
-	local up = e.Z > 1.2 and 0.2 or 0.01
+	local hung = e.Z > 1.2 and not low
+	post(f, H, math.max(e.X * n, e.Z) * (hung and 0.24 or 0.62))
+	local up = hung and 0.2 or 0.01
 	local list = {}
 	for i = 1, n do
 		local dx = (i - (n + 1) / 2) * e.X * 1.12
 		for _, p in art:GetChildren() do if p:IsA("BasePart") then local q = ghost(p:Clone()) q.Parent = f table.insert(list, { q, CF(dx - c.X, up - lo.Y, -c.Z) * p.CFrame }) end end
 	end
-	if e.Z > 1.2 then local r = ghost(Instance.new("Part")) r.Size = V(0.05, up + e.Y * 0.5, 0.05) r.Color, r.Material = C3(40, 42, 43), Enum.Material.Metal r.Parent = f table.insert(list, { r, CF(0, (up + e.Y * 0.5) / 2, 0) }) end
+	if hung then local r = ghost(Instance.new("Part")) r.Size = V(0.05, up + e.Y * 0.5, 0.05) r.Color, r.Material = C3(40, 42, 43), Enum.Material.Metal r.Parent = f table.insert(list, { r, CF(0, (up + e.Y * 0.5) / 2, 0) }) end
 	local base = CF(Here.at + V(0, Here.top + H, 0))
 	return { mid = V(0, Here.top + H + up + e.Y / 2, 0), size = long, tall = e.Y, place = function(a) local t = base * CFrame.Angles(0, a + math.pi / 2, 0) for _, q in list do q[1].CFrame = t * q[2] end end }
 end
@@ -149,11 +158,11 @@ local function put(id)
 	token += 1
 	local n = token
 	local g = id == "me" and { kind = "me" } or Goods.By[id]
-	Room.key(({ machine = 0.45, suit = 0.62, me = 0.62, gun = 0.6, supply = 0.4 })[g.kind])
+	Room.key(({ machine = 0.45, suit = 0.62, me = 0.62, gun = 0.6, supply = 0.4, coin = 0.6 })[g.kind])
 	-- та же форма другого цвета: просто переодеть
 	if stage and stage.id == id and stage.man and id ~= "me" then stage.man:SetAttribute("Suit", suit(id).id .. ":" .. kind(id)) return end
 	-- краска и модель сначала докачиваются, белым никто ничего не увидит
-	local src = g.kind == "gun" and { RS.GunArt:FindFirstChild(id) } or g.kind == "supply" and { RS.GunArt:FindFirstChild(Goods.Supply[id]) } or id == "me" and { RS.SuitArt:FindFirstChild(mine():match("^[^:]+")), RS.GunArt:FindFirstChild(Prof.gun()) } or g.kind == "suit" and { RS.SuitArt:FindFirstChild(suit(id).id), RS.GunArt:FindFirstChild(HELD[id] or "ak74m") } or {}
+	local src = (g.kind == "gun" or g.kind == "coin") and { RS.GunArt:FindFirstChild(id) } or g.kind == "supply" and { RS.GunArt:FindFirstChild(Goods.Supply[id]) } or id == "me" and { RS.SuitArt:FindFirstChild(mine():match("^[^:]+")), RS.GunArt:FindFirstChild(Prof.gun()) } or g.kind == "suit" and { RS.SuitArt:FindFirstChild(suit(id).id), RS.GunArt:FindFirstChild(HELD[id] or "ak74m") } or {}
 	if #src > 0 and not warm[id] then
 		local l = {}
 		for _, m in src do for _, d in m:GetDescendants() do if d:IsA("MeshPart") or d:IsA("SurfaceAppearance") then table.insert(l, d) end end end
@@ -172,7 +181,7 @@ local function put(id)
 	Here = area
 	local f = Instance.new("Folder") f.Name = "Вещь"
 	f.Parent = workspace
-	local s = g.kind == "machine" and stageMachine(id, f, area) or g.kind == "gun" and stageGun(id, 1, f) or (g.kind == "suit" or id == "me") and stageMan(id, f) or g.kind == "supply" and stageGun(Goods.Supply[id], g.n, f)
+	local s = g.kind == "machine" and stageMachine(id, f, area) or g.kind == "gun" and stageGun(id, 1, f) or (g.kind == "suit" or id == "me") and stageMan(id, f) or g.kind == "supply" and stageGun(Goods.Supply[id], g.n, f) or g.kind == "coin" and stageGun(id, 1, f, true)
 	if n ~= token or not s then f:Destroy() return end
 	clear()
 	if area ~= Area then if Menu.open then Area.light(false) area.light(true) end Area = area end
@@ -194,7 +203,8 @@ function Menu.start()
 	local _, rkBar = Ui.bar(rk, 70, 42, 150, 14, { ZIndex = 2 })
 	local rkNum = Ui.text(rk, "", 226, 40, 84, 17, { max = 14, right = true, color = C.dim, z = 2 })
 	-- жетоны
-	local tk = Ui.dock(gui, 1, 0, -14, 14, 250, 57) Ui.plate(tk, "feed", 0, 0, 250, 57)
+	local tk = Ui.dock(gui, 1, 0, -14, 14, 304, 57) Ui.plate(tk, "feed", 0, 0, 250, 57)
+	Ui.button(tk, "+", 254, 4, 50, 49, function() Menu.pick("coin") end) -- пополнить за робуксы
 	Ui.img(tk, "k_dog", 20, 12, 33, 33, { ZIndex = 2 })
 	local coins = Ui.text(tk, "", 60, 13, 172, 31, { max = 27, right = true, heavy = true, color = C.amber, z = 2 })
 	-- пока вещь везут со склада
@@ -204,11 +214,11 @@ function Menu.start()
 	-- разделы
 	local side = Ui.dock(gui, 0, 0, 14, 138, 214, 460)
 	local tabSet = {}
-	for i, t in TABS do local _, _, set = Ui.button(side, t[2], 0, (i - 1) * 49, 214, 45, function() Menu.pick(t[1]) end) tabSet[t[1]] = set end
-	Ui.button(side, "Свой прицел", 0, #TABS * 49, 214, 45, function() Sight.show(true) end)
-	Ui.button(side, "Управление", 0, #TABS * 49 + 49, 214, 45, function() require(script.Parent.MenuKeys).show(true) end)
-	local out = Ui.button(side, "Сменить сторону", 0, #TABS * 49 + 112, 214, 45, function() RS.Hall:FireServer("out") end) -- из боя обратно в начальную комнату
-	local home = Ui.button(side, "Назад", 0, #TABS * 49 + 161, 214, 45, function() Menu.show(false) end)
+	for i, t in TABS do local _, _, set = Ui.button(side, t[2], 0, (i - 1) * 43, 214, 40, function() Menu.pick(t[1]) end) tabSet[t[1]] = set end
+	Ui.button(side, "Свой прицел", 0, #TABS * 43, 214, 40, function() Sight.show(true) end)
+	Ui.button(side, "Управление", 0, #TABS * 43 + 43, 214, 40, function() require(script.Parent.MenuKeys).show(true) end)
+	local out = Ui.button(side, "Сменить сторону", 0, #TABS * 43 + 98, 214, 40, function() RS.Hall:FireServer("out") end) -- из боя обратно в начальную комнату
+	local home = Ui.button(side, "Назад", 0, #TABS * 43 + 141, 214, 40, function() Menu.show(false) end)
 	local function inHall() return me.Character ~= nil and me.Character:GetAttribute("Hall") == true end
 	Prof.build(gui)
 	-- карточка вещи
@@ -318,12 +328,12 @@ function Menu.start()
 		slot[n] = { b = b, ic = ic }
 	end
 
-	local function money(id) local g = Goods.By[id] return g.price > 0 and Goods.num(g.price) or g.once and g.rb .. " " .. utf8.char(0xE002) or "" end
+	local function money(id) local g = Goods.By[id] return g.price > 0 and Goods.num(g.price) or (g.once or g.kind == "coin") and g.rb .. R or "" end
 	local function cellState(id, q)
 		local own = Goods.By[id].kind ~= "supply" and owned(id)
 		local far = not own and rank() < Goods.By[id].rank
 		q.lock.Visible = far
-		q.cost.Text = own and "" or money(id) q.coin.Visible = not own and not Goods.By[id].once
+		q.cost.Text = own and "" or money(id) q.coin.Visible = not own and Goods.By[id].price > 0
 		q.name.Position = UDim2.fromOffset(16, own and 72 or 63)
 		q.pic.ImageColor3 = own and C.white or far and C3(120, 122, 118) or C3(205, 205, 200)
 		Ui.set(q.f, id == Menu.id and "slotwOn" or "slotw")
@@ -359,12 +369,14 @@ function Menu.start()
 		end
 		local own = g.kind ~= "supply" and owned(id)
 		local far = rank() < g.rank
-		coin.Visible, price.Visible = not own and not g.once, not own or g.once == true
+		local cash = g.once == true or g.kind == "coin" -- только за робуксы
+		coin.Visible, price.Visible = not own and not cash, not own or cash
 		price.Text = money(id)
-		price.Position = UDim2.fromOffset(g.once and 48 or 84, 282)
+		price.Position = UDim2.fromOffset(cash and 48 or 84, 282)
 		lock.Visible = not own and far
 		need.Text = g.once and Ui.up(own and "Вылетов: " .. (me:GetAttribute("stock_" .. id) or 0) or "За один вылет") or own and Ui.up("Есть у тебя") or far and Ui.up(Goods.Ranks[g.rank][2]) or ""
 		need.TextColor3 = own and C.green or C.red
+		if g.kind == "coin" and g.n > 10000 then need.Text, need.TextColor3 = Ui.up("Выгода " .. gain(g) .. " %"), C.green end
 		local main = ""
 		local l, at = Belt.of(me), nil
 		if g.kind == "gun" then
@@ -379,9 +391,9 @@ function Menu.start()
 		else main = far and "Нужно звание" or (me:GetAttribute("coin") or 0) < g.price and "Не хватает " .. Goods.num(g.price - (me:GetAttribute("coin") or 0)) or "Купить" end
 		if note and os.clock() < noteT then main = note end
 		buyT.Text = Ui.up(main)
-		local can = own and (g.kind == "machine" and main ~= "Взято в бой" or g.kind == "suit" and not wearOn or g.kind == "gun" and not at) or not own and main == "Купить"
+		local can = g.kind == "coin" or own and (g.kind == "machine" and main ~= "Взято в бой" or g.kind == "suit" and not wearOn or g.kind == "gun" and not at) or not own and main == "Купить"
 		buySet(can)
-		rbB.Visible = (not own or g.once == true) and g.rb > 0 and (g.product > 0 or STUDIO)
+		rbB.Visible = g.kind ~= "coin" and (not own or g.once == true) and g.rb > 0 and (g.product > 0 or STUDIO)
 		rbT.Text = Ui.up(g.once and "Вылет за " or "Сразу за ") .. g.rb .. " " .. utf8.char(0xE002)
 		for i, q in cells do cellState(i, q) end
 		freshUps(id, own)
@@ -394,7 +406,13 @@ function Menu.start()
 			if g.kind == "machine" then if inHall() then ev:FireServer("ride", me:GetAttribute("ride") ~= id and id or nil) else ev:FireServer("go", id) end
 			elseif g.kind == "suit" then RS.Suit:FireServer(suit(id).id .. ":" .. kind(id))
 			else local l = Belt.of(me) if not table.find(l, id) then lay(Belt.home(l, id)) end end
-		elseif g.price > 0 and rank() >= g.rank and (me:GetAttribute("coin") or 0) >= g.price then ev:FireServer("buy", id) end
+		elseif g.kind == "coin" then Menu.robux()
+		elseif g.price > 0 and rank() >= g.rank then
+			local less = g.price - (me:GetAttribute("coin") or 0)
+			if less <= 0 then ev:FireServer("buy", id) return end
+			for _, q in Goods.Coins do if Goods.By[q].n >= less then Menu.pick("coin", q) return end end -- не хватает: показать набор, которого хватит
+			Menu.pick("coin", "coins5")
+		end
 	end
 	function Menu.robux()
 		local g = Goods.By[Menu.id]
@@ -431,7 +449,7 @@ function Menu.start()
 		for i, q in l do
 			local f = Ui.plate(roll, "slotw", x0 + (i - 1) * w + 3, 0, 190, 113, { button = true, ZIndex = 2 })
 			local g = Goods.By[q]
-			local art = g.kind == "machine" and "v_" .. q or g.kind == "gun" and "g_" .. q or g.kind == "supply" and "g_" .. Goods.Supply[q] or "u_" .. suit(q).id .. "_" .. kind(q)
+			local art = g.kind == "machine" and "v_" .. q or g.kind == "gun" and "g_" .. q or g.kind == "supply" and "g_" .. Goods.Supply[q] or g.kind == "coin" and "k_" .. q or "u_" .. suit(q).id .. "_" .. kind(q)
 			local pic = Ui.img(f, art, 20, 15, 150, 48, { ZIndex = 3 })
 			if g.kind == "suit" then pic.ImageRectOffset, pic.ImageRectSize = Vector2.new(20, 40), Vector2.new(360, 235) end
 			cells[q] = { f = f, pic = pic, name = Ui.text(f, nameOf(q), 16, 63, 158, 17, { max = 15, z = 3 }), lock = Ui.img(f, "k_lock", 154, 15, 20, 20, { ZIndex = 4 }), coin = Ui.img(f, "k_dog", 56, 81, 15, 15, { ZIndex = 3 }), cost = Ui.text(f, "", 75, 81, 80, 15, { max = 14, left = true, color = C.amber, z = 3 }) }

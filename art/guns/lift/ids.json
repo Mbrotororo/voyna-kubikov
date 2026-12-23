@@ -52,5 +52,15 @@
  "wrench_col": "rbxassetid://128700050716027",
  "wrench_met": "rbxassetid://100978098397502",
  "wrap_col": "rbxassetid://73832979156440",
- "bandage_col": "rbxassetid://72005222653885"
+ "bandage_col": "rbxassetid://72005222653885",
+ "coins1_col": "rbxassetid://84855583368894",
+ "coins1_met": "rbxassetid://103784491238534",
+ "coins2_col": "rbxassetid://80810228865296",
+ "coins2_met": "rbxassetid://107176473373698",
+ "coins3_col": "rbxassetid://72540691218125",
+ "coins3_met": "rbxassetid://119326695922388",
+ "coins4_col": "rbxassetid://131946730075620",
+ "coins4_met": "rbxassetid://93651353444688",
+ "coins5_col": "rbxassetid://72973135600048",
+ "coins5_met": "rbxassetid://96946156313300"
 }

@@ -27,6 +27,7 @@ local function give(p: Player, id: string)
 	if not d then return end
 	local g = Goods.By[id]
 	if g and g.kind == "supply" then local s = Goods.Supply[id] d.stock[s] = math.min((d.stock[s] or 0) + g.n, 999) show(p, d) return end
+	if g and g.kind == "coin" then d.coin += g.n show(p, d) task.spawn(Profile.save, p) return end -- жетоны за робуксы, звание не растёт
 	if g and g.once then d.stock[id] = (d.stock[id] or 0) + 1 show(p, d) return end
 	d.own[id] = true
 	p:SetAttribute("own_" .. id, true)

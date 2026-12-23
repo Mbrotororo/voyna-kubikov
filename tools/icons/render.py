@@ -252,6 +252,10 @@ def man():
         for p, c, s, b in L: box("p", p, c, s, None, b, 4)
         full(); worn(); studio(); shot("b_" + n, (0, -1, .06), 232, 360, 6.5, (0, 0, 2.95))
 # ---------- оружие: снимок сбоку, чуть сверху ----------
+def coins(n, quick=False):  # набор жетонов: k_coins<n>.png для полки, v большой
+    A_ = {1: (-.3, -1, .75), 2: (-.35, -1, .5), 3: (-1, -.75, .6), 4: (-1, -.55, .62), 5: (.42, -1, .3)}[n]; reset(); G2 = dict(G, HERE_=ROOT + "/tools/guns"); exec(compile(open(ROOT + "/tools/guns/coins%d.py" % n, encoding="utf-8").read(), "c", "exec"), G2); G2["build"](); full()
+    studio(); bpy.context.view_layer.update(); O = [o for L in PARTS.values() for o in L]; d = V(A_).normalized(); R = (-d).to_track_quat("-Z", "Y").to_matrix().inverted(); P = [R @ v.co for o in O for v in o.data.vertices]; lo = [min(p[i] for p in P) for i in (0, 1)]; hi = [max(p[i] for p in P) for i in (0, 1)]
+    at = R.inverted() @ V(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0)); shot("k_coins%d" % n, A_, 480, 300, max(hi[0] - lo[0], (hi[1] - lo[1]) * 1.6) * 1.04, at, "Y")
 def gun(gid):
     import json
     sc = reset(); m = bpy.data.materials.new("B"); m.use_nodes = True; t = m.node_tree; b = t.nodes["Principled BSDF"]
@@ -335,6 +339,7 @@ if __name__ == "__main__":
     if k == "shells": [shell(n) for n in (names or SHELLS)]
     if k == "mods": [mod(n) for n in (names or [*MODS, "track"])]
     if k == "man": man()
+    if k == "coins": [coins(int(n)) for n in (names or "12345")]
     if k == "signs": [sign(n) for n in (names or SIGNS)]
     if k == "guns": [gun(n) for n in names]
     if k == "machines": [machine(n) for n in names if n != "top"]

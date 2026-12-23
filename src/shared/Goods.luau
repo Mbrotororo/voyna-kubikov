@@ -47,6 +47,9 @@ add("suit", "suit_ohota", 8, 90000, 249) add("suit", "suit_jugg", 9, 140000, 349
 -- припасы: копятся в запасе сверх бесплатных, что даются на бой
 add("supply", "bandage5", 1, 400, 0, 5) add("supply", "medkit2", 1, 700, 0, 2)
 Goods.Supply = { bandage5 = "bandage", medkit2 = "medkit" } :: { [string]: string }
+-- жетоны за робуксы (цены утвердил 1DEX1 23.12.2026). Звания не дают. price = -1: за жетоны не купить
+Goods.Coins = { "coins1", "coins2", "coins3", "coins4", "coins5" }
+for i, q in { { 10000, 79 }, { 30000, 199 }, { 75000, 449 }, { 200000, 999 }, { 450000, 1999 } } do add("coin", Goods.Coins[i], 1, -1, q[2], q[1]) end
 -- ступень прокачки сразу: робуксы -> номер товара в Roblox (0, пока игра не выложена)
 Goods.Boost = { [9] = 0, [19] = 0, [39] = 0, [79] = 0, [149] = 0 } :: { [number]: number }
 Goods.CARRY = { bandage = 8, medkit = 3 } :: { [string]: number } -- больше в карман не влезет
