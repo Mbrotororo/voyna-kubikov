@@ -115,7 +115,7 @@ def shade():
         big, fine, dot = ns(.18), ns(1.7, 6), ns(9, 2)
         if n in ("paint", "era"):
             c1, c2, c3 = [lin(q) for q in CAMO["c"]]; s = 1 / CAMO["size"]; e = ma("MULTIPLY", ma("SUBTRACT", fine, .5), .035); n1 = ma("ADD", ns(s, 1.2, (1, 1, .8), CAMO["seed"], .35), e); n2 = ma("ADD", ns(s * .9, 1.2, (1, 1, .8), CAMO["seed"] + 4, .35), e); a0, a1 = CAMO["t"]; k0 = mx(st(n1, a1 - .006, a1 + .006), c1, c2); k0 = mx(st(n2, a1 - .012, a1), k0, c3) if len(CAMO["c"]) > 2 else k0
-            if CAMO.get("belly"): k0 = mx(st(up, -.05, -.42), k0, lin(CAMO["belly"]))
+            if CAMO.get("belly"): k0 = mx(ma("MULTIPLY", st(up, -.05, -.42), st(sp.outputs[2], CAMO.get("belly_y", 999) + 1, CAMO.get("belly_y", 999) - 1)), k0, lin(CAMO["belly"]))
         else: k0 = lin(col); q = nd("RGB"); q.outputs[0].default_value = k0; k0 = q.outputs[0]
         base = k0; k = mx(ma("ADD", ma("MULTIPLY", big, .55), ma("MULTIPLY", fine, .45)), [.70, .70, .69, 1], [1.28, 1.28, 1.26, 1]); c0 = mx(1.0, k0, k, "MULTIPLY"); c0 = mx(ma("MULTIPLY", st(up, .55, .95), .16 if n not in ("glass", "lens", "hole") else 0), c0, lin((196, 188, 160)))        # выгорела сверху
         bv = nd("Bevel", samples=4); bv.inputs["Radius"].default_value = .14; dt = nd("VectorMath", operation="DOT_PRODUCT"); L.new(geo.outputs["Normal"], dt.inputs[0]); L.new(bv.outputs[0], dt.inputs[1]); ed = ma("MULTIPLY", ma("MULTIPLY", ma("SUBTRACT", 1, dt.outputs["Value"]), 7, True), ma("MULTIPLY", ma("SUBTRACT", fine, .36), 4.5, True), True)

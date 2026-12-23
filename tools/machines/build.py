@@ -14,6 +14,7 @@ def scene_of(kind):
     K = KINDS[kind]; CAMO.update(K["camo"]); keep = set(K["parts"].values()) | set(K.get("extra", [])) | {g for g in O if GROUPS[g].get("into") in K["parts"].values()}
     for g, o in O.items(): o.hide_render = g not in keep
     for q in PLACE: o = O[q["g"]].copy(); sc.collection.objects.link(o); o.hide_render = False; o.location = B(*q["at"]); o.rotation_euler = (0, rad(q.get("roll", 0)), 0)
+    for q in globals().get("ROTORS", []): o = O[q["g"]].copy(); sc.collection.objects.link(o); o.hide_render = False; o.location = B(*q["at"]); o.rotation_euler = (0, rad(q.get("cant", 0)), .4) if q["axis"] == "y" else (.5, rad(-q.get("cant", 0)), 0)
     for q in WHEELS: o = O[q.get("g", "wheel")].copy(); sc.collection.objects.link(o); o.hide_render = False; o.location = B(*q["at"]); o.rotation_euler = (R.random() * 6, 0, 0 if q["side"] > 0 else pi)
 if "shot" in A:
     kind = A[A.index("shot") + 1]; scene_of(kind); shade(); link("PR"); gpu(24 if "draft" in A else 64); studio(); floor(); far = globals().get("FAR", 1)
