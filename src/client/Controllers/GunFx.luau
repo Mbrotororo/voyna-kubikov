@@ -42,6 +42,7 @@ end
 
 -- точка с готовыми частицами разных видов
 local spot, hole, blot, casing, tracer
+local idle = {} -- свободные следы пуль
 local function makeSpot()
 	local p = part(V(0.1, 0.1, 0.1)) p.Transparency = 1 p.Parent = home
 	local a = Instance.new("Attachment") a.Parent = p
@@ -194,6 +195,55 @@ function Fx.shell(kind, size, cf, vel)
 	shells[q] = true
 end
 
+-- белый след ракеты: лента дыма висит несколько секунд и расплывается. Клубы, свет и звук только у ближних: в залпе их 40 штук
+local singing = 0 -- сколько ракет сейчас слышно
+local function smoke(b, m)
+	local k = math.clamp(math.max(m.Size.X, m.Size.Y) * 4.5, 1.3, 6) * (b.chase and 0.6 or 1) -- толщина струи у сопла; chase: пустил свой самолёт, он летит следом сквозь дым
+	local z = m.Size.Z / 2
+	local a, c = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Position, c.Position = V(0, k / 2, z), V(0, -k / 2, z)
+	a.Parent, c.Parent = m, m
+	local t = Instance.new("Trail")
+	t.Attachment0, t.Attachment1, t.FaceCamera = a, c, true
+	t.Texture, t.TextureMode, t.TextureLength = img("trail"), Enum.TextureMode.Static, 11 * k
+	t.Lifetime = b.chase and 2.4 or b.g.id == "mlrs" and 4 or math.clamp(k * 2.4, 2.5, 5.5)
+	t.MinLength = 2
+	t.WidthScale = seq(0, 0.4, 0.05, 1, 0.35, 2.4, 1, 4.2)
+	t.Transparency = b.chase and seq(0, 0.45, 0.05, 0.22, 0.4, 0.5, 1, 1) or seq(0, 0.2, 0.04, 0, 0.5, 0.25, 0.8, 0.65, 1, 1)
+	t.Color = CS(C3(255, 255, 255)) t.LightInfluence = 0.9
+	t.Parent = m
+	b.ribbon, b.k = t, k
+	b.trail = emitter(m, { Texture = SMOKE, Color = CS(C3(255, 255, 255), C3(238, 241, 245)), Size = seq(0, 0.4 * k, 0.4, 1.3 * k, 1, 2.2 * k), Transparency = b.chase and seq(0, 0.75, 0.4, 0.85, 1, 1) or seq(0, 0.35, 0.5, 0.65, 1, 1), Lifetime = b.chase and NR(0.5, 1) or NR(1.4, 2.6), Rate = b.chase and 40 or 110, Speed = NR(0, 2), SpreadAngle = Vector2.new(180, 180), Rotation = NR(0, 360), LightInfluence = 0.9, Enabled = false })
+	b.flame = emitter(m, { Texture = img("glow"), Color = CS(C3(255, 224, 150), C3(255, 96, 24)), Size = seq(0, 1.5 * k, 1, 0.3 * k), Lifetime = NR(0.05, 0.1), Rate = 70, LockedToPart = true, Speed = NR(6 * k, 14 * k), LightEmission = 1, LightInfluence = 0, Brightness = 5, EmissionDirection = Enum.NormalId.Back, Enabled = true })
+	b.look = 0
+end
+-- что из этого видно и слышно с такого расстояния. Свист и рёв меняют тон: ракета летит на тебя, тон выше, улетает, ниже
+local function near(b, dt)
+	local to = b.pos - cam.CFrame.Position
+	local far = to.Magnitude
+	b.look -= dt
+	if b.look <= 0 then
+		b.look = 0.2
+		b.trail.Enabled = far < 700
+		if far < 500 and not b.lamp then
+			local l = Instance.new("PointLight") l.Color = C3(255, 170, 80) l.Range = 26 l.Brightness = 3 l.Parent = b.model b.lamp = l
+		elseif far > 600 and b.lamp then b.lamp:Destroy() b.lamp = nil end
+		if not b.snd and far < 2600 and singing < 10 and b.model then
+			singing += 1
+			b.snd = Snd.loop(b.model, "thrust", b.id == "rpg7" and 230 or 270, 1, 60)
+			b.song = Snd.scream(b.model, math.max((b.T or b.life or 6) - b.t, 2))
+			b.tone = b.id == "rpg7" and 1.1 or 0.85
+			if not b.snd then singing -= 1 end
+		end
+	end
+	if not b.snd then return end
+	local s = math.clamp(b.vel:Dot(to) / math.max(far, 1) / 1225, -1, 1)
+	local want = s < 0 and 1 - s * 0.45 or 1 - s * 0.36
+	b.dop = b.dop and b.dop + (want - b.dop) * math.min(dt * 9, 1) or want
+	b.snd.PlaybackSpeed = b.tone * b.dop
+	if b.song then b.song.PlaybackSpeed = b.song:GetAttribute("v") * b.dop end
+end
+
 -- полёт: пули, ракеты, гранаты. b = { pos, vel, g, mine, i, seq, from }
 function Fx.shot(b)
 	b.t = 0
@@ -209,26 +259,24 @@ function Fx.shot(b)
 			b.snd = Snd.whistle(m, b.fallT or 6)
 			Fx.bullets[b] = true return
 		end
-		b.snd = Snd.loop(m, "thrust", b.id == "rpg7" and 260 or 300, b.id == "rpg7" and 1.1 or 0.85, 55)
-		b.trail = emitter(m, { Texture = SMOKE, Color = CS(C3(226, 222, 214)), Size = seq(0, 0.7, 0.4, 2.2, 1, 3.6), Transparency = seq(0, 0.2, 0.6, 0.6, 1, 1), Lifetime = NR(1.6, 3), Rate = 160, Speed = NR(0, 2), SpreadAngle = Vector2.new(180, 180), Rotation = NR(0, 360), LightInfluence = 1, Enabled = true })
-		local f = emitter(m, { Texture = img("glow"), Color = CS(C3(255, 210, 120), C3(255, 90, 20)), Size = seq(0, 1.1, 1, 0.1), Lifetime = NR(0.05, 0.1), Rate = 90, Speed = NR(6, 12), LightEmission = 1, LightInfluence = 0, Brightness = 5, EmissionDirection = Enum.NormalId.Back, Enabled = true })
-		b.flame = f
-		local l = Instance.new("PointLight") l.Color = C3(255, 170, 80) l.Range = 22 l.Brightness = 3 l.Parent = m
+		smoke(b, m)
 	elseif b.g.kind == "throw" then
 		local art = RS:FindFirstChild("GunArt")
 		local m = Instance.new("Model")
 		if art then for _, p in art[b.id]:GetChildren() do if p.Name ~= "ring" and p.Name ~= "lever" then local c = p:Clone() c.Parent = m end end end
 		m.Parent = home m.WorldPivot = CFrame.new() b.model = m b.spin = CFrame.identity b.w = V(math.random(-9, -5), math.random(-4, 4), 0) b.life = b.g.id == "rgd5" and 3.4 or b.g.id == "m18" and 2.2 or 9
 	elseif b.tracer then
-		local p = tracer() p.Transparency = b.fat and 0 or 0.25 p.Color = b.color or C3(255, 206, 120) b.tr = p
+		local p = tracer()
+		if p then p.Transparency = b.fat and 0 or 0.25 p.Color = b.color or C3(255, 206, 120) b.tr = p end
 	end
 	Fx.bullets[b] = true
 end
 local function stop(b)
 	Fx.bullets[b] = nil
-	if b.snd then b.snd:Destroy() b.snd = nil end
-	if b.tr then b.tr.CFrame = FAR end
-	if b.trail then b.trail.Enabled = false b.flame.Enabled = false b.model.Transparency = 1 local l = b.model:FindFirstChildOfClass("PointLight") if l then l:Destroy() end Debris:AddItem(b.model, 3.2)
+	if b.snd then b.snd:Destroy() b.snd = nil if b.ribbon then singing -= 1 end end
+	if b.song then b.song:Destroy() b.song = nil end
+	if b.tr then b.tr.CFrame = FAR table.insert(idle, b.tr) b.tr = nil end
+	if b.trail then b.trail.Enabled = false b.flame.Enabled = false b.model.Transparency = 1 if b.lamp then b.lamp:Destroy() end Debris:AddItem(b.model, b.ribbon.Lifetime + 0.3)
 	elseif b.model then b.model:Destroy() end
 end
 Fx.cut = stop -- убрать снаряд без попадания: его сбили в воздухе
@@ -279,6 +327,12 @@ local function fly(b, dt)
 		return
 	end
 	if b.fuse and b.fuse(b, d) then stop(b) if b.mine then (b.onHit or Fx.onHit)(b, nil) end return end -- взрыватель рядом с целью
+	-- чужая ракета пронеслась рядом: вой и хлопок воздуха
+	if b.ribbon and not b.mine and not b.wz then
+		local to = cam.CFrame.Position - b.pos
+		local k = to:Dot(d) / math.max(d:Dot(d), 1e-6)
+		if k > 0 and k < 1 then local p = b.pos + d * k if (p - cam.CFrame.Position).Magnitude < 110 then b.wz = true Snd.at(p, "whiz", 520, 0.42, 60) Snd.at(p, "jetby", 330, 1.35, 70) end end
+	end
 	-- чужая пуля прошла рядом с головой
 	if not b.mine and not slow and not b.wz and b.id ~= "rico" then
 		local to = cam.CFrame.Position - b.pos
@@ -287,6 +341,7 @@ local function fly(b, dt)
 	end
 	b.pos += d
 	if b.model then b.model.CFrame = CFrame.lookAt(b.pos, b.pos + b.vel) end
+	if b.ribbon then near(b, dt) end
 	if b.tr then
 		local L = math.min(b.vel.Magnitude * 0.011, (b.pos - b.from).Magnitude, 34)
 		local w = b.fat or 0.05
@@ -344,7 +399,14 @@ function Fx.start()
 	local blots
 	blot, blots = ring(140, function() return makeFace("blood1", 1, 2) end)
 	casing = ring(50, function() return { kind = "" } end)
-	tracer = ring(60, function() local p = part(V(0.05, 0.05, 4), C3(255, 206, 120)) p.Material = Enum.Material.Neon p.Parent = home return p end)
+	local made = 0
+	tracer = function() -- свободный след пули; все заняты: пуля летит без следа, чужой не отбираем
+		local p = table.remove(idle)
+		if p or made >= 240 then return p end
+		made += 1
+		p = part(V(0.05, 0.05, 4), C3(255, 206, 120)) p.Material = Enum.Material.Neon p.Parent = home
+		return p
+	end
 	for i = 1, 10 do
 		local p = part(V(0.05, 0.05, 0.05)) p.Transparency = 1 p.Parent = home
 		local d = { Lifetime = NR(0.045), Speed = NR(0), Rotation = NR(0, 360), LightEmission = 1, LightInfluence = 0, Brightness = 5, LockedToPart = true, ZOffset = 0.3 }

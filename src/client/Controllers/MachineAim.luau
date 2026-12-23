@@ -111,7 +111,7 @@ end
 -- ---------- артиллерия ----------
 function Aim.lobbed(m) return m.c.lob ~= nil and (m.c.guns[1].lob or D.sight) end
 -- сюда бить нельзя: «Гроза» и база ближе 150 метров
-function Aim.banned(m, at) return m.c.guns[1].groza == true and at ~= nil and Groza.near(at) end
+function Aim.banned(m, at) return m.c.guns[1].groza == true and at ~= nil and Groza.near(at, 45) end
 -- радиус круга разброса в стадах на дальности L
 function Aim.cep(sh, L) return (sh.cep or 10) * M * (0.4 + 0.6 * math.min(L / ((sh.max or 1500) * M), 1)) * (1 + Aim.bloom * 1.4) end
 -- наклон камеры к земле: вблизи положе, чтобы видеть бойцов и стены домов, издалека круче

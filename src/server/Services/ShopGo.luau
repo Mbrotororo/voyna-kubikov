@@ -13,7 +13,8 @@ local Go = { order = 65 }
 local V = Vector3.new
 local from: { [Player]: CFrame? } = {}
 local Hall = require(RS.Shared.HallPlan)
-local mine: { [Player]: { id: number, t: number } } = {}
+local mine: { [Player]: { id: number, t: number, m: any } } = {}
+local rest: { [Player]: { [string]: any } } = {} -- перезарядка прошлых машин игрока: новая такая же машина её не сбрасывает
 
 local function man(p: Player) local c = p.Character local h = c and c:FindFirstChildOfClass("Humanoid") local r = c and c:FindFirstChild("HumanoidRootPart") return h and h.Health > 0 and r and c or nil, r, h end
 -- свободная стоянка на базе своей стороны; без баз место вдоль дороги у точки появления
@@ -82,8 +83,12 @@ function Go.start()
 		if not cf then return "busy" end
 		local id = Machine.spawn(kind, cf, side, p:GetAttribute("up_" .. kind))
 		if not id then return "no" end
-		mine[p] = { id = id, t = os.clock() }
 		local new = Machine.All[id]
+		local kept = rest[p] or {} rest[p] = kept
+		if was then kept[was.m.kind] = { next = was.m.next, rack = was.m.rack } end
+		local k = kept[kind]
+		if k then for i, n in k.next do new.next[i] = math.max(n, new.next[i] or 0) end new.rack = k.rack end
+		mine[p] = { id = id, t = os.clock(), m = new }
 		local late = Machine.nuke and Machine.nuke.load(new) -- ядерная одна на сторону в 10 минут
 		new.owner = p
 		Go.hangar(p, false)
@@ -94,7 +99,7 @@ function Go.start()
 		return "ok"
 	end
 	Players.PlayerRemoving:Connect(function(p)
-		local w = mine[p] mine[p] = nil from[p] = nil
+		local w = mine[p] mine[p] = nil from[p] = nil rest[p] = nil
 		if w and Machine.All[w.id] then task.delay(60, function() local m = Machine.All[w.id] if m and not next(m.seats) then Machine.remove(w.id) end end) end
 	end)
 end

@@ -1,4 +1,5 @@
--- Разведка на экране. Метки вражеской авиации, которую нашёл наш разведчик: видит вся сторона, и пехота тоже.
+-- Разведка на экране. Метки вражеской авиации, которую нашёл наш разведчик. Лётчики и ПВО видят их на любом расстоянии,
+-- остальные не дальше своего радара (Catalog.eye), а боец с зенитной ракетой в руках на её дальность.
 -- Круглый экран с точками врагов: MachineCompass.
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
@@ -6,6 +7,7 @@ local Ui = require(script.Parent.Ui)
 local MW = require(script.Parent.MachineWorld)
 local Fly = require(script.Parent.MachineFly)
 local Cat = require(RS.Shared.Catalog)
+local Guns = require(RS.Shared.Guns)
 local Atom = require(script.Parent.MachineAtom)
 local Radar = { order = 73, HOLD = 1.3, Seen = {} :: { [number]: number } }
 local C = Ui.C
@@ -18,6 +20,13 @@ function Radar.under(x: number, y: number, view: Vector2): boolean
 	local k = view.Y / 760
 	local l, r, b = x / k, (view.X - x) / k, (view.Y - y) / k
 	return l < 370 and b < 345 or r < 370 and b < 225 or r < 225 and b < 345 or r < 290 and y / k < 240 or math.abs(x - view.X / 2) / k < 140 and b < 145
+end
+-- до скольки метров мне показывают наводку разведчика
+local function reach(): number
+	local m = MW.own
+	if m and not m.dead then return (m.c.air or m.c.class == "aa") and 1e6 or Cat.eye(m.c) end
+	local g = me.Character and Guns.By[me.Character:GetAttribute("Gun") or ""] :: any
+	return g and g.seek and g.seek.air and g.reach or Cat.eye(nil)
 end
 function Radar.start()
 	local gui = Ui.gui("Разведка", 6)
@@ -43,20 +52,22 @@ function Radar.start()
 		local from = cam.CFrame.Position
 		local view = cam.ViewportSize
 		local used, near = {}, {}
+		local far = reach() * Cat.M
 		if on then
 			for id, at in Radar.Seen do
 				local q = MW.All[id]
 				if not q or q.dead or q.side == side or t - at > Radar.HOLD then Radar.Seen[id] = nil continue end
 				if q.atom and Atom.foe(q) then continue end -- над ним уже стоит ядерный знак
+				if (q.cf.Position - from).Magnitude > far then continue end
 				used[id] = true
 				local w = marks[id]
 				if not w then w = mark() marks[id] = w w.name.Text = q.c.name w.f.Name = q.kind end
 				local p = q.cf.Position + Vector3.new(0, (q.c.mid or 4) + 7, 0)
 				local s, see = cam:WorldToViewportPoint(p)
 				local x, y = s.X, s.Y - 24
-				local far = false
+				local out = false
 				if not see then -- за краем: к ближнему краю, стрелка в его сторону
-					far = true
+					out = true
 					local o = cam.CFrame:PointToObjectSpace(p)
 					local d = V2(o.X, -o.Y)
 					d = d.Magnitude > 0.01 and d.Unit or V2(0, 1)
@@ -64,7 +75,7 @@ function Radar.start()
 					x, y = view.X / 2 + d.X * k, view.Y / 2 + d.Y * k
 					w.arrow.Rotation = math.deg(math.atan2(d.Y, d.X)) - 90
 				else w.arrow.Rotation = 0 end
-				w.f.Visible = (not far or m ~= nil) and (far or not Radar.under(x, y, view)) -- пехоте стрелки по краям не нужны
+				w.f.Visible = (not out or m ~= nil) and (out or not Radar.under(x, y, view)) -- пехоте стрелки по краям не нужны
 				if w.f.Visible then table.insert(near, { w, x, y, (q.cf.Position - from).Magnitude }) end
 				w.f.Position = U(x, y)
 				w.far.Text = math.floor((q.cf.Position - from).Magnitude / Cat.M + 0.5) .. " м"

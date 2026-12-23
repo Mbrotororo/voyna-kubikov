@@ -240,7 +240,7 @@ function Hud.start()
 			end
 		elseif D.hold == "main" then
 			for i, s in G[1].shells do table.insert(all, { g = 1, s = i, sh = s, key = Keys.label(p .. (#G[1].shells == 1 and "fire" or i)), many = #G[1].shells > 1, name = #G[1].shells == 1 and G[1].name or SHORT[s.name] or s.name, pic = pic(G[1], s) }) end
-			if G[2] then table.insert(all, { g = 2, s = 1, sh = G[2].shells[1], key = Keys.label(p .. "second"), name = G[2].name, pic = pic(G[2], G[2].shells[1]) }) end
+			if G[2] then local s = D.second(m) table.insert(all, { g = 2, s = s, sh = G[2].shells[s], key = Keys.label(p .. "second"), name = G[2].name, pic = pic(G[2], G[2].shells[s]) }) end
 		elseif D.hold == "mg" and G[3] then table.insert(all, { g = 3, s = 1, sh = G[3].shells[1], key = Keys.label(p .. "fire"), name = G[3].name, pic = pic(G[3], G[3].shells[1]) }) end
 		if #all == 1 and not all[1].n then all[1].key = Keys.label(p .. "fire") end
 		local w = math.min(126, math.floor(664 / math.max(#all, 1)) - 6)
@@ -309,7 +309,7 @@ function Hud.start()
 		if not m then shown, lastSeat = nil, nil aim.Visible, ring.Visible = false, false return end
 		aim.Visible = D.hold ~= nil and not quiet ring.Visible = D.hold ~= nil
 		if shown ~= m then shown = m title.Text = Ui.up(m.c.name) buildScheme(m) lastSeat = nil end
-		local seat = (D.seat or 0) .. (D.hold or "")
+		local seat = (D.seat or 0) .. (D.hold or "") .. (m and D.hold == "main" and not m.c.air and D.second(m) or "")
 		if lastSeat ~= seat then lastSeat = seat buildShells(m) showRole(m) roleAt = os.clock() end
 		for _, q in slots do
 			local n = m.ammo[q.g][q.s] or 0
@@ -328,7 +328,7 @@ function Hud.start()
 	Run:BindToRenderStep("machineHud", Enum.RenderPriority.Camera.Value + 4, function(dt)
 		local m = D.mac
 		if Hud.quiet() ~= wasQuiet then wasQuiet = not wasQuiet refresh() end
-		opt.Visible = m ~= nil and D.sight and not m.c.lob and m.c.kind ~= "heli" and not (m.c.kind == "plane" and not (Fly.mark and m.c.guns[Fly.weapon] and m.c.guns[Fly.weapon].shells[1].bomb))
+		opt.Visible = m ~= nil and D.sight and not (m.c.lob and D.hold == "main") and m.c.kind ~= "heli" and not (m.c.kind == "plane" and not (Fly.mark and m.c.guns[Fly.weapon] and m.c.guns[Fly.weapon].shells[1].bomb))
 		left.Visible = m ~= nil and not wasQuiet and not opt.Visible -- в снайперском прицеле схемы и названия нет
 		-- схема стоит так, как техника повёрнута к взгляду: верх это куда смотрит игрок
 		if m then
@@ -348,7 +348,7 @@ function Hud.start()
 			if on then gx, gy = p.X, p.Y end
 			local ready = not D.reload or os.clock() - D.reload.t >= D.reload.T
 			ring.ImageColor3 = (D.off or 0) > 0.04 and C.amber or ready and C.bone or C.dim
-			if Aim.at and D.sight and m.c.lob then -- вид сверху: место занимает круг разброса, перезарядка стоит справа от него
+			if Aim.at and D.sight and m.c.lob and D.hold == "main" then -- вид сверху: место занимает круг разброса, перезарядка стоит справа от него
 				ring.Visible = false
 				gx, gy = cam.ViewportSize.X / 2 + (Aim.px or 60) / 2 + 58, cam.ViewportSize.Y / 2
 			end

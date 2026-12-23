@@ -111,7 +111,47 @@ C.ModName = { driver = "Механик", gunner = "Наводчик", commander 
 -- как называется место
 function C.seat(c: any, i: number): string
 	if c.air then return i == 1 and "Лётчик" or i == 2 and "Стрелок" or "Десант" end
-	return i == 1 and (c.kind == "tank" and "Командир танка" or "Водитель") or i == 2 and (c.second == "mg" and "Пулемётчик" or "Наводчик") or "Десант"
+	if i == 1 then return c.still and "Наводчик" or c.class and "Командир" or c.kind == "tank" and "Командир танка" or "Водитель" end
+	return i == 2 and (c.second == "mg" and "Пулемётчик" or c.second == "main" and "Наводчик") or c.second == "" and "Экипаж" or "Десант"
+end
+-- радар: до скольки метров враги видны на круглом экране. У каждой машины свой радиус, пехота 300 (числа в PLAN.md)
+C.EYE = {
+	man = 300, tank = 1000, wheel = 900, heli = 1500, plane = 1800, -- если машины нет в списке
+	kv2 = 500, maus = 500, tiger2 = 600, t62 = 700, amx13 = 700, strv103 = 800, m1 = 900, t72b3 = 900, pt91 = 900, t90m = 1000, oplot = 1000, cv90120 = 1000,
+	m1a2 = 1100, leo2 = 1100, ch3 = 1100, m10 = 1100, bmpt = 1200, type10 = 1200, type100 = 1300, t14 = 1300, kf51 = 1300, abramsx = 1400,
+	btr80 = 700, btr82 = 800, m1151 = 900, m1151t = 1000,
+	zu23 = 800, ostwind = 800, strela1 = 1000, m163 = 1200, strela10 = 1200, avenger = 1300, gepard = 1500, otomatic = 1500, deriv = 1500, tunguska = 1700, tor = 1900, kub = 2000, patriot = 2000, dome = 2000,
+	bm13 = 500, m109 = 800, type99 = 800, caesar = 800, msta = 800, tornado = 800, puls = 800, archer = 900, groza = 1000,
+	mi2 = 1000, ah1 = 1000, uh60 = 1200, mi24 = 1300, ka50 = 1500, z10 = 1500, t129 = 1500, ah64 = 1700, oh58 = 1800,
+	mig21 = 1500, mig27 = 1500, su17 = 1500, su25 = 1500, m3 = 1500, mig23 = 1600, f4 = 1600, su24 = 1700, mig29 = 1800, su27 = 1800, su33 = 1800,
+	mig25 = 1900, su30 = 1900, su34 = 1900, tu160 = 1900, mig31 = 2000, mig35 = 2000, su35 = 2000, su57 = 2000, b2 = 2000, sr71 = 4000,
+} :: { [string]: number }
+function C.eye(c: any): number return c and (C.EYE[c.id] or C.EYE[c.kind] or 1000) or C.EYE.man end
+-- места машин для рассылки: 32 байта на машину вместо таблицы, в один пакет входит 28
+C.PACK = 28
+local CELL, TAU = 32, math.pi / 32700
+local function ang(b: buffer, at: number, a: number) buffer.writei16(b, at, math.clamp(math.round(((a + math.pi) % (2 * math.pi) - math.pi) / TAU), -32767, 32767)) end
+function C.pack(list: { any }, i: number, j: number): buffer
+	local b = buffer.create((j - i + 1) * CELL)
+	for k = i, j do
+		local m, o = list[k], (k - i) * CELL
+		local x, y, z = m.cf:ToOrientation()
+		buffer.writeu32(b, o, m.id)
+		buffer.writef32(b, o + 4, m.cf.X) buffer.writef32(b, o + 8, m.cf.Y) buffer.writef32(b, o + 12, m.cf.Z)
+		ang(b, o + 16, x) ang(b, o + 18, y) ang(b, o + 20, z)
+		ang(b, o + 22, m.yaw) ang(b, o + 24, m.pitch) ang(b, o + 26, m.mpitch)
+		buffer.writei16(b, o + 28, math.clamp(math.round(m.v * 16), -32767, 32767))
+		ang(b, o + 30, m.myaw)
+	end
+	return b
+end
+-- отдаёт по машине: номер, место, башня, ствол, скорость, пулемёт
+function C.unpack(b: buffer, fn: (number, CFrame, number, number, number, number, number) -> ())
+	for o = 0, buffer.len(b) - CELL, CELL do
+		local function a(at: number): number return buffer.readi16(b, o + at) * TAU end
+		fn(buffer.readu32(b, o), CFrame.new(buffer.readf32(b, o + 4), buffer.readf32(b, o + 8), buffer.readf32(b, o + 12)) * CFrame.fromOrientation(a(16), a(18), a(20)),
+			a(22), a(24), buffer.readi16(b, o + 28) / 16, a(30), a(26))
+	end
 end
 -- угол башни с учётом упора
 function C.yaw(c: any, want: number): number

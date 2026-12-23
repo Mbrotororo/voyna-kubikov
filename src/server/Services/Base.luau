@@ -9,6 +9,7 @@ local Ground = require(RS.Shared.Ground)
 local Plan = require(RS.Shared.BasePlan) :: any
 local Cat = require(RS.Shared.Catalog)
 local Machine = require(script.Parent.Machine)
+local World = require(script.Parent.World) :: any
 local Base = { order = 62, On = false, At = {} :: { [string]: CFrame } }
 local V, CF, rad = Vector3.new, CFrame.new, math.rad
 local TINT = { red = Color3.fromRGB(176, 44, 34), blue = Color3.fromRGB(34, 84, 164) }
@@ -76,6 +77,25 @@ function Base.dug(x: number, z: number, r: number, on: boolean)
 	elseif not on then for p, f in hid do if (p :: BasePart).Position and ((p :: BasePart).Position - V(x, (p :: BasePart).Position.Y, z)).Magnitude < r * 1.05 then p.Parent = f hid[p] = nil end end end
 end
 function Base.heal() for p, f in hid do p.Parent = f hid[p] = nil end end -- новый бой: разметка снова на месте
+-- можно ли здесь воронку от обычного взрыва. Полоса, стоянки, площадки и круг бойцов бетонные: иначе с базы не взлететь и не выехать.
+-- Последние двести воронок держим про запас для ядерных, и дважды в одно место яма не нужна
+function Base.may(x: number, z: number, r: number, d: number): boolean
+	if #Ground.Holes > Ground.MAXHOLES - 200 or Ground.pit(x, z) < -d * 0.5 then return false end
+	if not Base.On then return true end
+	for _, side in SIDES do
+		local b = Map.Bases[side]
+		if math.abs(x - b.at.X) > 700 or math.abs(z - b.at.Z) > 1500 then continue end
+		local lane = b.runway
+		if math.abs(x - lane.from.X) < r + 75 and z > math.min(lane.from.Z, lane.to.Z) - r and z < math.max(lane.from.Z, lane.to.Z) + r then return false end
+		local l = Base.At[side]:PointToObjectSpace(V(x, b.at.Y, z))
+		local function near(px: number, pz: number, k: number): boolean return (l.X - px) ^ 2 + (l.Z - pz) ^ 2 < (r + k) ^ 2 end
+		if near(Base.SPAWN[1], Base.SPAWN[2], Base.SPAWN[3] + 4) then return false end
+		for _, q in PADS do if near(q[1], q[2], 34) then return false end end
+		for _, q in CARS do if near(q[2], q[3], 20) then return false end end
+		for _, p in b.stalls do local s = Base.At[side]:PointToObjectSpace(p) for _, o in { 0, -38, 38 } do if near(s.X, s.Z + o, 20) then return false end end end
+	end
+	return true
+end
 local function busy(at: Vector3, r: number): boolean
 	if Ground.pit(at.X, at.Z) < -1.2 then return true end -- воронка
 	for _, m in Machine.All do if (m.cf.Position - at).Magnitude < r + (m.c.big and 70 or 0) then return true end end
@@ -172,6 +192,7 @@ end
 function Base.start()
 	workspace:SetAttribute("Half", (Ground :: any).HALF) -- край карты: MachineEdge, MachineFly
 	Base.On = Map.Bases ~= nil and Map.Bases.red ~= nil and not RS:GetAttribute("Street")
+	World.may = Base.may
 	if Base.On then
 		local home = Instance.new("Folder") home.Name = "База"
 		for _, s in SIDES do

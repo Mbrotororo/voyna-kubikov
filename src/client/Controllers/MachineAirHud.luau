@@ -76,9 +76,7 @@ function Hud.start()
 	Ui.plate(siren, "feed", 0, 0, 420, 64)
 	local sirenT = Ui.text(siren, "", 28, 17, 364, 30, { max = 26, heavy = true, color = C.red, z = 2 })
 	siren.Visible = false
-	local sirenAt = 0
-	local sirenWhat = "Ядерный удар через "
-	MW.onSiren = function(t, what) sirenAt = os.clock() + t sirenWhat = what == "groza" and "Ракета «Гроза» через " or "Ядерный удар через " siren.Visible = true end
+	MW.onSiren = function() siren.Visible = true end
 	siren:GetPropertyChangedSignal("Visible"):Connect(function() Ui.place(top, siren.Visible and 176 or 106) end) -- тревога встаёт под сирену
 
 	-- захват на экране: круг головки, рамка стягивается на цель
@@ -129,10 +127,12 @@ function Hud.start()
 	local acc, stage = 0, 0
 	Run:BindToRenderStep("airHud", Enum.RenderPriority.Camera.Value + 5, function(dt)
 		if siren.Visible then
-			local left = sirenAt - os.clock()
-			sirenT.Text = Ui.up(sirenWhat) .. math.max(math.ceil(left), 0)
-			sirenT.TextTransparency = os.clock() % 0.7 < 0.5 and 0 or 0.55
-			if left < -0.2 then siren.Visible = false end
+			local q = nil
+			for _, a in MW.alarms do if a.at > os.clock() - 0.2 then q = a break end end -- ближайшая из тревог
+			if q then
+				sirenT.Text = Ui.up(q.what == "groza" and "Ракета «Гроза» через " or "Ядерный удар через ") .. math.max(math.ceil(q.at - os.clock()), 0)
+				sirenT.TextTransparency = os.clock() % 0.7 < 0.5 and 0 or 0.55
+			else siren.Visible = false end
 		end
 		local m = F.mac
 		local s = F.st

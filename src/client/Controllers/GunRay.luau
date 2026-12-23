@@ -38,25 +38,29 @@ function Ray.near(x0: number, z0: number, x1: number, z1: number): { any }
 end
 
 -- земля под лучом: шаг тем крупнее, чем выше он идёт
-local function soil(from: Vector3, dir: Vector3, dist: number): number?
+-- ещё отдаёт участок пути, где до земли ближе 100 стадов: только там луч может встретить лес
+local HIGH = 100
+local function soil(from: Vector3, dir: Vector3, dist: number): (number?, number?, number?)
 	local t, prev = 0, 0
+	local first: number?, last: number? = nil, nil
 	local H = Ground.height
 	while true do
 		local x, y, z = from.X + dir.X * t, from.Y + dir.Y * t, from.Z + dir.Z * t
 		local gap = y - H(x, z)
+		if gap <= HIGH then first, last = first or prev, nil elseif first and not last then last = t end
 		if gap <= 0 then
 			local free = -Ground.cave(x, y, z)
-			if free > 0 then prev = t t += math.clamp(free * 0.8, 0.7, 10) if prev >= dist then return nil end t = min(t, dist) continue end
-			if t == 0 then return nil end -- начало уже под землёй: луч выпустили из неровности рельефа
+			if free > 0 then prev = t t += math.clamp(free * 0.8, 0.7, 10) if prev >= dist then return nil, first, dist end t = min(t, dist) continue end
+			if t == 0 then return nil, 0, dist end -- начало уже под землёй: луч выпустили из неровности рельефа
 			local a, b = prev, t
 			for _ = 1, 12 do
 				local m = (a + b) / 2
 				local q = from + dir * m
 				if q.Y > H(q.X, q.Z) or Ground.cave(q.X, q.Y, q.Z) < 0 then a = m else b = m end
 			end
-			return b
+			return b, first, b
 		end
-		if t >= dist or gap > 700 and dir.Y >= 0 then return nil end
+		if t >= dist or gap > 700 and dir.Y >= 0 then return nil, first, last or dist end
 		prev = t
 		t = min(t + math.clamp(gap * 0.4, 1.5, 60), dist)
 	end
@@ -83,7 +87,8 @@ end
 function Ray.cast(from: Vector3, dir: Vector3, dist: number, bare: boolean?, air: boolean?): Hit?
 	if dist <= 0 or dir ~= dir then return nil end
 	local best, id, mat, norm = dist, nil :: number?, "", dir
-	local s = not air and soil(from, dir, dist) or nil
+	local s, low, high = nil, 0, dist
+	if not air then s, low, high = soil(from, dir, dist) end
 	if s then best, id, mat = s, 0, "ground" end
 	local seen = {}
 	Grid.walk(from.X, from.Z, dir.X, dir.Z, best, Grid.CELL, function(ix, iz, out)
@@ -108,9 +113,10 @@ function Ray.cast(from: Vector3, dir: Vector3, dist: number, bare: boolean?, air
 		return best < out
 	end)
 	local flat = sqrt(dir.X * dir.X + dir.Z * dir.Z)
-	if not bare and flat > 1e-4 then
-		Grid.walk(from.X, from.Z, dir.X, dir.Z, min(best, 2600), Props.CELL, function(ix, iz, out)
-			-- лес выше крон не достаёт: пустые клетки под высоким лучом пропускаем
+	if not bare and flat > 1e-4 and low then
+		local x0, z0 = from.X + dir.X * low, from.Z + dir.Z * low
+		Grid.walk(x0, z0, dir.X, dir.Z, min(best, 2600, high :: number) - low, Props.CELL, function(ix, iz, out)
+			out += low :: number
 			local p = Props.at(ix, iz)
 			if p then
 				local k = Props.Kinds[p.kind]
@@ -137,16 +143,24 @@ function Ray.cast(from: Vector3, dir: Vector3, dist: number, bare: boolean?, air
 end
 
 -- сначала вещи Roblox (бойцы, стены баз, рельеф рядом), потом данные мира. Что ближе, то и ответ
-local rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude
 local skips: { Instance } = {}
 function Ray.skip(): { Instance } -- это считается по данным, лучам Roblox не нужно
 	if #skips < 2 then skips = {} for _, n in { "Кубики", "Карта" } do local f = workspace:FindFirstChild(n) if f then table.insert(skips, f) end end end
 	return skips
 end
+-- один список пропуска у многих пуль: параметры луча собираем раз, список после этого не меняют
+local made: { [any]: RaycastParams } = setmetatable({}, { __mode = "k" }) :: any
+local count = 0
 function Ray.any(from: Vector3, way: Vector3, skip: { Instance }): any
-	local l = table.clone(skip)
-	for _, f in Ray.skip() do table.insert(l, f) end
-	rp.FilterDescendantsInstances = l
+	local own = Ray.skip()
+	if #own ~= count then count = #own table.clear(made) end
+	local rp = made[skip]
+	if not rp then
+		local l = table.clone(skip)
+		for _, f in own do table.insert(l, f) end
+		rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude rp.FilterDescendantsInstances = l
+		made[skip] = rp
+	end
 	local r = workspace:Raycast(from, way, rp)
 	local len = way.Magnitude
 	if len < 1e-6 then return r end

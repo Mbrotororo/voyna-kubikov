@@ -81,7 +81,7 @@ function A.launch(m, g, s, from, dir, seed, vel, tg, seq_, onHit, skip)
 	local sh = w.shells[s]
 	vel = vel or Vector3.zero
 	local top = sh.v * Cat.M
-	local b = { pos = from, from = from, body = body(w.hang or w.body, sh.rocket), g = { id = "air", kind = "launch" }, skip = skip, own = m.id, mine = onHit ~= nil, onHit = onHit, seq = seq_, sh = sh, seed = seed, tg = tg }
+	local b = { pos = from, from = from, body = body(w.hang or w.body, sh.rocket), g = { id = "air", kind = "launch" }, skip = skip, own = m.id, mine = onHit ~= nil, onHit = onHit, seq = seq_, sh = sh, seed = seed, tg = tg, chase = onHit ~= nil and m.c.air }
 	if sh.nuke then
 		b.vel, b.drop, b.life = vel - V(0, 6, 0), 1, 60
 		b.guide = function(q, dt) return Air.chute(q.vel, dt) end

@@ -186,6 +186,15 @@ function Snd.whistle(part, T)
 	s:Play()
 	return s
 end
+-- свист летящей ракеты: тот же вой, но выше и громче, тянется весь полёт (T секунд). Высоту дальше ведёт GunFx
+function Snd.scream(part, T)
+	local v = math.clamp(5.4 / math.max(T, 1), 0.42, 0.85)
+	local s = Snd.loop(part, "whistle", 250, v, 80)
+	if not s then return nil end
+	s.Looped = false s.TimePosition = C.whistle[1][2] s:SetAttribute("v", v)
+	s:Play()
+	return s
+end
 function Snd.tune(s, level, pitch) s.Volume = math.clamp(level / s:GetAttribute("p"), 0, 6) s.PlaybackSpeed = pitch end
 
 -- ---------- оружие в руках ----------

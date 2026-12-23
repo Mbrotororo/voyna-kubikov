@@ -23,6 +23,10 @@ local All = Machine.All
 local Ev, Pos
 local nextId = 1
 local crush
+-- снаряды в полёте: хозяин (игрок, у бота сама машина) -> номер выстрела -> запись. Живут отдельно от машины:
+-- стрелок вышел, пересел или погиб, а снаряд всё равно долетит
+local Flying: { [any]: { [number]: any } } = {}
+local Burst = {} -- выстрелы скорострельных пушек копятся и уходят всем одной пачкой
 
 local function tell(...) Ev:FireAllClients(...) end
 local function pose(m) return { cf = m.cf, yaw = m.yaw, pitch = m.pitch, myaw = m.myaw, mpitch = m.mpitch } end
@@ -32,7 +36,7 @@ local function brief(m) return { id = m.id, kind = m.kind, up = m.up, side = m.s
 function Machine.spawn(kind: string, cf: CFrame, side: string?, up: string?)
 	local c = Ups.machine(kind, up)
 	if not c then return nil end
-	local m = { id = nextId, kind = kind, up = up, c = c, spec = Cat.spec(kind), side = side or "red", cf = cf, yaw = 0, pitch = 0, myaw = 0, mpitch = 0, seats = {}, v = 0, mods = { trackL = 100, trackR = 100 }, marks = {}, era = {}, dead = nil, driver = nil, fire = false, ammo = {}, shots = {}, next = {}, seen = os.clock(), dirty = true }
+	local m = { id = nextId, kind = kind, up = up, c = c, spec = Cat.spec(kind), side = side or "red", cf = cf, yaw = 0, pitch = 0, myaw = 0, mpitch = 0, seats = {}, v = 0, mods = { trackL = 100, trackR = 100 }, marks = {}, era = {}, dead = nil, driver = nil, fire = false, ammo = {}, next = {}, seen = os.clock(), dirty = true }
 	nextId += 1
 	if c.air then m.mods = {} m.fl = c.flares m.vel = Vector3.zero end
 	for _, q in c.mods do m.mods[q.id] = q.hp end
@@ -40,6 +44,12 @@ function Machine.spawn(kind: string, cf: CFrame, side: string?, up: string?)
 	All[m.id] = m
 	tell("new", brief(m))
 	return m.id
+end
+-- боезапас, сколько ракет осталось в залпе и сколько ещё заряжать каждое орудие: экран стрелка сверяется с этим
+function Machine.told(p: Player, m)
+	local t, rest = os.clock(), {}
+	for i, n in m.next do rest[i] = math.max(n - t, 0) end
+	Ev:FireClient(p, "ammo", m.id, m.ammo, m.rack or 0, rest)
 end
 function Machine.remove(id: number)
 	local m = All[id]
@@ -68,7 +78,7 @@ function Machine.enter(p: Player, id: number)
 			h.Anchored = true
 			ch:PivotTo(CFrame.new(id * 30, 3000 + i * 20, 0))
 			seated(m)
-			Ev:FireClient(p, "ammo", id, m.ammo)
+			Machine.told(p, m)
 			return
 		end
 	end
@@ -84,7 +94,7 @@ function Machine.change(m, p: Player)
 			m.seats[j], m.seats[i] = m.seats[i], nil
 			p.Character:SetAttribute("Seat", j)
 			seated(m)
-			Ev:FireClient(p, "ammo", m.id, m.ammo)
+			Machine.told(p, m)
 			return
 		end
 	end
@@ -318,8 +328,8 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 		if cut then table.insert(info, mid < 0 and "trackL" or "trackR") return "track", info end
 		if s.kind ~= "ap" or pen < 200 then return "no", info end
 	end
-	-- динамическая защита: блок срабатывает один раз
-	if m.c.era and not m.bare and Mech.ERA[mat] and s.kind ~= "mg" and s.r ~= 0.9 then
+	-- динамическая защита: блок срабатывает один раз. Мелкие снаряды автопушек её не взрывают
+	if m.c.era and not m.bare and Mech.ERA[mat] and s.kind ~= "mg" and (chem or s.r >= 2) then
 		local key = part .. cell.X // 6 .. "," .. cell.Y // 5 .. "," .. cell.Z // 6
 		if not m.era[key] then
 			m.era[key] = true
@@ -359,11 +369,11 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 	end
 	local bs = Mech.bases(m.spec, pose(m))
 	local reach = small and 9 or 16
-	local wide = s.kind == "he" and s.r >= 5
+	local wide = s.kind == "he" and s.r >= 5 and not s.near -- снаряд зенитки рвётся снаружи, осколки внутрь танка не идут
 	for _, q in m.c.mods do
 		if m.mods[q.id] <= 0 then continue end
-		local qp for _, z in m.spec.parts do if z.name == q.part then qp = z end end
-		local at = bs[q.part] * ((q.at - qp.pivot) * m.spec.cell)
+		local qp = m.spec.parts[1] for _, z in m.spec.parts do if z.name == q.part then qp = z end end -- у танка без башни всё сидит в корпусе
+		local at = (bs[q.part] or bs.hull) * ((q.at - qp.pivot) * m.spec.cell)
 		local k = wide and 0 or math.clamp((at - pos):Dot(dir), 0, reach)
 		local off = (at - pos - dir * k).Magnitude
 		local R = q.r * m.spec.cell + (wide and s.r or small and 0.25 or 0.5 + k * 0.13)
@@ -545,7 +555,7 @@ end
 
 -- выстрел: g номер орудия, s номер снаряда
 -- vel: скорость самолёта в миг пуска, tg: номер захваченной машины
-function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir: Vector3, seed: number, vel: Vector3?, tg: number?, far: number?): boolean
+function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir: Vector3, seed: number, vel: Vector3?, tg: number?, far: number?, who: Player?): boolean
 	local w = m.c.guns[g]
 	local sh = w and w.shells[s]
 	if not sh or m.dead or (m.ammo[g][s] or 0) <= 0 or workspace:GetAttribute("Hold") then return false end
@@ -560,24 +570,28 @@ function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir:
 	elseif m.mods.breech and m.mods.breech <= 0 and g == 1 or m.mods.gunner and m.mods.gunner <= 0 and (m.mods.commander or 0) <= 0 then return false end
 	if sh.nuke and not (Machine.nuke and Machine.nuke.can(m)) then if m.player then Ev:FireClient(m.player, "note", "Ядерная уже была в этом бою") end return false end
 	if (from - m.cf.Position).Magnitude > (m.c.air and 70 + math.abs(m.v) * 0.4 or 36) or math.abs(dir.Magnitude - 1) > 0.02 then return false end
-	if w.groza then -- «Гроза» по базе не бьёт, а о пуске знают все
-		if not far then return false end
-		local flat = dir * V(1, 0, 1)
-		if flat.Magnitude < 0.01 then return false end
-		local L = math.clamp(math.abs(far), (sh.min or 0) * M * 0.98, (sh.max or 7000) * M)
-		local at = from + flat.Unit * L
-		if Groza.near(at) then if m.player then Ev:FireClient(m.player, "note", "Близко к базе") end return false end
-		local _, T = Cat.arc(sh, -L)
-		Ev:FireAllClients("siren", at, m.side, T, m.id, "groza")
+	-- захваченная цель: враг, живой, в пределах дальности ракеты
+	if not w.dome and (w.hang or w.sam) then
+		local to = tg and All[tg]
+		if not (sh.seek == "ir" or sh.seek == "rad") or not to or to.dead or to.side == m.side or (to.cf.Position - from).Magnitude > sh.reach * 1.25 then tg = nil end
 	end
-	m.next[g] = math.max(m.next[g], t - step) + step
+	if w.sam and not tg then return false end -- ракета ПВО без захвата не уходит
+	if w.groza then -- «Гроза» по базе не бьёт, а о пуске знают все
+		if not far or (dir * V(1, 0, 1)).Magnitude < 0.01 then return false end
+		far = -math.clamp(math.abs(far), 20, (sh.max or 7000) * M)
+		local v, gr = Cat.launch(sh, dir, far) -- куда она упадёт на самом деле, если пусковая ещё не поднялась
+		local T = 2 * v.Y / gr
+		local at = from + V(v.X, 0, v.Z) * T
+		if T <= 0 or ((at - from) * V(1, 0, 1)).Magnitude < (sh.min or 0) * M * 0.9 then if m.player then Ev:FireClient(m.player, "note", "Слишком близко") end return false end
+		if Groza.near(at) then if m.player then Ev:FireClient(m.player, "note", "Близко к базе") end return false end
+		Ev:FireAllClients("siren", at, m.side, T, m.id, "groza", seed)
+	end
+	m.next[g] = math.max(m.next[g], t - math.min(step, 0.3)) + step -- запас на задержку сети не больше 0,3 секунды: стоял молча, лишних выстрелов не накопил
 	m.ammo[g][s] -= 1
 	if w.salvo then m.rack = m.rack > 1 and m.rack - 1 or w.salvo end
 	if w.dome then vel = nil -- перехватчик: tg это номер снаряда врага
 	elseif w.hang or w.sam then
 		if not vel or vel.Magnitude > m.c.vmax / Air.KMH * 1.5 + 12 then vel = m.vel or Vector3.zero end
-		local to = tg and All[tg]
-		if not (sh.seek == "ir" or sh.seek == "rad") or not to or to.dead or to.side == m.side or (to.cf.Position - from).Magnitude > sh.reach * 1.25 then tg = nil end
 	else vel, tg = nil, nil end
 	if sh.nuke then
 		tell("shot", m.id, g, s, from, dir, seed, vel, nil)
@@ -587,20 +601,34 @@ function Machine.shoot(m, g: number, s: number, seq: number, from: Vector3, dir:
 	if w.mg or w.hang or sh.kind == "atgm" then far = nil elseif far and w.lob then far = -math.abs(far) elseif far and far < 0 and not m.c.lob then far = -far end
 	local v0, grav = nil, nil
 	if not w.mg and not w.hang and sh.kind ~= "atgm" then v0, grav = Cat.launch(sh, dir, far) end
-	m.shots[seq] = { t = t, from = from, dir = dir, s = sh, vel = vel, tg = tg, seed = seed, v0 = v0, grav = grav, dome = w.dome }
+	local own = who or m
+	local list = Flying[own] or {} Flying[own] = list
+	list[seq] = { m = m, ch = who and who.Character, t = t, from = from, dir = dir, s = sh, vel = vel, tg = tg, seed = seed, v0 = v0, grav = grav, dome = w.dome, mg = w.mg, groza = w.groza }
 	if tg and not w.dome then table.insert(Machine.homing, { t = t, tg = tg, seed = seed, seek = sh.seek, life = sh.reach / (sh.v * M) + 2 }) end
-	tell("shot", m.id, g, s, from, dir, seed, vel, tg, far)
+	if w.mg and not vel and not tg then table.insert(Burst, { m.id, g, s, from, dir, seed }) else tell("shot", m.id, g, s, from, dir, seed, vel, tg, far) end
 	return true
 end
--- снаряд или ракета врага, которую сбил перехватчик: у всех пропадает со вспышкой. Отдаёт хозяина, если снаряд ещё летел
+-- снаряд или ракета врага, которую сбил перехватчик: у всех пропадает со вспышкой. Отдаёт хозяина, если снаряд ещё летел и был рядом с точкой pos
 function Machine.cut(seed: number, side: string?, pos: Vector3): any?
-	for _, m in All do
-		if m.side == side then continue end
-		for seq, q in m.shots do
-			if q.seed == seed and os.clock() - q.t < 40 then m.shots[seq] = nil tell("cut", seed, pos) return m end
+	for _, list in Flying do
+		for seq, q in list do
+			if q.seed ~= seed or q.mg or q.dome or q.m.side == side then continue end
+			local t = os.clock() - q.t
+			if t > 45 then return nil end
+			if q.v0 then -- снаряд идёт по дуге: где он сейчас, известно. Запас на задержку сети полсекунды
+				local at = q.from + q.v0 * t - V(0, q.grav * t * t / 2, 0)
+				if (at - pos).Magnitude > 90 + (q.v0 - V(0, q.grav * t, 0)).Magnitude * 0.5 then return nil end
+			elseif (pos - q.from).Magnitude > (q.s.v * M + (q.vel and q.vel.Magnitude or 0)) * (t + 0.35) * 1.15 + 60 then return nil end
+			list[seq] = nil
+			tell("cut", seed, pos)
+			return q.m
 		end
 	end
 	return nil
+end
+-- воронка от обычного снаряда или бомбы: на полосе и стоянках базы их не бывает (иначе не взлететь), дважды в одно место тоже
+function Machine.pit(x: number, z: number, r: number, d: number)
+	if not World.may or World.may(x, z, r, d) then World.crater(x, z, r, d) end
 end
 function Machine.say(p: Player, s: string) Ev:FireClient(p, "note", s) end
 Machine.homing = {} -- ракеты, которые сейчас за кем-то летят
@@ -617,6 +645,7 @@ function Machine.flare(m): boolean
 		elseif q.tg == m.id and math.random() < (q.seek == "ir" and 0.75 or 0.35) then
 			table.remove(Machine.homing, i)
 			tell("decoy", q.seed, m.cf.Position - m.cf.LookVector * 12 - V(0, 6, 0))
+			for _, list in Flying do for _, z in list do if z.seed == q.seed then z.tg, z.lost = nil, true end end end
 		end
 	end
 	return true
@@ -630,7 +659,7 @@ function Machine.land(q, pos: Vector3, by: Model?, mc: any?, part: string?, cell
 	if mc then res, info = Machine.strike(mc, part, cell, dir, s, dist, by) end
 	if s.r >= 1.6 and s.kind ~= "ap" then
 		if s.hole and not mc then World.blast(pos + dir * 1.5, s.hole, false) end -- фугас в стену: огромная дыра
-		if s.pit and not mc and math.abs(pos.Y - Ground.height(pos.X, pos.Z)) < 5 then World.crater(pos.X, pos.Z, s.pit * M / 2, s.pit * 0.3 * M) end -- воронка: pit это ширина в метрах
+		if s.pit and not mc and math.abs(pos.Y - Ground.height(pos.X, pos.Z)) < 5 then Machine.pit(pos.X, pos.Z, s.pit * M / 2, s.pit * 0.3 * M) end -- воронка: pit это ширина в метрах
 		Machine.soft = s.soft -- снаряд зенитки: осколков меньше, чем у ракеты
 		Gun.boom(pos - dir * 0.4, s.r, s.dmg, s.kind ~= "he", by, not (mc and mc.c.air) and mc or nil)
 		Machine.soft = nil
@@ -729,15 +758,16 @@ function Machine.start()
 			local seat = p.Character:GetAttribute("Seat")
 			local need = m.c.guns[g].hang and 1 or m.c.guns[g].roof and 2 or m.c.second == "main" and m.seats[2] and 2 or 1
 			if seat ~= need then return end
-			seq = seq * 100 + seat
-			if not Machine.shoot(m, g, s, seq, from, dir, seed, vec(vel) and vel or nil, num(tg) and tg or nil, num(far) and far or nil) then Ev:FireClient(p, "ammo", m.id, m.ammo) end
+			if not Machine.shoot(m, g, s, seq, from, dir, seed, vec(vel) and vel or nil, num(tg) and tg or nil, num(far) and far or nil, p) then Machine.told(p, m) end
 		end
 	end
-	function A.hit(p, m, seq, pos, mc, part, cell, man, limb)
-		local q = nil
-		if m and num(seq) then seq = seq * 100 + p.Character:GetAttribute("Seat") q = m.shots[seq] end
+	function A.hit(p, _, seq, pos, mc, part, cell, man, limb)
+		local list = Flying[p]
+		local q = list and num(seq) and list[seq]
 		if not q or not vec(pos) then return end
-		m.shots[seq] = nil
+		list[seq] = nil
+		local m, side = q.m, q.m.side -- машина могла уже сгореть, а стрелок выйти
+		local by = p.Character or q.ch
 		local t = os.clock() - q.t
 		local d = pos - q.from
 		local own = q.vel and q.vel.Magnitude or 0
@@ -747,20 +777,26 @@ function Machine.start()
 			local flat = d * V(1, 0, 1)
 			local go = q.v0 * V(1, 0, 1)
 			local s1 = flat.Magnitude / math.max(go.Magnitude, 1)
+			if d.Magnitude > 40 and t + 0.5 < s1 * 0.9 then return end -- прилетел раньше, чем мог
 			if d.Magnitude > 40 and (flat.Unit:Dot(go.Unit) < 0.98 or math.abs(d.Y - (q.v0.Y * s1 - q.grav * s1 * s1 / 2)) > 14 + d.Magnitude * 0.05) then return end
 			q.last = (q.v0 - V(0, q.grav * s1, 0)).Unit -- как он падает: сверху в крышу или прямо в лоб
 		elseif q.s.kind ~= "atgm" and not q.s.bomb and d.Magnitude > 20 and d.Unit:Dot(q.dir) < 0.97 then return end
+		if q.s.reach and not q.s.bomb and d.Magnitude > q.s.reach * 1.25 + 60 then return end
 		if q.dome then -- перехватчик долетел
-			if q.tg and Machine.cut(q.tg, m.side, pos) then Shop.earn(p, "cut") Ev:FireClient(p, "result", "cut", {}) end
-			tell("puff", pos)
+			if q.tg and Machine.cut(q.tg, side, pos) then Shop.earn(p, "cut") Ev:FireClient(p, "result", "cut", {}) else tell("puff", pos) end
 			return
 		end
+		if q.groza and Groza.near(pos) then tell("puff", pos) return end
 		local to = num(mc) and All[mc] or nil
 		if to and (not vec(cell) or type(part) ~= "string" or (to.cf.Position - pos).Magnitude > (to.c.air and 130 or 40)) then to = nil end
+		if q.s.seek == "ir" or q.s.seek == "rad" then -- ракета с головкой бьёт того, за кем летела. Без захвата летит прямо, уведённая ловушкой никого не бьёт
+			if q.lost or q.tg and to and to.id ~= q.tg then to = nil
+			elseif not q.tg and d.Magnitude > 60 and d.Unit:Dot(q.dir) < 0.9 then return end
+		end
 		if typeof(man) ~= "Instance" or not man:IsA("Model") or not CS:HasTag(man, "Man") or type(limb) ~= "string" then man = nil end
 		local gone = to and to.dead -- добивать обломки можно, но похвалы за это нет
-		local was = not to or to.dead or to.side == p.Character:GetAttribute("Side")
-		local res, info = Machine.land(q, pos, p.Character, to, part, cell and V(cell.X // 1, cell.Y // 1, cell.Z // 1), man, limb)
+		local was = not to or to.dead or to.side == side
+		local res, info = Machine.land(q, pos, by, to, part, cell and V(cell.X // 1, cell.Y // 1, cell.Z // 1), man, limb)
 		if to and not gone then
 			Ev:FireClient(p, "result", res, info, to.dead)
 			if not was then if to.dead then Shop.earn(p, "machine") elseif info then for _, w in info do if w ~= "era" then Shop.earn(p, "module") end end end end
@@ -807,7 +843,7 @@ function Machine.start()
 		if m and not Machine.seatOf(m, p) then m = nil end
 		if m and m.player ~= p and (kind == "ram" or kind == "fall" or kind == "fix") then return end
 		local f = type(kind) == "string" and A[kind]
-		if f and ch then f(p, m, ...) end
+		if f and (ch or kind == "hit") then f(p, m, ...) end
 	end)
 	Pos.OnServerEvent:Connect(function(p, cf, yaw, pitch, v, thr)
 		local ch = p.Character
@@ -823,25 +859,43 @@ function Machine.start()
 		local t = os.clock()
 		if m.toss and t < m.toss + 0.25 then m.seen = t return end -- летит от взрыва: место считает сервер
 		local dt = math.clamp(t - m.seen, 0.03, 1)
+		-- запас хода: копится со временем, больше чем на секунду вперёд не накопить. Сколько проехал, столько и потратил
+		local top = (m.c.air and m.c.vmax / Air.KMH or m.c.vmax) * 1.5 + 12
+		m.room = math.min((m.room or 6) + top * math.min(t - m.seen, 1), top + 6)
 		m.seen = t
-		if ((cf.Position - m.cf.Position) * V(1, 0, 1)).Magnitude > m.c.vmax * 1.5 * dt + 6 then Ev:FireClient(p, "back", m.id, m.cf) return end
+		if m.c.still then cf = m.cf end -- зенитка на станке не ездит
+		local way = ((cf.Position - m.cf.Position) * V(1, 0, 1)).Magnitude
+		if way > m.room or not m.c.air and way > 0.5 and math.abs(cf.Y - Ground.height(cf.X, cf.Z)) > 70 then Ev:FireClient(p, "back", m.id, m.cf) return end
+		m.room -= way
+		v = math.clamp(v, -top, top)
+		m.move = (m.move or 0) + (way / dt - (m.move or 0)) * 0.3
 		if m.c.air then m.vel = ((cf.Position - m.cf.Position) / dt):Lerp(m.vel or Vector3.zero, 0.4) end
-		m.cf, m.v, m.dirty = cf, v, true
+		-- стоит на месте: последнее место повторяем ещё секунду (вдруг пакет потерялся) и молчим
+		if way > 0.01 or math.abs(cf.Y - m.cf.Y) > 0.01 or m.c.air or math.abs(yaw - m.yaw) + math.abs(pitch - m.pitch) > 0.001 or (cf.LookVector - m.cf.LookVector).Magnitude > 0.0005 or v ~= m.v then m.hot = t + 1 end
+		m.cf, m.v = cf, v
+		if t < (m.hot or 0) then m.dirty = true end
 		if m.c.kind == "plane" then m.myaw = num(thr) and math.clamp(thr, 0, 1) or 0 end -- пулемёта на крыше нет, здесь едет тяга: по ней у всех горит огонь
 		if not (m.c.second == "main" and m.seats[2]) then m.yaw, m.pitch = Cat.yaw(m.c, yaw), math.clamp(pitch, math.rad(m.c.lo) - 0.05, math.rad(m.c.hi) + 0.05) end
 	end)
-	game.Players.PlayerRemoving:Connect(function(p) for _, m in All do Machine.leave(m, p) end end)
+	game.Players.PlayerRemoving:Connect(function(p) for _, m in All do Machine.leave(m, p) end Flying[p] = nil end)
 	-- такт: боты, мины, рассылка
-	local acc = 0
+	local acc, burstT = 0, 0
 	-- на своей базе: боезапас, ловушки и ремонт
 	task.spawn(function()
 		while task.wait(1) do
-			for _, m in All do for k, q in m.shots do if os.clock() - q.t > 45 then m.shots[k] = nil end end end -- улетевшие в небо
-			for _, m in All do if not m.dead and math.abs(m.v) < 1.5 and Machine.home and Machine.home(m) then Machine.supply(m) end end
+			local t = os.clock()
+			for own, list in Flying do -- улетевшие в небо
+				for k, q in list do if t - q.t > (q.mg and 6 or 45) then list[k] = nil end end
+				if not next(list) then Flying[own] = nil end
+			end
+			for i = #Machine.homing, 1, -1 do local q = Machine.homing[i] if t - q.t > q.life then table.remove(Machine.homing, i) end end
+			for _, m in All do if not m.dead and math.abs(m.v) < 1.5 and (not m.player or t - m.seen > 1 or (m.move or 0) < 3) and Machine.home and Machine.home(m) then Machine.supply(m) end end
 		end
 	end)
 	game:GetService("RunService").Heartbeat:Connect(function(dt)
 		for _, m in All do if m.bot and not m.dead and not m.c.air then sim(m, math.min(dt, 0.1)) end end
+		burstT += dt
+		if burstT > 0.06 then burstT = 0 if #Burst > 0 then tell("shots", Burst) Burst = {} end end
 		acc += dt
 		if acc < 1 / 15 then return end
 		acc = 0
@@ -850,7 +904,7 @@ function Machine.start()
 			if m.dirty then
 				m.dirty = false
 				if #Gun.mines > 0 then mines(m) end
-				table.insert(list, { id, m.cf, m.yaw, m.pitch, m.v, m.myaw, m.mpitch })
+				table.insert(list, m)
 			end
 			if not m.dead then swap(m, os.clock()) end
 			if m.c.air and not m.flew and m.cf.Y > 40 then m.flew = true end
@@ -858,7 +912,7 @@ function Machine.start()
 			for i = 1, m.c.seats do local q = m.seats[i] if q and (not q.ch.Parent or q.ch.Humanoid.Health <= 0) then Machine.leave(m, q.p) end end
 			if math.abs(m.v) > 3 and not m.dead then crush(m) end
 		end
-		for i = 1, #list, 9 do Pos:FireAllClients({ table.unpack(list, i, math.min(i + 8, #list)) }) end
+		for i = 1, #list, Cat.PACK do Pos:FireAllClients(Cat.pack(list, i, math.min(i + Cat.PACK - 1, #list))) end
 	end)
 end
 -- пополнение раз в секунду: по пятой части запаса

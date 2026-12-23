@@ -136,12 +136,14 @@ end
 -- как далеко камера сейчас: плавно едет за колёсиком
 function D.away(c, dt) local want = c.cam * D.back D.awayNow = (D.awayNow or want) + (want - (D.awayNow or want)) * math.min(dt * 10, 1) return D.awayNow end
 local function muzzle(m, roof) local p = MW.pose(m) return roof and Mech.roof(m.spec, p) or Mech.muzzle(m.spec, p) end
+-- вторая пушка заряжает то же, что выбрано в первой: фугас к фугасу
+function D.second(m) local w = m.c.guns[2] return w and w.shells[D.shell or 1] and D.shell or 1 end
 function D.fire(g)
 	local m = D.mac
 	if not m or m.dead or workspace:GetAttribute("Hold") then return end
 	local w = m.c.guns[g]
 	if not w or not MW.ownGun[g] then return end
-	local s = g == 1 and D.shell or 1
+	local s = g == 1 and D.shell or g == 2 and D.second(m) or 1
 	local t = os.clock()
 	if t < (g == 1 and nextMain or nextMg) then return end
 	if (m.ammo[g][s] or 0) <= 0 then return end
@@ -154,6 +156,10 @@ function D.fire(g)
 	end
 	if w.groza and (not Aim.at or Aim.banned(D.mac, Aim.at)) then
 		if t > (D.sayT or 0) then D.sayT = t + 0.8 Fly.note(Aim.at and "Близко к базе" or "Наводи с карты") end
+		return
+	end
+	if g == 1 and not w.mg and Aim.lobbed(m) and (D.off or 0) > 0.03 then -- навес с недоведённым стволом упал бы рядом
+		if t > (D.sayT or 0) then D.sayT = t + 0.8 Fly.note(m.c.arc and (D.past or 0) > 0.03 and "Поверни машину к цели" or "Ствол ещё наводится") end
 		return
 	end
 	if w.salvo then -- залп: сходят одна за другой, потом долгая перезарядка
@@ -177,8 +183,16 @@ function D.fire(g)
 	if m.c.kind == "plane" then dir = Fly.gunDir(m) end
 	if m.c.kind == "plane" and w.mg then dir = (CFrame.lookAt(Vector3.zero, dir) * CFrame.Angles((math.random() - 0.5) * 0.005, (math.random() - 0.5) * 0.005, 0)).LookVector
 	elseif w.mg then local a, k = math.random() * 6.28, math.random() * 0.0035 dir = (cf * CFrame.Angles(math.sin(a) * k, math.cos(a) * k, 0)).LookVector end
-	local far = g == 1 and not w.mg and not w.hang and w.shells[s].kind ~= "atgm" and D.far or nil
-	if far and Aim.lobbed(m) then -- навес: куда-то внутри круга
+	local far = g <= 2 and not w.mg and not w.hang and w.shells[s].kind ~= "atgm" and D.far or nil
+	if far and g == 2 then -- вторая пушка Мауса: своя поправка на дальность, ствол общий с первой
+		if D.aim then
+			local sh = w.shells[s]
+			local L = math.clamp(far, 20, (sh.max or 2000) * Cat.M)
+			local need = D.aim - from
+			need = (need + V(0, need.Magnitude * Cat.arc(sh, L) / L, 0)).Unit
+			if need:Dot(dir) > 0.985 then dir = need end
+		end
+	elseif far and Aim.lobbed(m) then -- навес: куда-то внутри круга
 		local sh = w.shells[s]
 		if D.aim then -- ствол почти дошёл: берём точный угол, на крутой дуге и градус уводит далеко
 			local L = math.clamp(far, 20, (sh.max or 2000) * Cat.M)
@@ -218,6 +232,7 @@ end
 
 -- куда на самом деле прилетит: первая преграда на пути снаряда. Там стоят метка пушки и кольцо перезарядки
 local function gunAt(m, roof)
+	if Aim.at and not roof then return Aim.at end -- вид сверху: место удара показывает круг
 	local mz = muzzle(m, roof)
 	local w = m.c.guns[1]
 	local sh = not roof and w.shells[D.shell or 1] or w.shells[1]
@@ -230,13 +245,14 @@ local function gunAt(m, roof)
 	end
 	if roof or w.mg or w.hang or sh.kind == "atgm" then local to = p + mz.LookVector * 7600 return seg(to) or to end
 	local lob = D.far and Aim.lobbed(m)
+	if lob then if D.gunWas and os.clock() < (D.gunT or 0) then return D.gunWas end D.gunT = os.clock() + 0.1 end -- длинная дуга: десять раз в секунду хватает
 	local v, g, T = Cat.launch(sh, mz.LookVector, lob and -D.far or D.far)
 	local n = lob and 14 or D.far and D.far > Cat.LOB * Cat.M and 10 or 3 -- прямой выстрел почти прямой, дуга точнее
 	local dt = T * 1.3 / n
 	for _ = 1, n do
 		local to = p + v * dt - V(0, g * dt * dt / 2, 0)
 		local h = seg(to)
-		if h then return h end
+		if h then D.gunWas = h return h end
 		p, v = to, v - V(0, g * dt, 0)
 	end
 	return p
@@ -265,7 +281,7 @@ function D.swing(m, aim, dt)
 		local k = math.rad(c.elev) * dt
 		local now = was + math.clamp(p - was, -k, k)
 		m.tilt, m.pitch, m.yaw = now * 0.6, now * 0.4, 0
-		if st then m.cf = Drive.cf(st) * CFrame.Angles(m.tilt, 0, 0) end
+		if st and not m.toss then m.cf = Drive.cf(st) * CFrame.Angles(m.tilt, 0, 0) end
 		D.gun = gunAt(m)
 		D.off = math.abs(dy)
 		return
@@ -288,12 +304,27 @@ function D.swing(m, aim, dt)
 	D.off = math.abs((wy - m.yaw + math.pi) % (2 * math.pi) - math.pi)
 	if Aim.lobbed(m) then D.off = math.max(D.off, math.abs(math.atan2(gl.Y, math.sqrt(gl.X * gl.X + gl.Z * gl.Z)) - m.pitch)) end -- навес: ствол ещё поднимается
 end
+-- сервер помнит, сколько ещё заряжать: сел в чужую или пересел в новую, полоса перезарядки правдивая
+local function sync(m, rack, rest)
+	local t, w = os.clock(), m.c.guns[1]
+	local mine = D.mac == m
+	local k = mine and { nextMain, nextMg, D.reload, D.rack } or m.keep or { 0, 0 }
+	local a, b = rest[1] or 0, rest[m.c.guns[2] and m.c.guns[2].roof and 3 or D.hold == "mg" and 3 or 2] or 0
+	if a > 0.05 and math.abs(t + a - k[1]) > 0.25 then
+		k[1] = t + a
+		local T = math.max(w.reload or 0, a)
+		if not w.mg and T > 0.5 then k[3] = { t = t - (T - a), T = T } end
+	end
+	if b > 0.05 then k[2] = t + b end
+	k[4] = rack ~= nil and rack > 0 and rack or nil
+	if mine then nextMain, nextMg, D.reload, D.rack = k[1], k[2], k[3], k[4] else m.keep = k end
+end
 function D.start()
 	ev, pos = RS:WaitForChild("Machine"), RS:WaitForChild("MachinePos")
 	Fly.init(D, ev, pos, ip)
 	Aim.init(D)
-	MW.onEvent = function(kind, a, b, c)
-		if kind == "ammo" then local m = MW.All[a] if m then m.ammo = b changed:Fire() end
+	MW.onEvent = function(kind, a, b, c, d)
+		if kind == "ammo" then local m = MW.All[a] if m then m.ammo = b if d then sync(m, c, d) end changed:Fire() end
 		elseif kind == "result" then D.result = { t = os.clock(), res = a, info = b, dead = c } if D.onResult then D.onResult(a, b, c) end if Gun.mark and a ~= "no" and a ~= "rico" then Gun.mark(false, c ~= nil) end
 		elseif kind == "back" and Fly.mac and Fly.mac.id == a then Fly.back(b)
 		elseif kind == "back" and st and D.mac and D.mac.id == a then st = Drive.new(b) D.mac.cf = b
@@ -347,7 +378,7 @@ function D.start()
 	function D.wheel(n)
 		local ground = D.mac and not D.mac.c.air and D.hold ~= nil
 		local near = D.mac and D.mac.c.kind == "heli" and 0.86 or 0.72 -- у вертолёта ближе нельзя: хвостовой винт лезет в камеру
-		if D.sight and D.mac and D.mac.c.lob then Aim.wheel(n) return end -- вид сверху: выше и ниже
+		if D.sight and D.mac and D.mac.c.lob and D.hold == "main" then Aim.wheel(n) return end -- вид сверху: выше и ниже
 		if D.sight then
 			if ground and zoom + n < 1 then D.sight = false return end -- отдалил до конца: вышел из прицела
 			zoom = math.clamp(zoom + n, 1, 3)
@@ -431,9 +462,10 @@ function D.start()
 		-- точка прицела
 		local far = look.LookVector * 7600
 		local start = D.sight and from or from + look.LookVector * ((D.awayNow or c.cam) * 0.7)
-		local r = Ray.any(start, far, D.rpl or {})
+		local r = not mapAt and Ray.any(start, far, D.rpl or {}) or nil
 		local aim = r and r.Position or start + far
-		local om, oh = MW.ray(start, aim, m.id)
+		local om, oh = nil, nil
+		if not mapAt then om, oh = MW.ray(start, aim, m.id) end
 		if oh then aim = oh.pos end
 		if mapAt then aim = mapAt r = r or oh or true
 		elseif not r and not oh and Aim.lead then aim = start + look.LookVector * (Aim.lead - start).Magnitude end -- по самолёту: стволы сходятся на его дальности
@@ -442,7 +474,7 @@ function D.start()
 		if r or oh then D.far, D.farT = (aim - muzzle(m).Position).Magnitude, os.clock() elseif D.far and os.clock() - D.farT > 0.7 then D.far = nil end
 		-- башня или пулемёт догоняет взгляд
 		D.gun, D.off = nil, 0
-		D.locked = not c.air and D.hold ~= nil and Keys.on("t_lock") -- ПКМ зажата: башня и пулемёт стоят, осматривается только камера
+		D.locked = not c.air and D.hold ~= nil and not map and Keys.on("t_lock") -- ПКМ зажата: башня и пулемёт стоят, осматривается только камера
 		if D.hold == "main" then
 			if D.locked then D.gun = gunAt(m) else D.swing(m, aim, dt) end
 			if not c.air then Aim.step(m, bs.gun and bs.gun.Position or from, look.LookVector, dt) end

@@ -61,7 +61,7 @@ local function boom(pos: Vector3, r: number, dmg: number, by: Model?)
 	local R = r * 1.2
 	for _, b in boxes[side] do
 		local l = pos - b.at
-		if l.X > -R and l.Y > -R - 6 and l.Z > -R and l.X < b.size.X + R and l.Y < b.size.Y + R and l.Z < b.size.Z + R then Mode.hurt(side, dmg * Mode.HIT, by) return end
+		if l.X > -R and l.Y > -R - 6 and l.Z > -R and l.X < b.size.X + R and l.Y < b.size.Y + R and l.Z < b.size.Z + R then Mode.hurt(side, dmg * Mode.HIT * math.min((r / 7) ^ 2, 1), by) return end -- мелкие снаряды автопушек базу почти не берут
 	end
 end
 -- база пала: здания рвутся одно за другим, пока идёт итог

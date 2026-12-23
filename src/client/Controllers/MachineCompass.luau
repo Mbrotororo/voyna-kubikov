@@ -1,6 +1,7 @@
 -- Круглый радар с компасом справа вверху. Он на экране всегда: пешком, в любой технике, в прицеле и в кабине.
 -- Верх круга это куда смотрит камера, светлая метка в середине это сам игрок, красные силуэты это враги, которых он видит или которых нашла разведка, синие свои.
--- По кругу бежит луч: метка вспыхивает, когда он по ней прошёл, и понемногу гаснет. У разведчика (SR-71) луч быстрее и круг достаёт дальше.
+-- По кругу бежит луч: метка вспыхивает, когда он по ней прошёл, и понемногу гаснет.
+-- Край круга у каждого свой (Catalog.eye): пехота 300 метров, самолёт 2 км, SR-71 4 км. Дальше своего радара никто врага на круге не видит. У разведчика луч быстрее.
 -- Картинки рисует tools/icons/radar.py.
 local RS = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -14,7 +15,7 @@ local Ray = require(script.Parent.GunRay)
 local Radar = require(script.Parent.MachineRadar)
 local Atom = require(script.Parent.MachineAtom)
 local Points = require(script.Parent.MenuPoints)
-local Compass = { order = 74, SEE = 1200, FOOT = 300, HOLD = 3 } -- метры: до скольки видно технику и пехоту; секунды: сколько метка живёт, когда враг спрятался
+local Compass = { order = 74, FOOT = 300, HOLD = 3 } -- метры: до скольки видно пехоту; секунды: сколько метка живёт, когда враг спрятался
 local C3, V2, U = Color3.fromRGB, Vector2.new, UDim2.fromOffset
 local MID = V2(0.5, 0.5)
 local W = 200 -- размер прибора
@@ -32,12 +33,13 @@ local function look()
 	local t = os.clock()
 	local from = mine and mine.cf.Position + Vector3.new(0, (mine.c.mid or 4) + 6, 0) or cam.CFrame.Position
 	local way = cam.CFrame.LookVector
+	local far = Cat.eye(mine and mine.c) * Cat.M
 	local aboard = {}
 	for id, q in MW.All do
 		for _, u in q.seats do aboard[u] = true end
 		if q.side == side or q.dead or q == mine then list[id] = nil continue end
 		local d = q.cf.Position + Vector3.new(0, q.c.mid or 4, 0) - from
-		if Radar.Seen[id] or d.Magnitude < Compass.SEE * Cat.M * (q.c.stealth or 1) and Ray.hit(from, d, true) == nil then list[id] = { m = q, at = t } end
+		if d.Magnitude < far and (Radar.Seen[id] or d.Magnitude < far * (q.c.stealth or 1) and Ray.hit(from, d, true) == nil) then list[id] = { m = q, at = t } end
 	end
 	for _, p in Players:GetPlayers() do
 		local ch = p ~= me and p.Character
@@ -46,7 +48,7 @@ local function look()
 		if not r or not h or h.Health <= 0 or not p:GetAttribute("Side") or p:GetAttribute("Side") == side or aboard[p.UserId] or ch:GetAttribute("Hall") or ch:GetAttribute("Hangar") then list[p] = nil continue end
 		local d = r.Position + Vector3.new(0, 1.5, 0) - from
 		-- пехоту замечаем, только когда смотрим в её сторону
-		if d.Magnitude < Compass.FOOT * Cat.M and d.Unit:Dot(way) > 0.55 and Ray.hit(from, d, true) == nil then list[p] = { p = r.Position, at = t } end
+		if d.Magnitude < math.min(Compass.FOOT * Cat.M, far) and d.Unit:Dot(way) > 0.55 and Ray.hit(from, d, true) == nil then list[p] = { p = r.Position, at = t } end
 	end
 	for k, e in list do if t - e.at > Compass.HOLD or e.m and MW.All[k] ~= e.m or not e.m and k.Parent == nil then list[k] = nil end end
 end
@@ -126,15 +128,15 @@ function Compass.start()
 		local from = m and m.cf or cam.CFrame
 		if m then local f = m.cf.LookVector own.Rotation = math.deg(math.atan2(f.X, -f.Z) - head) else own.Rotation = 0 end
 		-- кто вокруг
-		local far = scout or m and 2000 or 600
+		local far = Cat.eye(m and m.c)
 		local n = 0
 		local function mark(e, col, foe: boolean)
 			local p = e.m and e.m.cf.Position or e.p
 			local dx, dz = p.X - from.X, p.Z - from.Z
 			local d = math.sqrt(dx * dx + dz * dz) / Cat.M / far
-			if not foe and d > 1 then return end
+			if d > 1 then return end
 			local a = math.atan2(dx, -dz) - head
-			local r = NEAR + math.sqrt(math.min(d, 1)) * (EDGE - NEAR) -- ближние разнесены шире, чтобы не слипались у середины
+			local r = NEAR + math.sqrt(d) * (EDGE - NEAR) -- ближние разнесены шире, чтобы не слипались у середины
 			n += 1
 			local s = pool[n] if not s then s = sign(dock, 6) pool[n] = s end
 			s.Visible = true

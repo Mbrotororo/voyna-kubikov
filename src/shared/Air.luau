@@ -103,7 +103,7 @@ add(plane({ id = "tu160", name = "Ту-160", mass = 200, v = 1180, stall = 280, 
 add(plane({ id = "b2", name = "Б-2", mass = 150, v = 980, stall = 240, acc = 26, turn = 18, roll = 50, k = 4, Y = 27, zp = -70, wing = 524, len = 210, zw = 40, zt = 70, jet = { { 38, 28, 62, 3 } }, burner = false, gun = gun("Без пушки", 60, 0, 1, 1, 0), big = true, flares = 120, cam = 130, stealth = 0.35, bay = { { "mk82", 60 }, { "kab500", 16 } } }))
 
 -- разведчик: быстрее всех, оружия почти нет, зато сам находит вражескую авиацию и показывает её всей стороне (Services/MachineRadar)
-add(plane({ id = "sr71", name = "SR-71 Чёрный дрозд", mass = 60, v = 3000, stall = 330, acc = 74, turn = 26, roll = 90, Y = 24, zp = -116, wing = 169, len = 327, zw = 78, zt = 120, zf = -20, jet = { { 46, 24, 137, 6.8 } }, gun = gun("Без пушки", 60, 0, 1, 1, 0), flares = 60, cam = 92, radar = 1400, bay = { { "aim7", 2 } } }))
+add(plane({ id = "sr71", name = "SR-71 Чёрный дрозд", mass = 60, v = 3000, stall = 330, acc = 74, turn = 26, roll = 90, Y = 24, zp = -116, wing = 169, len = 327, zw = 78, zt = 120, zf = -20, jet = { { 46, 24, 137, 6.8 } }, gun = gun("Без пушки", 60, 0, 1, 1, 0), flares = 60, cam = 92, radar = 4000, bay = { { "aim7", 2 } } }))
 
 -- 3М: 299 робуксов за один вылет, внутри одна ядерная и больше ничего. Ударная волна догоняет и его самого
 add(plane({ id = "m3", name = "3М", mass = 120, v = 940, stall = 250, acc = 27, turn = 17, roll = 50, k = 4, Y = 38, zp = -188, wing = 512, len = 520, zw = 20, zt = 210, jet = { { 26.4, 38, 66, 5.6 }, { 44.6, 38, 66, 5.6 } }, burner = false, gun = gun("Без пушки", 60, 0, 1, 1, 0), big = true, once = true, flares = 60, cam = 150, bay = { { "tsar", 1 } } }))

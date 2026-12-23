@@ -175,7 +175,7 @@ function World.blast(pos: Vector3, r: number, burn: boolean, skip: number?): num
 		local g = Ground.height(pos.X, pos.Z)
 		if math.abs(pos.Y - g) < r * 0.9 then
 			local rr, d = r * 1.25, math.min(r * 0.5, 9)
-			if Ground.dig(pos.X, pos.Z, rr, d) then send({ 0, "h", pos.X, pos.Z, rr, d }) end
+			if not World.may or World.may(pos.X, pos.Z, rr, d) then World.crater(pos.X, pos.Z, rr, d) end
 		end
 	end
 	return total

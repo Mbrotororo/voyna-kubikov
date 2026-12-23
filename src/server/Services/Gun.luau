@@ -156,12 +156,12 @@ function Gun.shoot(m: Model, id: string, seq: number, from: Vector3, dir: Vector
 	if t < s.next - math.min(step * 0.5, 0.12) or t < s.busy or (s.ammo[id] or 0) <= 0 then return false end
 	local h = root(m)
 	if not h or (h.Position - from).Magnitude > 14 or dir ~= dir or math.abs(dir.Magnitude - 1) > 0.02 then return false end
-	s.next = math.max(s.next, t - step) + step
-	s.ammo[id] -= 1
 	-- самонаведение: цель должна быть вражеской, того рода, что ловит ракета, и в пределах дальности
 	local q = g.seek and tg and Gun.machine and Gun.machine.All[tg]
 	if not (q and not q.dead and q.side ~= m:GetAttribute("Side") and (q.c.air == true) == (g.seek.air == true) and (q.cf.Position - from).Magnitude < g.reach * Guns.M * 1.15) then q = nil end
-	if g.seek and g.seek.air and not q then tg = nil end
+	if g.seek and g.seek.air and not q then return false end -- зенитная ракета без захвата не уходит
+	s.next = math.max(s.next, t - math.min(step, 0.3)) + step
+	s.ammo[id] -= 1
 	s.shots[seq] = { t = t, g = g, from = from, dir = dir, left = g.pellets or 1, tg = q and tg }
 	if q then table.insert(Gun.machine.homing, { t = t, tg = tg, seed = seed, seek = "ir", life = g.reach / g.seek.v + 3 }) end
 	push("shot", m, id, from, dir, seed, q and tg or nil)
@@ -203,8 +203,14 @@ function Gun.start()
 		q.left -= 1
 		local d = pos - q.from
 		if d.Magnitude > 6 and not q.tg and d.Unit:Dot(q.dir) < (g.pellets and 0.97 or g.kind == "launch" and 0.8 or 0.985) then return end
-		if d.Magnitude > g.speed * (t + 0.35) * 1.1 + 20 or g.reach and d.Magnitude > g.reach * Guns.M * 1.08 + 20 then return end
+		local fast = q.tg and g.seek and math.max(g.seek.v * Guns.M * 1.15, 1) or g.speed
+		if d.Magnitude > fast * (t + 0.35) * 1.1 + 20 or g.reach and d.Magnitude > g.reach * Guns.M * 1.08 + 20 then return end
 		-- попал в технику: броню считает Machine
+		if q.tg then -- самонаводящаяся бьёт только того, за кем летела. Мимо него может упасть лишь впереди стрелка
+			if mid ~= q.tg then mid = nil end
+			local to = Gun.machine and Gun.machine.All[q.tg]
+			if not (to and (to.cf.Position - pos).Magnitude < 110) and d.Magnitude > 30 and d.Unit:Dot(q.dir) < 0.4 then return end
+		end
 		local mc = num(mid) and Gun.machine and Gun.machine.All[mid]
 		if mc and vec(cell) and type(part) == "string" and (mc.cf.Position - pos).Magnitude < (mc.c.air and 130 or 40) then
 			local far, was = d.Magnitude, mc.dead
