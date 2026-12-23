@@ -153,18 +153,17 @@ def join():
 def dirs(n=60):
     g = pi * (3 - 5 ** .5); return [V((math.cos(g * i) * (1 - y * y) ** .5, y, math.sin(g * i) * (1 - y * y) ** .5)) for i in range(n) for y in (1 - 2 * (i + .5) / n,)]
 def hidden(O, also=()):
-    """Убрать грани, которых снаружи не видно: лучи из них никуда не вылетают."""
-    dg = bpy.context.evaluated_depsgraph_get(); D = dirs()
+    """Убрать грани, которых снаружи не видно: лучи из них никуда не вылетают. Пробы по всей грани: иначе пропадают те, у которых болтом или складкой закрыта одна середина."""
+    D = dirs()
     for g, o in O.items():
-        bm = bmesh.new(); bm.from_mesh(o.data); T = BVHTree.FromBMesh(bm); dead = []
+        bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table(); T = BVHTree.FromBMesh(bm); TR = {}; dead = []; [TR.setdefault(t[0].face.index, []).append([l.vert.co for l in t]) for t in bm.calc_loop_triangles()]
         for f in bm.faces:
-            p = f.calc_center_median() + f.normal * .02; pts = [p]
-            if f.calc_area() > .3: pts += [p.lerp(v.co + f.normal * .02, k) for k in (.93,) for v in f.verts]
-            ok = False
-            for i, q in enumerate(pts):
-                for d in (D if i == 0 else D[::3]):
-                    if d.dot(f.normal) > .08 and T.ray_cast(q, d, 400)[0] is None: ok = True; break
-                if ok: break
+            pts = [(f.calc_center_median(), f.normal)] + ([(f.calc_center_median().lerp(v.co, .93), f.normal) for v in f.verts] if f.calc_area() > .3 else []); ok = False
+            for t in TR.get(f.index, []):
+                nr = (t[1] - t[0]).cross(t[2] - t[0])
+                if nr.length > 1e-7: nr.normalize(); m = (t[0] + t[1] + t[2]) / 3; pts += [(m, nr)] + [(m.lerp(v, .7), nr) for v in t]
+            for i, (q, nr) in enumerate(pts):
+                if any(d.dot(nr) > .08 and T.ray_cast(q + nr * .02, d, 400)[0] is None for d in (D if i == 0 else D[::3])): ok = True; break
             if not ok: dead.append(f)
         n = len(bm.faces); bmesh.ops.delete(bm, geom=dead, context="FACES"); bm.to_mesh(o.data); bm.free(); print("  видно", g, len(o.data.polygons), "из", n)
 def slice_(o, planes):

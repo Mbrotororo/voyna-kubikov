@@ -1,8 +1,8 @@
--- Edit: собрать ReplicatedStorage.MachineArt (модели техники) из src/shared/MachineParts.luau. После sync.py: ./lua.sh machines.luau Edit, повторять, пока не напишет «готово».
+-- Edit: собрать ReplicatedStorage.MachineArt (модели техники) из src/shared/Parts. После sync.py: ./lua.sh machines.luau Edit, повторять, пока не напишет «готово».
 -- Только некоторые: атрибут MachineOnly на ReplicatedStorage (имена через пробел) соберёт их заново.
 local RS, AS = game:GetService("ReplicatedStorage"), game:GetService("AssetService")
 local T0 = os.clock()
-local c = RS.Shared.MachineParts:Clone() c.Parent = RS local D = require(c) c:Destroy()
+local D = {} for _, q in RS.Shared.Parts:GetChildren() do local c = q:Clone() c.Parent = RS for k, v in require(c) do D[k] = v end c:Destroy() end
 local N = function(x) return "rbxassetid://" .. string.format("%d", x) end
 local art = RS:FindFirstChild("MachineArt") or Instance.new("Folder") art.Name = "MachineArt" art.Parent = RS
 local only = RS:GetAttribute("MachineOnly") RS:SetAttribute("MachineOnly", nil)

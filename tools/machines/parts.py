@@ -25,4 +25,13 @@ for f in sorted(glob.glob(ROOT + "/src/shared/Machines/*.data.luau")):
         for s, t in sh.items():
             if not t[0]: print("нет краски", k, s)
         L += ["\t}, sheets = { %s } }," % ", ".join("%s = { %d, %d, %d, %d, %d, %d }" % (s, *t, *avg[k, s]) for s, t in sh.items())]
-open(OUT, "w", encoding="utf-8", newline="\n").write("\n".join(L + ["}"]) + "\n"); print("кусков", n, "нет номеров", len(miss), miss[:8])
+# в скрипт Roblox влезает не больше 200 тысяч знаков, поэтому список лежит частями src/shared/Parts/P1, P2, …, а MachineParts.luau их сводит
+i0 = next(i for i, l in enumerate(L) if l.startswith("return {")); head, body = L[:i0 + 1], L[i0 + 1:]; packs, cur, size = [], [], 0
+for l in body:
+    if l.endswith("= { parts = {") and size > 110000: packs.append(cur); cur, size = [], 0
+    cur.append(l); size += len(l.encode()) + 1
+packs.append(cur); D_ = ROOT + "/src/shared/Parts"; os.makedirs(D_, exist_ok=True)
+for i, q in enumerate(packs, 1): open(D_ + "/P%d.luau" % i, "w", encoding="utf-8", newline="\n").write("\n".join(head + q + ["}"]) + "\n")
+for f in glob.glob(D_ + "/P*.luau"):
+    if int(re.search(r"P(\d+)\.luau$", f).group(1)) > len(packs): os.remove(f)
+print("кусков", n, "нет номеров", len(miss), miss[:8])

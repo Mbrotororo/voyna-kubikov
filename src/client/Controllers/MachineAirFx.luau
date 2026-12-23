@@ -182,7 +182,8 @@ function A.tube(m, bs, n)
 	local t = m.c.tubes
 	if not t then return bs.gun end
 	local q = t[(n - 1) % #t + 1]
-	for _, pt in m.spec.parts do if pt.name == "gun" then return bs.gun * CFrame.new((q - pt.pivot) * m.spec.cell) end end
+	local at = m.c.bay or "gun" -- у «Тора» ячейки стоят в башне и со стволом не поднимаются
+	for _, pt in m.spec.parts do if pt.name == at then return bs[at] * CFrame.new((q - pt.pivot) * m.spec.cell) end end
 	return bs.gun
 end
 function A.decoy(seed, pos) local b = A.seeds[seed] if b then b.decoy = pos b.tg = nil end end
