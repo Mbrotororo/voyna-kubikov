@@ -9,7 +9,7 @@ def find():
     out = subprocess.run([sys.executable, "-I", "mcp.py", "call", "list_roblox_studios"], cwd=HERE, env=env, capture_output=True, text=True, encoding="utf-8").stdout
     m = re.search(r"\{.*\}", out, re.S)
     for s in (json.loads(m.group(0)).get("studios", []) if m else []):
-        if any(n.lower() in s.get("name", "").lower() for n in NAMES):
+        if any(n.lower() in (s.get("name") or "").lower() for n in NAMES):
             open(F, "w").write(s["id"]); return s["id"]
     sys.exit("Окно Studio с игрой не найдено: открой place/new.rbxlx и включи в Studio сервер MCP")
 def get():

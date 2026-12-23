@@ -1,0 +1,177 @@
+"""Подробная техника: гладкие модели, запечённая краска, та же форма из кубиков для пробоин.
+blender -b --factory-startup -P tools/machines/build.py -- btr80 [shot] [bake] [export] [draft]
+Оси как в игре: x вправо, y вверх, перед в −z. 1 единица = 1 дециметр = 1 кубик техники (в игре 0.357 стада)."""
+import bpy, bmesh, math, os, sys, random, json
+import numpy as np
+from mathutils import Vector as V, Matrix as M
+from mathutils.bvhtree import BVHTree
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); OUT = ROOT + "/art/machines"
+pi = math.pi; rad = math.radians; R = random.Random(7)
+bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene
+B = lambda x, y, z: V((-x, z, y))
+U = lambda v: (-v.x, v.z, v.y)
+# краска: цвет, шероховатость, металл, потёртость, грязь, номер кубика (Kit.I)
+PAL = {
+ "paint": ((92, 104, 66), .62, 0, .55, .6, 0), "pdark": ((58, 68, 44), .66, 0, .5, .6, 2), "plain": ((92, 104, 66), .62, 0, .5, .5, 1), "sand": ((176, 156, 114), .7, 0, .4, .5, 3),
+ "rub": ((38, 37, 36), .92, 0, .15, .3, 7), "steel": ((84, 86, 88), .42, .8, .7, .4, 22), "bare": ((132, 134, 136), .34, .9, .4, .3, 8), "gun": ((44, 46, 48), .46, .5, .7, .2, 22), "blk": ((20, 20, 21), .7, 0, .2, .2, 18), "hole": ((4, 4, 5), .95, 0, 0, 0, 18),
+ "glass": ((30, 66, 78), .08, 0, 0, .15, 9), "lens": ((236, 228, 200), .12, 0, 0, .1, 15), "red": ((168, 30, 22), .35, 0, .1, .2, 17), "amber": ((226, 120, 24), .3, 0, .1, .2, 23), "grill": ((40, 42, 38), .7, .2, .5, .5, 13),
+ "track": ((66, 60, 54), .6, .5, .8, 1, 4), "tread": ((78, 72, 64), .5, .7, .9, .8, 5), "canv": ((112, 100, 70), .95, 0, .05, .6, 19), "wood": ((132, 92, 56), .85, 0, .2, .5, 14), "rope": ((96, 92, 82), .6, .5, .3, .6, 22), "white": ((214, 212, 202), .6, 0, .5, .4, 21), "yel": ((214, 164, 40), .55, 0, .5, .4, 20), "era": ((92, 104, 66), .7, 0, .6, .6, 10), "burn": ((52, 42, 36), .8, .3, .3, .6, 13),
+}
+CAMO = dict(c=((92, 104, 66), (54, 64, 42), (164, 146, 106)), size=15, seed=3, t=(.44, .6), dust=(150, 132, 102), mud=9)
+MATS, PARTS = {}, {}
+def mat(n):
+    if n not in MATS: m = bpy.data.materials.new(n); m.use_nodes = True; MATS[n] = m
+    return MATS[n]
+def done(bm, g, p, bev=0.0, seg=1, sharp=32):
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.normal_update()
+    if bev:
+        e = [e for e in bm.edges if e.is_manifold and e.calc_face_angle(0) > rad(sharp)]
+        if e: bmesh.ops.bevel(bm, geom=e, offset=bev, offset_type="OFFSET", segments=seg, profile=.5, affect="EDGES", clamp_overlap=True)
+    for f in bm.faces: f.smooth = True
+    me = bpy.data.meshes.new(g); bm.to_mesh(me); bm.free(); me.set_sharp_from_angle(angle=rad(sharp)); me.materials.append(mat(p))
+    o = bpy.data.objects.new(g, me); sc.collection.objects.link(o); PARTS.setdefault(g, []).append(o); return o
+def rot(v): return V((0, 0, 1)).rotation_difference(V(v).normalized()).to_matrix().to_4x4()
+def E_(ry=0, rx=0, rz=0): return M.Rotation(rad(ry), 4, "Z") @ M.Rotation(rad(rx), 4, "X") @ M.Rotation(rad(rz), 4, "Y")
+def b(g, p, x, y, z, sx, sy, sz, ry=0, rx=0, rz=0, bev=.12, seg=1):
+    """Коробка: середина, размеры, поворот вокруг y, x, z. rx > 0 поднимает зад."""
+    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); bmesh.ops.transform(bm, matrix=M.Translation(B(x, y, z)) @ E_(ry, rx, rz) @ M.Diagonal((sx, sz, sy, 1)), verts=bm.verts); return done(bm, g, p, min(bev, min(sx, sy, sz) * .3), seg)
+def c(g, p, a, d, r, r1=None, n=16, bev=.05):
+    a, d = B(*a), B(*d); bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=n, radius1=r, radius2=r if r1 is None else r1, depth=(d - a).length)
+    bmesh.ops.transform(bm, matrix=M.Translation((a + d) / 2) @ rot(d - a), verts=bm.verts); return done(bm, g, p, min(bev, r * .3) if bev else 0, 1, 40)
+def lathe(g, p, a, ax, prof, n=32, flute=None, bev=0, sharp=34, cap=True):
+    """Тело вращения: точка a, направление оси ax, prof = [(вдоль оси, радиус)…]. flute(i, k, r) меняет радиус."""
+    A, X = B(*a), B(*ax).normalized(); q = rot(X); u, w_ = q @ V((1, 0, 0)), q @ V((0, 1, 0)); bm = bmesh.new(); L = []
+    for k, (t, r) in enumerate(prof): L.append([bm.verts.new(A + X * t + (u * math.cos(2 * pi * i / n) + w_ * math.sin(2 * pi * i / n)) * (flute(i, k, r) if flute else r)) for i in range(n)])
+    for s, d in zip(L, L[1:]):
+        for i in range(n): bm.faces.new((s[i], s[(i + 1) % n], d[(i + 1) % n], d[i]))
+    if cap and prof[0][1] > .001: bm.faces.new(L[0])
+    if cap and prof[-1][1] > .001: bm.faces.new(L[-1][::-1])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.0005); return done(bm, g, p, bev, 1, sharp)
+def crv(P_, k=6):
+    P_ = [V(q) for q in P_]; Q = [P_[0] * 2 - P_[1]] + P_ + [P_[-1] * 2 - P_[-2]]; o = []
+    for i in range(1, len(Q) - 2):
+        for j in range(k): t = j / k; a, d, e, f = Q[i - 1:i + 3]; o.append(.5 * ((2 * d) + (e - a) * t + (2 * a - 5 * d + 4 * e - f) * t * t + (3 * d - a - 3 * e + f) * t ** 3))
+    return o + [P_[-1]]
+def w(g, p, pts, r, k=5, n=8):
+    """Труба или трос по точкам. k = 0: прямые колена."""
+    pts = [B(*q) for q in (crv(pts, k) if len(pts) > 2 and k else pts)]; bm = bmesh.new(); L = []; u = None
+    for i, q in enumerate(pts):
+        ax = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        if u is None: u = ax.orthogonal()
+        u = (u - ax * u.dot(ax)).normalized(); w_ = ax.cross(u); L.append([bm.verts.new(q + (u * math.cos(2 * pi * j / n) + w_ * math.sin(2 * pi * j / n)) * r) for j in range(n)])
+    for s, d in zip(L, L[1:]):
+        for i in range(n): bm.faces.new((s[i], s[(i + 1) % n], d[(i + 1) % n], d[i]))
+    bm.faces.new(L[0]); bm.faces.new(L[-1][::-1]); return done(bm, g, p, 0, 1, 50)
+def plate(g, p, pts, th, bev=.1, seg=1):
+    """Лист по углам (как в игре), толщина th наружу по нормали: обход против часовой, если смотреть снаружи."""
+    P_ = [B(*q) for q in pts]; n = sum(((P_[i] - P_[0]).cross(P_[i + 1] - P_[0]) for i in range(1, len(P_) - 1)), V()).normalized(); bm = bmesh.new(); a = [bm.verts.new(q) for q in P_]; d = [bm.verts.new(q + n * th) for q in P_]; k = len(P_)
+    bm.faces.new(a[::-1]); bm.faces.new(d); [bm.faces.new((a[i], a[(i + 1) % k], d[(i + 1) % k], d[i])) for i in range(k)]; return done(bm, g, p, bev, seg)
+def loft(g, p, secs, bev=0.0, seg=1, sharp=24, cap=True):
+    """Сечения вдоль z: [(z, [(x, y)…])…], везде поровну точек."""
+    bm = bmesh.new(); L = [[bm.verts.new(B(x, y, z)) for x, y in s] for z, s in secs]; n = len(L[0])
+    for s, d in zip(L, L[1:]):
+        for i in range(n):
+            try: bm.faces.new((s[i], s[(i + 1) % n], d[(i + 1) % n], d[i]))
+            except ValueError: pass
+    if cap: bm.faces.new(L[0]); bm.faces.new(L[-1][::-1])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.002); bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=.002); return done(bm, g, p, bev, seg, sharp)
+def mir(half): return [(x, y) for x, y in half] + [(-x, y) for x, y in reversed(half) if abs(x) > 1e-6]
+def cut(o, *tools):
+    for t in tools:
+        md = o.modifiers.new("b", "BOOLEAN"); md.operation = "DIFFERENCE"; md.solver = "EXACT"; md.object = t; bpy.context.view_layer.objects.active = o; bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.ops.object.modifier_apply(modifier="b")
+        [L.remove(t) for L in PARTS.values() if t in L]; bpy.data.objects.remove(t)
+    o.data.set_sharp_from_angle(angle=rad(24)); return o
+def bolts(g, a, d, n, r=.16, nr=None, p="paint", h=.12):
+    """Ряд болтов от a до d; nr: куда торчат."""
+    nr = V(nr or (0, 1, 0)).normalized()
+    for i in range(n): t = i / max(1, n - 1); q = V(a) + (V(d) - V(a)) * t; bm = bmesh.new(); A = B(*q); X = B(*nr); bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=r, radius2=r * .85, depth=h); bmesh.ops.transform(bm, matrix=M.Translation(A + X * h / 2) @ rot(X), verts=bm.verts); done(bm, g, p, 0)
+def weld(g, pts, r=.09, p="paint"): return w(g, p, pts, r, 0, 5)
+def handle(g, a, d, out, r=.11, p="paint"):
+    a, d, o = V(a), V(d), V(out); return w(g, p, [tuple(a), tuple(a + o * .85 + (d - a) * .04), tuple(a + o + (d - a) * .14), tuple(d + o - (d - a) * .14), tuple(d + o * .85 - (d - a) * .04), tuple(d)], r, 3, 7)
+def digits(g, p, s, at, size, right, up, th=.03):
+    """Трафаретные цифры на броне: точка, куда вправо и вверх идёт строка."""
+    cu = bpy.data.curves.new("t", "FONT"); cu.body = s; cu.size = size; cu.align_x = "CENTER"; cu.align_y = "CENTER"; cu.resolution_u = 2; cu.offset = size * .02; o = bpy.data.objects.new("t", cu); sc.collection.objects.link(o)
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); X, Y = B(*right).normalized(), B(*up).normalized(); Z = X.cross(Y); m = M((X, Y, Z)).transposed().to_4x4(); me.transform(M.Translation(B(*at) + Z * th) @ m); me.materials.clear(); me.materials.append(mat(p)); q = bpy.data.objects.new(g, me); sc.collection.objects.link(q); PARTS.setdefault(g, []).append(q); return q
+# ---------- краска узлами ----------
+NET = {}
+def lin(q): return [(x / 255) ** 2.2 for x in q] + [1]
+def shade():
+    for n, m in MATS.items():
+        col, rg, me, ws, gr, _ = PAL[n]; t = m.node_tree; N, L = t.nodes, t.links; N.clear(); out = N.new("ShaderNodeOutputMaterial"); out.name = "OUT"; pr = N.new("ShaderNodeBsdfPrincipled"); pr.name = "PR"; img = N.new("ShaderNodeTexImage"); img.name = "IMG"; L.new(pr.outputs[0], out.inputs[0])
+        def nd(k, **kw):
+            q = N.new("ShaderNode" + k)
+            for a, v in kw.items(): setattr(q, a, v)
+            return q
+        def ma(op, a, d=0.0, cl=False):
+            q = nd("Math", operation=op, use_clamp=cl); [setattr(q.inputs[i], "default_value", v) if isinstance(v, (int, float)) else L.new(v, q.inputs[i]) for i, v in enumerate((a, d))]; return q.outputs[0]
+        def mx(f, a, d, bt="MIX"):
+            q = nd("Mix", data_type="RGBA", blend_type=bt)
+            for i, v in ((0, f), (6, a), (7, d)): setattr(q.inputs[i], "default_value", v) if isinstance(v, (int, float, list)) else L.new(v, q.inputs[i])
+            return q.outputs[2]
+        def st(x, a, d): q = nd("MapRange", interpolation_type="SMOOTHSTEP"); L.new(x, q.inputs[0]); q.inputs[1].default_value, q.inputs[2].default_value = a, d; return q.outputs[0]
+        tc = nd("TexCoord").outputs["Object"]
+        def ns(s, det=5, k=(1, 1, 1), off=0, ro=.5): mp = nd("Mapping"); mp.inputs["Scale"].default_value = k; mp.inputs["Location"].default_value = (off * 7.3, off * 3.1, off * 5.7); L.new(tc, mp.inputs[0]); q = nd("TexNoise"); q.inputs["Scale"].default_value = s; q.inputs["Detail"].default_value = det; q.inputs["Roughness"].default_value = ro; L.new(mp.outputs[0], q.inputs["Vector"]); return q.outputs["Fac"]
+        geo = nd("NewGeometry"); sp = nd("SeparateXYZ"); L.new(tc, sp.inputs[0]); H = sp.outputs[2]; sn = nd("SeparateXYZ"); L.new(geo.outputs["Normal"], sn.inputs[0]); up = sn.outputs[2]
+        big, fine, dot = ns(.18), ns(1.7, 6), ns(9, 2)
+        if n in ("paint", "era"):
+            c1, c2, c3 = [lin(q) for q in CAMO["c"]]; s = 1 / CAMO["size"]; e = ma("MULTIPLY", ma("SUBTRACT", fine, .5), .035); n1 = ma("ADD", ns(s, 1.2, (1, 1, .8), CAMO["seed"], .35), e); n2 = ma("ADD", ns(s * .9, 1.2, (1, 1, .8), CAMO["seed"] + 4, .35), e); a0, a1 = CAMO["t"]; k0 = mx(st(n1, a1 - .006, a1 + .006), c1, c2); k0 = mx(st(n2, a1 - .012, a1), k0, c3) if len(CAMO["c"]) > 2 else k0
+        else: k0 = lin(col); q = nd("RGB"); q.outputs[0].default_value = k0; k0 = q.outputs[0]
+        base = k0; k = mx(ma("ADD", ma("MULTIPLY", big, .55), ma("MULTIPLY", fine, .45)), [.70, .70, .69, 1], [1.28, 1.28, 1.26, 1]); c0 = mx(1.0, k0, k, "MULTIPLY"); c0 = mx(ma("MULTIPLY", st(up, .55, .95), .16 if n not in ("glass", "lens", "hole") else 0), c0, lin((196, 188, 160)))        # выгорела сверху
+        bv = nd("Bevel", samples=4); bv.inputs["Radius"].default_value = .14; dt = nd("VectorMath", operation="DOT_PRODUCT"); L.new(geo.outputs["Normal"], dt.inputs[0]); L.new(bv.outputs[0], dt.inputs[1]); ed = ma("MULTIPLY", ma("MULTIPLY", ma("SUBTRACT", 1, dt.outputs["Value"]), 7, True), ma("MULTIPLY", ma("SUBTRACT", fine, .36), 4.5, True), True)
+        ao = nd("AmbientOcclusion", samples=10); ao.inputs["Distance"].default_value = 3.2; occ = ma("SUBTRACT", 1, ao.outputs["AO"])
+        if gr > 0:                              # подтёки вниз по бортам, грязь в углах, пыль снизу
+            drip = st(ns(.55, 5, (1, 1, .09), 2), .56, .74); c0 = mx(ma("MULTIPLY", ma("MULTIPLY", drip, ma("SUBTRACT", 1, st(up, .3, .8))), .42 * gr), c0, lin((44, 38, 30))); c0 = mx(ma("MULTIPLY", st(occ, .15, .85), .6 * gr), c0, lin((52, 44, 34)))
+            hd = ma("SUBTRACT", 1, st(ma("ADD", H, ma("MULTIPLY", ma("SUBTRACT", big, .5), 9)), CAMO["mud"] * .35, CAMO["mud"] * 1.7)); c0 = mx(ma("MULTIPLY", hd, ma("ADD", .42 * gr, ma("MULTIPLY", fine, .4 * gr)), True), c0, lin(CAMO["dust"])); c0 = mx(ma("MULTIPLY", ma("MULTIPLY", st(ns(3.4, 7, off=5), .6, .72), hd), gr), c0, lin((84, 68, 50)))
+        if ws > 0:
+            wc = (168, 164, 156) if me > .3 else (58, 54, 50) if n in ("paint", "pdark", "era", "plain", "sand") else (96, 94, 90); c0 = mx(ma("MULTIPLY", ed, ws * .85), c0, lin(wc)); ch = ma("MULTIPLY", st(ns(4.6, 8, off=9), .69, .72), st(ns(.5, 2, off=3), .5, .62)); c0 = mx(ma("MULTIPLY", ch, ws * .9), c0, lin((62, 48, 40)))
+        c0 = mx(1.0, c0, mx(st(occ, 0, 1), [1, 1, 1, 1], [.34, .34, .36, 1]), "MULTIPLY")
+        rgh = ma("ADD", ma("ADD", rg, ma("MULTIPLY", ma("SUBTRACT", fine, .5), .3)), ma("MULTIPLY", ed, -.18 * ws), True)
+        hg = ma("ADD", ma("MULTIPLY", dot, .3 if n not in ("glass", "lens") else 0), ma("MULTIPLY", big, .8 if n in ("paint", "era", "canv") else 0)); bp = nd("Bump"); bp.inputs["Strength"].default_value = .22; bp.inputs["Distance"].default_value = .12; L.new(hg, bp.inputs["Height"]); L.new(bv.outputs[0], bp.inputs["Normal"]); L.new(bp.outputs[0], pr.inputs["Normal"])
+        L.new(c0, pr.inputs["Base Color"]); L.new(rgh, pr.inputs["Roughness"]); pr.inputs["Metallic"].default_value = me; pr.inputs["Specular IOR Level"].default_value = .35
+        for nm, s in (("COL", c0), ("RGH", rgh), ("BASE", base)): e = nd("Emission"); e.name = nm; L.new(s, e.inputs[0])
+def link(node):
+    for m in MATS.values(): N = m.node_tree.nodes; m.node_tree.links.new(N[node].outputs[0], N["OUT"].inputs[0])
+def gpu(sp=48):
+    sc.render.engine = "CYCLES"; sc.cycles.samples = sp; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 5; sc.render.threads_mode = "FIXED"; sc.render.threads = 5; sc.view_settings.view_transform = "Standard"
+    try: pf = bpy.context.preferences.addons["cycles"].preferences; pf.compute_device_type = "OPTIX"; pf.get_devices(); [setattr(d, "use", d.type == "OPTIX") for d in pf.devices]; sc.cycles.device = "GPU"
+    except Exception as e: print("без видеокарты", e)
+# ---------- склейка, чистка, куски ----------
+def join():
+    O = {}
+    for g, L in PARTS.items():
+        if not L: continue
+        bpy.ops.object.select_all(action="DESELECT"); [o.select_set(True) for o in L]; bpy.context.view_layer.objects.active = L[0]
+        if len(L) > 1: bpy.ops.object.join()
+        o = bpy.context.view_layer.objects.active; o.name = o.data.name = g; O[g] = o
+    return O
+def dirs(n=22):
+    g = pi * (3 - 5 ** .5); return [V((math.cos(g * i) * (1 - y * y) ** .5, y, math.sin(g * i) * (1 - y * y) ** .5)) for i in range(n) for y in (1 - 2 * (i + .5) / n,)]
+def hidden(O, also=()):
+    """Убрать грани, которых снаружи не видно: лучи из них никуда не вылетают."""
+    dg = bpy.context.evaluated_depsgraph_get(); D = dirs()
+    for g, o in O.items():
+        bm = bmesh.new(); bm.from_mesh(o.data); T = BVHTree.FromBMesh(bm); dead = []
+        for f in bm.faces:
+            p = f.calc_center_median() + f.normal * .02; pts = [p]
+            if f.calc_area() > 4: pts += [p.lerp(v.co + f.normal * .02, .8) for v in f.verts]
+            ok = False
+            for q in pts:
+                for d in D:
+                    if d.dot(f.normal) > .08 and T.ray_cast(q, d, 400)[0] is None: ok = True; break
+                if ok: break
+            if not ok: dead.append(f)
+        n = len(bm.faces); bmesh.ops.delete(bm, geom=dead, context="FACES"); bm.to_mesh(o.data); bm.free(); print("  видно", g, len(o.data.polygons), "из", n)
+def slice_(o, planes):
+    """Разрезать по плоскостям (ось, место), чтобы куски отделялись ровно."""
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    for ax, v in planes: co = [0, 0, 0]; co[ax] = v; no = [0, 0, 0]; no[ax] = 1; bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=B(*co), plane_no=B(*no), dist=.004)
+    bm.to_mesh(o.data); bm.free()
+def tris(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
+def studio(k=1.0):
+    sc.world = sc.world or bpy.data.worlds.new("w"); sc.world.use_nodes = True; bg = sc.world.node_tree.nodes["Background"]; bg.inputs[0].default_value = (.60, .68, .80, 1); bg.inputs[1].default_value = .75
+    for e, en, an, cl in (((50, 0, -40), 3.6 * k, 2, (1, .95, .86)), ((62, 0, 130), 1.1 * k, 20, (.8, .88, 1))): l = bpy.data.lights.new("s", "SUN"); l.energy = en; l.angle = rad(an); l.color = cl; q = bpy.data.objects.new("s", l); q.rotation_euler = [rad(x) for x in e]; sc.collection.objects.link(q)
+def floor(): bpy.ops.mesh.primitive_plane_add(size=900); o = bpy.context.object; m = bpy.data.materials.new("fl"); m.use_nodes = True; m.node_tree.nodes["Principled BSDF"].inputs[0].default_value = (.30, .29, .27, 1); m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = .9; o.data.materials.append(m); return o
+def snap(name, eye, to, w_=1500, h=760, lens=60, ortho=None):
+    cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.clip_end = 3000; cam.data.lens = lens
+    if ortho: cam.data.type = "ORTHO"; cam.data.ortho_scale = ortho
+    cam.location = B(*eye); cam.rotation_euler = (B(*to) - B(*eye)).to_track_quat("-Z", "Y").to_euler(); sc.render.resolution_x, sc.render.resolution_y = w_, h; sc.render.image_settings.file_format = "JPEG"; sc.render.image_settings.quality = 92; sc.render.filepath = OUT + "/%s.jpg" % name; bpy.ops.render.render(write_still=True)

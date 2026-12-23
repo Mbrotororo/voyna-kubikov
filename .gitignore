@@ -47,3 +47,4 @@ art/base/bg/*
 !art/base/bg/ids.json
 tools/studio/_*.luau
 tools/studio/_*.jpg
+art/machines/
