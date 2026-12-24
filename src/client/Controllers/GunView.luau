@@ -176,7 +176,7 @@ function View.step(dt, C, o)
 	if g and act then
 		if act.kind == "reload" then local mg = View.parts.mag P = Anim.reload[g.style] and Anim.reload[g.style](act.k, g, mg and mg.at.Position or g.grip, act.empty)
 		elseif act.kind == "throw" then P = Anim.throw(act.k, g, act.next)
-		elseif act.kind == "hammer" or act.kind == "wrench" or act.kind == "mine" or act.kind == "medkit" then P = Anim[act.kind](act.k, g, act.var) end
+		elseif act.kind == "hammer" or act.kind == "wrench" or act.kind == "m9knife" or act.kind == "mpl50" or act.kind == "mine" or act.kind == "medkit" then P = Anim[act.kind](act.k, g, act.var) end
 	end
 	P = P or {}
 	local a = st.a * st.a * (3 - 2 * st.a)
@@ -214,6 +214,8 @@ function View.step(dt, C, o)
 	local fa = st.cyc
 	if g.style == "pump" then
 		if fa < 0.7 and not act then slide = K(fa, { 0.16, 0, 0.3, 1, 0.36, 1, 0.5, 0 }) end
+	elseif g.knob then
+		if not act then slide, P.lift, P.right = Anim.cycle(fa, g, 1.15) end
 	elseif g.slide and g.rpm then
 		local T = math.min(60 / g.rpm * 0.85, 0.12)
 		if fa < T then slide = math.max(slide, math.sin(fa / T * math.pi)) end
@@ -221,7 +223,7 @@ function View.step(dt, C, o)
 	end
 	for name, q in View.parts do
 		local cf = q.at
-		if name == g.slide then cf = CFrame.new(0, 0, slide * g.back) * cf
+		if name == g.slide then cf = CFrame.new(0, 0, slide * g.back) * CFrame.Angles(0, 0, rad(62 * (P.lift or 0))) * cf
 		elseif name == "mag" then if P.noMag then cf = nil elseif P.mag then cf = P.mag * cf end
 		elseif name == "trigger" then local z = q.p.Size.Y / 2 if fa < 0.1 or o.down then cf = cf * CFrame.new(0, z, 0) * A(14, 0, 0) * CFrame.new(0, -z, 0) end
 		elseif name == "hammer" and g.kind == "gun" then cf = cf * A(fa < 0.05 and 40 or 0, 0, 0)
@@ -243,6 +245,7 @@ function View.step(dt, C, o)
 	elseif P.left and P.left ~= g.fore then Lax = up end
 	if g.style == "pump" and Lp == g.fore then Lc = G * (g.fore + V(0, 0, slide * g.back)) end
 	if P.gun and not P.left and g.fore then Lc = G * g.fore end
+	if g.kind == "gun" and g.slot ~= 2 and Lp == g.fore and not g.scope then Lc -= G.UpVector * 0.1 * st.a end -- целимся по мушке: ладонь ниже, не лезет в прорезь
 	if g.kind == "melee" and g.fore then
 		local h = (g.grip - g.fore) h = G:VectorToWorldSpace(h).Unit
 		Rax, Lax = h, h Lc = G * g.fore

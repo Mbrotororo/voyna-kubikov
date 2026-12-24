@@ -9,6 +9,7 @@ local View = require(script.Parent.MachineView)
 local Fx = require(script.Parent.GunFx)
 local Snd = require(script.Parent.GunSound)
 local MFx = require(script.Parent.MachineFx)
+local Tracks = require(script.Parent.MachineTracks)
 local A = require(script.Parent.MachineAirFx)
 -- mine: машину веду я (место считает MachineDrive), own: я внутри, hold: чем кручу (main или mg), ownGun: мои стволы
 local MW = { order = 52, All = {}, mine = nil, own = nil, hold = nil, ownGun = {}, onEvent = nil }
@@ -125,6 +126,7 @@ function MW.track(m, left, gone)
 		for _, p in m.off[key] or {} do p.Transparency = 0 p.CastShadow = true end
 		m.off[key] = nil
 	end
+	if m.spec.art and m.c.kind == "tank" then Tracks.cut(v, key, gone == true) end
 end
 
 -- углы башни и пулемёта подтягиваются к серверным, кроме тех, что крутит сам игрок (MW.hold)
@@ -148,7 +150,6 @@ function E.mark(id, part, lp, ld, deep, r, seed)
 	if not b then return end
 	local pos, dir = b * lp, b:VectorToWorldSpace(ld)
 	if seed == 0 then Fx.armor(pos, -dir, dir, r > 0.3) end
-	if seed == 0 and r < 0.3 then return end -- пуля не пробила: только искры
 	local n = View.hit(m.view, part, pos - dir * 0.3, dir, deep, r, seed)
 	if n > 0 then MFx.chips(pos, -dir, math.min(n, 26), m.c) table.insert(m.marks, { part, lp }) end -- пробоина: её видно и на схеме
 	if r > 0.6 then MFx.smokeHole(m, part, lp) end
@@ -157,7 +158,7 @@ function E.era(id, part, lp, ld, seed)
 	local m = All[id] if not m then return end
 	local b = Mech.bases(m.spec, MW.pose(m))[part]
 	local pos, dir = b * lp, b:VectorToWorldSpace(ld)
-	View.hit(m.view, part, pos, dir, 0.3, 1.0, seed)
+	View.hit(m.view, part, pos, dir, 0.3, 0.5, 0) -- блок защиты сработал: на его месте выжженное пятно
 	Fx.boom(pos - dir * 0.6, 2) MFx.chips(pos, -dir, 22, m.c)
 end
 function E.rico(pos, out, kind)
@@ -195,7 +196,7 @@ function E.bare(id, seed)
 				if All[id] ~= m or m.lost then return end
 				local cf = Mech.bases(m.spec, MW.pose(m))[pt.name]
 				local pos, dir = cf * ((p + pt.at - pt.pivot) * m.spec.cell), cf:VectorToWorldSpace(d)
-				View.hit(m.view, pt.name, pos, dir, 0.3, 1, sd)
+				View.hit(m.view, pt.name, pos, dir, 0.3, 1, sd, true)
 				Fx.boom(pos - dir * 0.6, 1.6) MFx.chips(pos, -dir, 12, m.c)
 			end)
 		end
@@ -291,7 +292,7 @@ function MW.shot(m, g, s, from, dir, seed, seq, onHit, vel, tg, far) -- far: н�
 	if heavy or tow then MW.Seeds[seed] = b end
 	Fx.shot(b)
 	Snd.gun(m, w, mz.Position, m == MW.mine, (tow or w.salvo) and "big")
-	if tow then Fx.backblast(mz, 7) elseif w.salvo then if seed % 3 == 0 and (cam.CFrame.Position - from).Magnitude < 2600 then Fx.backblast(CFrame.lookAt(from, from + dir), 9) end else MFx.blast(mz, heavy and 1 or w.big and 0.32 or 0.15, heavy and Ground.height(mz.X, mz.Z)) end
+	if tow then Fx.backblast(mz, 7) elseif not w.salvo then MFx.blast(mz, heavy and 1 or w.big and 0.32 or 0.15, heavy and Ground.height(mz.X, mz.Z)) end
 	if m.c.air then return b end
 	if w.big and seed % 2 == 0 then Fx.shell("rifle", 2, mz * CFrame.new(0.5, 0, 9), mz.RightVector * 9 + V(0, 5, 0)) end
 	return b
@@ -334,13 +335,14 @@ function MW.start()
 		local k = 1 - math.exp(-11 * dt)
 		turnN += 1
 		local eye = cam.CFrame.Position
+		Tracks.pick(All, MW.mine, eye, math.tan(math.rad(cam.FieldOfView / 2)) / 0.7, dt)
 		for _, m in All do
 			local v = m.v or 0
 			if m.c.air then A.step(m, dt)
 			elseif m.spec.art and math.abs(v) > 0.3 and not m.lost then -- катки крутятся; гусеница с одной стороны стоит, если сбита
 				local w = m.lastYaw and ((select(2, m.cf:ToOrientation()) - m.lastYaw + math.pi) % (2 * math.pi) - math.pi) / dt or 0
 				m.wy = (m.wy or 0) + (math.clamp(w, -2, 2) - (m.wy or 0)) * math.min(dt * 6, 1)
-				for i, s in { -1, 1 } do m.view.roll[i] += (v - s * -m.wy * 4.6) * dt end
+				for i, s in { -1, 1 } do m.view.roll[i] += Tracks.slow(m.view, (v - s * -m.wy * 4.6) * dt) end
 				if m.c.kind ~= "tank" then m.view.steer = math.clamp(m.wy * 22 / math.max(math.abs(v), 8) * math.sign(v), -0.5, 0.5) end
 				m.dirty = true
 			end

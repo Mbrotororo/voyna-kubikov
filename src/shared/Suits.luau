@@ -55,10 +55,17 @@ function S.read(key: any): (any, any)
 	return s, s.kinds[1]
 end
 function S.key(key: any): string local s, k = S.read(key) return s.id .. ":" .. k.id end
+-- обычная кожа остаётся как есть, зелёных, синих и серых бойцов нет
+function S.skin(c: Color3): Color3
+	local h, sat, v = c:ToHSV()
+	if h > 0.13 and h < 0.97 or sat < 0.08 or sat > 0.8 or v < 0.16 then return Color3.fromRGB(236, 180, 142) end
+	return c
+end
 -- из облика игрока берём только лицо и цвет кожи: блочное тело под форму, без аксессуаров и одежды
 function S.bare(d: HumanoidDescription): HumanoidDescription
 	local q = Instance.new("HumanoidDescription")
-	for _, k in { "Face", "HeadColor", "TorsoColor", "LeftArmColor", "RightArmColor", "LeftLegColor", "RightLegColor" } do (q :: any)[k] = (d :: any)[k] end
+	q.Face = d.Face
+	for _, k in { "HeadColor", "TorsoColor", "LeftArmColor", "RightArmColor", "LeftLegColor", "RightLegColor" } do (q :: any)[k] = S.skin((d :: any)[k]) end
 	return q
 end
 return S

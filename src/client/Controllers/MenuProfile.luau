@@ -54,7 +54,7 @@ end
 
 function Prof.build(gui)
 	-- карьера
-	local a = Ui.dock(gui, 0, 0.5, 240, -8, 340, 474) Ui.plate(a, "card", 0, 0, 340, 474)
+	local a = Ui.hang(gui, 0, 0.5, 240, -8, 340, 474) Ui.plate(a, "card", 0, 0, 340, 474)
 	local x0, w0 = 47, 246
 	local face = Ui.new("ImageLabel", a, { Position = UDim2.fromOffset(x0, 54), Size = UDim2.fromOffset(74, 74), BackgroundColor3 = Color3.fromRGB(112, 118, 106), BorderSizePixel = 0, Image = "rbxthumb://type=AvatarHeadShot&id=" .. me.UserId .. "&w=150&h=150", ZIndex = 2 })
 	Ui.new("UIStroke", face, { Thickness = 2, Color = C.ink })
@@ -75,7 +75,7 @@ function Prof.build(gui)
 		if i < 5 then Ui.box(a, x, y + 70, 116, 1, { BackgroundColor3 = C.bone, BackgroundTransparency = 0.75, ZIndex = 2 }) end
 	end
 	-- рекорды и оружие
-	local b = Ui.dock(gui, 1, 0.5, -14, -8, 372, 474) Ui.plate(b, "card", 0, 0, 372, 474)
+	local b = Ui.hang(gui, 1, 0.5, -14, -8, 372, 474) Ui.plate(b, "card", 0, 0, 372, 474)
 	local x1, w1 = 52, 268
 	local rec, all = Ui.box(b, 0, 0, 372, 474), Ui.box(b, 0, 0, 372, 474, { Visible = false })
 	local pic = function(f, id, x, y, w, h) return Ui.img(f, id, x, y, w, h, { ZIndex = 2 }) end

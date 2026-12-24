@@ -14,6 +14,15 @@ local WAY: { [string]: { pull: number, wave: number, len: number, first: number,
 	shotgun = { pull = 0.5, wave = 0.5, len = 5, first = 1, hold = 1, back = 0.75 },
 	pm = { pull = -0.5, wave = 0.8, len = 7, first = 1, hold = 0.95, back = 0.7 },
 	m9 = { pull = 0.4, wave = 0.8, len = 7, first = 1, hold = 0.95, back = 0.72 },
+	scar = { pull = -0.7, wave = 1.2, len = 10, first = 1.55, hold = 0.7, back = 0.45 }, -- тяжёлый патрон: каждый выстрел чувствуется
+	famas = { pull = 0.6, wave = 1.6, len = 9, first = 1.05, hold = 0.78, back = 0.5 }, -- самый быстрый, быстро гуляет
+	m16 = { pull = 0.2, wave = 0.8, len = 13, first = 1.2, hold = 0.66, back = 0.58 },
+	mp7 = { pull = 0.3, wave = 0.8, len = 12, first = 1, hold = 0.72, back = 0.62 }, p90 = { pull = -0.2, wave = 1, len = 16, first = 1, hold = 0.7, back = 0.6 },
+	uzi = { pull = 0.6, wave = 1.2, len = 12, first = 1.1, hold = 0.75, back = 0.55 }, ppsh = { pull = -0.7, wave = 1.7, len = 14, first = 1.05, hold = 0.72, back = 0.5 },
+	pkp = { pull = 0.6, wave = 1.2, len = 21, first = 1.3, hold = 0.5, back = 0.38 }, rpk74 = { pull = -0.6, wave = 1.2, len = 18, first = 1.25, hold = 0.56, back = 0.45 },
+	awm = { pull = 0.6, wave = 0.5, len = 5, first = 1, hold = 1, back = 0.74 }, mosin = { pull = -0.7, wave = 0.5, len = 5, first = 1, hold = 1, back = 0.7 },
+	obrez = { pull = -0.6, wave = 0.4, len = 4, first = 1, hold = 1, back = 0.7 }, flame = { pull = 0, wave = 0.5, len = 20, first = 1, hold = 0.8, back = 0.8 },
+	glock = { pull = -0.3, wave = 0.8, len = 7, first = 1, hold = 0.95, back = 0.74 }, deagle = { pull = 0.6, wave = 0.7, len = 5, first = 1, hold = 1, back = 0.66 },
 }
 local ANY = { pull = 0, wave = 0.6, len = 9, first = 1, hold = 0.9, back = 0.7 }
 

@@ -73,6 +73,7 @@ function Gun.man(m: Model, limb: string, dmg: number, pen: number, by: Model?, p
 	local d = pen >= 900 and dmg or limb == "head" and (dmg >= 80 and 100 or math.clamp(dmg * 2, 40, 70)) or dmg * (Guns.LimbK[limb] or 1)
 	if pen == 6 then d = dmg end -- молот: всегда 25
 	Score.mark(m, by, with or tool(by), limb == "head")
+	Health.way[m] = { dir, pen >= 900 and dir ~= nil }
 	local n, dead = Health.hurt(m, limb, d, by and by.Name)
 	if pen == 6 and math.random() < 0.5 then -- молот отрывает или плющит
 		if limb == "body" then limb = ({ "larm", "rarm", "lleg", "rleg" })[math.random(1, 4)] end
@@ -149,6 +150,33 @@ local function wall(pos: Vector3, dmg: number)
 end
 Gun.wall = wall
 
+-- огнемёт: где упала смесь, там ещё пять секунд горит. Огонь портит стены и жжёт всех, кто в нём стоит
+local lit: { { pos: Vector3, t: number, m: Model } } = {}
+local function burn(m: Model, s: any, pos: Vector3)
+	local t = os.clock()
+	if t < (s.lit or 0) then return end
+	s.lit = t + 0.3
+	World.blast(pos, 1.1, true)
+	for _, q in lit do if (q.pos - pos).Magnitude < 2.6 then q.t = t + 5 q.m = m return end end
+	table.insert(lit, { pos = pos, t = t + 5, m = m })
+	if #lit > 60 then table.remove(lit, 1) end
+	if #lit > 1 then return end
+	task.spawn(function()
+		while #lit > 0 do
+			task.wait(0.5)
+			local now = os.clock()
+			for i = #lit, 1, -1 do if lit[i].t < now then table.remove(lit, i) end end
+			for _, z in CS:GetTagged("Man") do
+				local h = root(z)
+				if h then for _, q in lit do
+					local d = h.Position - q.pos
+					if d.X * d.X + d.Z * d.Z < 9 and math.abs(d.Y) < 5 then Gun.man(z, "none", 5, 999, q.m, nil, nil, nil, "flame") break end
+				end end
+			end
+		end
+	end)
+end
+
 -- выстрел: from откуда, dir куда, seed разброс дроби
 function Gun.shoot(m: Model, id: string, seq: number, from: Vector3, dir: Vector3, seed: number, tg: number?): boolean
 	local s, g = S[m], def(m, id)
@@ -214,6 +242,7 @@ function Gun.start()
 			if not (to and (to.cf.Position - pos).Magnitude < 110) and d.Magnitude > 30 and d.Unit:Dot(q.dir) < 0.4 then return end
 		end
 		local mc = num(mid) and Gun.machine and Gun.machine.All[mid]
+		if mc and g.style == "flame" then burn(m, s, pos) return end -- броню огнём не взять
 		if mc and vec(cell) and type(part) == "string" and (mc.cf.Position - pos).Magnitude < (mc.c.air and 130 or 40) then
 			local far, was = d.Magnitude, mc.dead
 			local res, info = Gun.machine.strike(mc, part, Vector3.new(cell.X // 1, cell.Y // 1, cell.Z // 1), far > 5 and d.Unit or q.dir, { kind = g.kind == "launch" and "heat" or "mg", pen = g.pen, far = g.kind == "launch" and 1 or 0.5, v = g.speed / Guns.M, dmg = g.kind == "launch" and g.dmg * 0.7 or g.dmg, r = 0 }, far, m)
@@ -224,6 +253,7 @@ function Gun.start()
 			return
 		end
 		if g.kind == "launch" then Gun.boom(pos, g.r, g.dmg, true, m, nil, g.id) return end
+		if g.style == "flame" then burn(m, s, pos) if not man then return end end
 		if typeof(man) == "Instance" and man:IsA("Model") and CS:HasTag(man, "Man") and type(part) == "string" and Guns.Limb[part] and man ~= m then
 			local p = man:FindFirstChild(part)
 			if p and p:IsA("BasePart") and (p.Position - pos).Magnitude < 9 then

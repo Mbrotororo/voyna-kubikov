@@ -251,7 +251,7 @@ local function pose(o, dt, near)
 	end
 	-- оружие в кисти
 	local rel = handCf:Inverse() * G
-	local slide = g.rpm and o.cyc < 0.1 and g.style ~= "pump" and math.sin(o.cyc / 0.1 * math.pi) or 0
+	local slide = g.rpm and o.cyc < 0.1 and g.style ~= "pump" and not g.knob and math.sin(o.cyc / 0.1 * math.pi) or 0
 	for n, q in o.off do
 		local cf = q.at
 		if n == g.slide then cf = CFrame.new(0, 0, slide * g.back) * cf elseif n == "mag" and po then if po.noMag then cf = CFrame.new(0, -400, 0) elseif po.mag then cf = po.mag * cf end end

@@ -27,7 +27,15 @@
  "scar": "rbxassetid://119945830463775",
  "streak": "rbxassetid://139442612551937",
  "glint": "rbxassetid://121366737259853",
- "trail": "rbxassetid://107602327632523",
  "boom1": "rbxassetid://89005865066033",
- "boom2": "rbxassetid://120735075808347"
+ "boom2": "rbxassetid://120735075808347",
+ "trail": "rbxassetid://78280798917928",
+ "h_auto1": "rbxassetid://121780898174538",
+ "h_gun2": "rbxassetid://118773553306076",
+ "h_ap1": "rbxassetid://128515008959700",
+ "h_auto2": "rbxassetid://125733021715881",
+ "h_hot": "rbxassetid://102088229842947",
+ "h_ap2": "rbxassetid://107405845630446",
+ "h_gun1": "rbxassetid://131884790057288",
+ "h_no": "rbxassetid://103703449944543"
 }

@@ -90,6 +90,7 @@ end
 -- купить за жетоны
 local function buy(p: Player, d: any, id: any): string
 	local g = type(id) == "string" and Goods.By[id]
+	if g and g.kind == "gun" and not RS.GunArt:FindFirstChild(g.id) then g = nil end -- модели ещё нет: не продаём
 	if not g or g.price <= 0 then return "no" end
 	if g.kind ~= "supply" and Shop.owns(p, id) then return "own" end
 	if Goods.rank(d.xp) < g.rank then return "rank" end

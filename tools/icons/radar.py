@@ -1,7 +1,7 @@
 """Круглый радар справа вверху -> art/icons/hud/d_*.png и src/shared/HudMarks.luau: python tools/icons/radar.py [просмотр.png]
 d_face: тёмный экран с кольцами дальности, d_view: куда смотрит игрок, d_rose: шкала сторон света (крутится), d_beam: бегущий луч со следом,
 d_case: металлический корпус и стекло (сверху), d_marks: лист силуэтов техники сверху, белый, цвет даёт игра."""
-import glob, json, math, os, sys
+import glob, json, math, os, re, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); D = R + "/art/icons/hud/"
@@ -86,10 +86,11 @@ c0, a0 = over(col, al, gc, ga)
 drop = blur(al, 1.4) * .5; c0, a0 = over(c0, a0, flat((0, 0, 0)), np.where(RR < 97, 0, drop)); case = out("d_case", c0, a0)
 # ---------- силуэты ----------
 CELL, COLS = 96, 8; names = sorted(os.path.basename(p)[2:-4] for p in glob.glob(D + "h_*.png")); mods = json.load(open(R + "/tools/icons/mods.json")); TZ = {k: v["tz"] for k, v in mods.items()} # где башня вдоль корпуса, стады
+WIDE = {a: float(b) for a, b in re.findall(r"(\w+) = ([\d.]+)", re.search(r"local WIDE = \{(.*?)\}", open(R + "/src/client/Controllers/MachineHud.luau", encoding="utf-8").read()).group(1))}  # длинные машины сняты мельче
 def sil(n):
     h = Image.open(D + "h_%s.png" % n).convert("RGBA"); S = 900; cv = Image.new("RGBA", (S, S), (0, 0, 0, 0)); cv.alpha_composite(h, ((S - h.width) // 2, (S - h.height) // 2)); real = 512
     if os.path.exists(D + "t_%s.png" % n):
-        t = Image.open(D + "t_%s.png" % n).convert("RGBA"); k = 42 / 34; t = t.resize((round(t.width * k), round(t.height * k)), Image.LANCZOS); fat = Image.new("RGBA", t.size, (150, 152, 156, 255)); fat.putalpha(t.getchannel("A").filter(ImageFilter.MaxFilter(19))); fat.alpha_composite(t); t = fat; dk = Image.new("RGBA", cv.size, (0, 0, 0, 0)); p = ((S - t.width) // 2, (S - t.height) // 2 + round(TZ.get(n, 0) * 512 / 34)); dk.paste((0, 0, 0, 150), p, t.getchannel("A").filter(ImageFilter.MaxFilter(17))); dk.putalpha(Image.fromarray(np.minimum(np.asarray(dk.getchannel("A")), np.asarray(cv.getchannel("A"))))); cv.alpha_composite(dk); cv.alpha_composite(t, p)
+        t = Image.open(D + "t_%s.png" % n).convert("RGBA"); k = 42 / 34; t = t.resize((round(t.width * k), round(t.height * k)), Image.LANCZOS); fat = Image.new("RGBA", t.size, (150, 152, 156, 255)); fat.putalpha(t.getchannel("A").filter(ImageFilter.MaxFilter(19))); fat.alpha_composite(t); t = fat; dk = Image.new("RGBA", cv.size, (0, 0, 0, 0)); p = ((S - t.width) // 2, (S - t.height) // 2 + round(TZ.get(n, 0) * 512 / 34 / WIDE.get(n, 1))); dk.paste((0, 0, 0, 150), p, t.getchannel("A").filter(ImageFilter.MaxFilter(17))); dk.putalpha(Image.fromarray(np.minimum(np.asarray(dk.getchannel("A")), np.asarray(cv.getchannel("A"))))); cv.alpha_composite(dk); cv.alpha_composite(t, p)
     b = cv.getchannel("A").point(lambda v: 255 if v > 60 else 0).getbbox(); cv = cv.crop(b); air = not os.path.exists(D + "t_%s.png" % n); z = 78 if air else 74; s = z / max(cv.size)
     a = cv.getchannel("A").filter(ImageFilter.MaxFilter(9 if air else 5)); q = np.asarray(cv).astype(float); g = q[..., :3].mean(2); m = np.asarray(a) > 60; lum = np.clip(.88 + (g - np.median(g[m])) / 255 * 1.1, .55, 1) if not air else np.clip(.95 + (g - np.median(g[m])) / 255 * .5, .7, 1)
     size = (max(1, round(cv.width * s)), max(1, round(cv.height * s))); return Image.fromarray((lum * 255).astype("uint8")).resize(size, Image.LANCZOS), a.resize(size, Image.LANCZOS)

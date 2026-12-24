@@ -24,6 +24,12 @@ Air.Hang = {
 	b8 = pod("С-8", 20, 260, 90, 3.6), b13 = pod("С-13", 5, 300, 150, 5.5), ub32 = pod("С-5", 32, 150, 60, 2.6), hydra = pod("Гидра 70", 19, 220, 90, 3.4),
 } :: { [string]: any }
 Air.Hang.hellfire.n = 4 Air.Hang.ataka.n = 4
+-- оружие, вылепленное прямо на машине: like говорит, чьей моделью оно летит и чья у него иконка
+for k, q in {
+	vihr = { agm("Вихрь", "beam", 260, 950, 165, 5, 2000), "ataka" }, malyutka = { agm("Малютка", "beam", 130, 460, 120, 4.5, 1500), "ataka" },
+	umtas = { agm("УМТАС", "rad", 225, 900, 170, 5, 2000), "hellfire" }, hj10 = { agm("HJ-10", "rad", 235, 950, 170, 5, 2000), "hellfire" },
+	p90 = { pod("Ракеты 90 мм", 7, 260, 90, 3.6), "hydra" }, m129 = { pod("Гранаты 40 мм", 1, 50, 60, 2.4), nil },
+} do local h = q[1] :: any h.like = q[2] Air.Hang[k] = h end
 for k, w in { fab500 = 10, kab500 = 10, mk82 = 7, kh29 = 5, kh25 = 3.5, b13 = 2.5 } do Air.Hang[k].pit = w end -- ширина воронки в метрах (URON.md)
 -- ядерная бомба: одна, падает на парашюте (Air.chute), взрыв считает сервер (MachineNuke). На базе не пополняется
 Air.Hang.nuke = { kind = "he", name = "Ядерная", bomb = true, nuke = true, v = 1, turn = 0, reach = 2600, pen = 60, far = 1, dmg = 1, r = 5, n = 1, gap = 1 }
@@ -72,13 +78,15 @@ end
 local function heli(o: any): any
 	local function at(x: number, y: number, z: number): Vector3 return V(x / 2, y / 2, z / 2) end
 	local mods = {
-		{ id = "pilot", part = "hull", at = at(0, o.Y + 4, o.zp), r = 3.2, hp = 45, crew = true }, { id = "gunner", part = "hull", at = at(0, o.Y, o.zg), r = 3.2, hp = 45, crew = true },
+		{ id = "pilot", part = "hull", at = at(o.xp or 0, o.yp or o.Y + 4, o.zp), r = 3.2, hp = 45, crew = true }, { id = "gunner", part = "hull", at = at(-(o.xp or 0), o.yg or o.Y, o.zg or 0), r = 3.2, hp = 45, crew = true },
 		{ id = "engineL", part = "hull", at = at(-o.xe, o.ye, o.ze), r = 3.5, hp = 90 }, { id = "engineR", part = "hull", at = at(o.xe, o.ye, o.ze), r = 3.5, hp = 90 },
-		{ id = "fuel", part = "hull", at = at(0, o.Y - 2, 6), r = 3.6, hp = 80 }, { id = "rotor", part = "hull", at = at(0, o.yr, 0), r = 3.2, hp = 80 }, { id = "trotor", part = "hull", at = at(0, o.yt, o.zt), r = 4, hp = 60 },
+		{ id = "fuel", part = "hull", at = at(0, o.yf or o.Y - 2, o.zf or 6), r = 3.6, hp = 80 }, { id = "rotor", part = "hull", at = at(0, o.yr, 0), r = 3.2, hp = 80 }, { id = "trotor", part = "hull", at = at(o.xt or 0, o.yt or 0, o.zt or 0), r = 4, hp = 60 },
 	}
+	if not o.zt then table.remove(mods, 7) end -- два винта друг над другом, рулевого нет
+	if not o.zg then table.remove(mods, 2) end -- лётчик один и стреляет сам
 	local skin = { front = o.arm, side = o.arm, rear = o.arm * 0.6, top = 4, low = o.arm }
-	return { id = o.id, name = o.name, kind = "heli", air = true, seats = o.seats, second = "main", mass = o.mass, vmax = o.v, vback = 90, acc = o.acc * 0.62, turn = o.turn, tur = 120, elev = 90, lo = -60, hi = 15, arc = o.arc,
-		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = {}, flares = o.flares, cam = o.cam or 68, wing = 60 * D, len = 180 * D, mid = o.Y * D, bay = o.bay }
+	return { id = o.id, name = o.name, kind = "heli", air = true, seats = o.seats, second = o.zg and "main" or "", mass = o.mass, vmax = o.v, vback = 90, acc = o.acc * 0.62, turn = o.turn, tur = 120, elev = 90, lo = o.lo or -60, hi = o.hi or 15, arc = o.arc,
+		hull = skin, turret = skin, era = false, guns = { o.gun }, mods = mods, jets = {}, flares = o.flares, cam = o.cam or 68, wing = 60 * D, len = (o.len or 180) * D, mid = o.Y * D, bay = o.bay }
 end
 
 local add = function(c: any) table.insert(Air.List, c) end
@@ -111,18 +119,31 @@ add(plane({ id = "m3", name = "3М", mass = 120, v = 940, stall = 250, acc = 27,
 add(heli({ id = "mi24", name = "Ми-24 Крокодил", seats = 10, mass = 11, v = 335, acc = 34, turn = 62, Y = 15, zp = -34, zg = -48, xe = 5, ye = 34, ze = -8, yr = 42, yt = 42, zt = 104, arm = 16, arc = 60, gun = gun("12,7 мм ЯкБ", 2000, 1470, 22, 30, 0), flares = 96 }))
 add(heli({ id = "uh60", name = "Чёрный ястреб", seats = 14, mass = 9, v = 295, acc = 36, turn = 70, Y = 14, zp = -34, zg = -20, xe = 6, ye = 30, ze = 0, yr = 36, yt = 38, zt = 108, arm = 8, arc = 100, gun = gun("7,62 мм Миниган", 3000, 3000, 9, 24, 0), flares = 90 }))
 add(heli({ id = "ah64", name = "Апач", seats = 2, mass = 8, v = 293, acc = 38, turn = 74, Y = 15, zp = -24, zg = -38, xe = 9, ye = 30, ze = 6, yr = 38, yt = 43, zt = 92, arm = 14, arc = 86, gun = gun("30 мм М230", 620, 1200, 55, 50, 1.2), flares = 90, cam = 62 }))
+-- шесть новых (24.12.2026). В bay четвёртым стоят дула вылепленных труб и рельсов, в дециметрах
+add(heli({ id = "mi2", name = "Ми-2", seats = 2, mass = 4, v = 200, acc = 32, turn = 66, Y = 14, xp = -3.6, yp = 13, yg = 13, zp = -20, zg = -20, xe = 3.6, ye = 23, ze = -12, yf = 8, zf = -1, yr = 31, xt = 1.5, yt = 31, zt = 88, arm = 3, arc = 8, lo = -6, hi = 6, len = 121, gun = gun("23 мм НС-23", 550, 240, 35, 38, 0.6), flares = 32, cam = 58,
+	bay = { { "malyutka", 4, { { -14.5, 11, -4.6 }, { 14.5, 11, -4.6 }, { -11.7, 11, -4.6 }, { 11.7, 11, -4.6 } } } } }))
+add(heli({ id = "ah1", name = "Кобра", seats = 2, mass = 4.3, v = 245, acc = 36, turn = 74, Y = 14, yp = 18.5, yg = 16, zp = -16, zg = -28, xe = 1.5, ye = 20, ze = 12, yf = 11, zf = 2, yr = 36.6, xt = 5.4, yt = 27.6, zt = 82.4, arm = 6, arc = 110, lo = -50, len = 138, gun = gun("7,62 мм Миниган", 3000, 4000, 9, 24, 0), flares = 40, cam = 58,
+	bay = { { "m129", 120, { { -2.3, 5.6, -37.2 } } } } }))
+add(heli({ id = "oh58", name = "Кайова", seats = 2, mass = 2.5, v = 237, acc = 40, turn = 90, Y = 11, xp = 3.2, yp = 10.5, yg = 10.5, zp = -10.5, zg = -10.5, xe = 1.6, ye = 19.6, ze = 12, yf = 9.5, zf = 3, yr = 27.2, xt = -3, yt = 15.5, zt = 66.5, arm = 3, arc = 8, lo = -6, hi = 6, len = 103, gun = gun("12,7 мм М3П", 1100, 500, 22, 48, 0), flares = 32, cam = 52,
+	bay = { { "hellfire", 2, { { 10.15, 5.75, -6.6 }, { 13.05, 5.75, -6.6 } } } } }))
+add(heli({ id = "t129", name = "Т129 Атак", seats = 2, mass = 5, v = 281, acc = 40, turn = 82, Y = 13, yp = 17.5, yg = 11.5, zp = -12.5, zg = -25.5, xe = 7, ye = 22, ze = 12, yf = 11, zf = 8, yr = 28.5, xt = 0.6, yt = 29.2, zt = 72.5, arm = 10, arc = 90, lo = -45, len = 135, gun = gun("20 мм М197", 730, 500, 28, 48, 0.5), flares = 64, cam = 58,
+	bay = { { "umtas", 8, { { -16.8, 10.75, -8.85 }, { 16.8, 10.75, -8.85 }, { -13.2, 10.75, -8.85 }, { 13.2, 10.75, -8.85 }, { -16.8, 7.35, -8.85 }, { 16.8, 7.35, -8.85 }, { -13.2, 7.35, -8.85 }, { 13.2, 7.35, -8.85 } } } } }))
+add(heli({ id = "z10", name = "Z-10", seats = 2, mass = 7, v = 290, acc = 38, turn = 78, Y = 18, yp = 25.5, yg = 20, zp = -13, zg = -30, xe = 7.4, ye = 25, ze = 9, yf = 12, zf = 6, yr = 38, xt = 6.9, yt = 35, zt = 82.6, arm = 12, arc = 110, lo = -50, hi = 25, len = 154, gun = gun("23 мм", 620, 600, 35, 40, 0.6), flares = 90, cam = 62,
+	bay = { { "hj10", 8, { { -25.92, 11, -6 }, { 25.92, 11, -6 }, { -22.68, 11, -6 }, { 22.68, 11, -6 }, { -25.92, 7.7, -6 }, { 25.92, 7.7, -6 }, { -22.68, 7.7, -6 }, { 22.68, 7.7, -6 } } }, { "p90", 14, { { -16.7, 11.6, -6.6 }, { 16.7, 11.6, -6.6 }, { -17.81, 12.24, -6.6 }, { 17.81, 12.24, -6.6 }, { -16.7, 12.88, -6.6 }, { 16.7, 12.88, -6.6 }, { -15.59, 12.24, -6.6 }, { 15.59, 12.24, -6.6 }, { -15.59, 10.96, -6.6 }, { 15.59, 10.96, -6.6 }, { -16.7, 10.32, -6.6 }, { 16.7, 10.32, -6.6 }, { -17.81, 10.96, -6.6 }, { 17.81, 10.96, -6.6 } } } } }))
+add(heli({ id = "ka50", name = "Ка-50 Чёрная акула", seats = 1, mass = 10, v = 315, acc = 42, turn = 86, Y = 16, yp = 16, zp = -21.5, xe = 9.6, ye = 22.5, ze = 2, yf = 14, zf = 9, yr = 30.5, arm = 18, arc = 12, lo = -37, hi = 6, len = 150, gun = gun("30 мм 2А42", 550, 460, 70, 50, 1.1), flares = 128, cam = 62,
+	bay = { { "vihr", 12, { { -30.55, 10.5, -9.4 }, { 30.55, 10.5, -9.4 }, { -28.85, 10.5, -9.4 }, { 28.85, 10.5, -9.4 }, { -27.15, 10.5, -9.4 }, { 27.15, 10.5, -9.4 }, { -25.45, 10.5, -9.4 }, { 25.45, 10.5, -9.4 }, { -29.95, 12.6, -9.4 }, { 29.95, 12.6, -9.4 }, { -26.05, 12.6, -9.4 }, { 26.05, 12.6, -9.4 } } } } }))
 
 -- подвески из модели (или из отсека) складываем в оружие: одинаковые вместе. arms: список { вид, x, y, z, наклон } из Machines/<вид>.data
 function Air.load(c: any, arms: { any }?)
 	if c.hung then return end
 	c.hung = true
 	local by: { [string]: any } = {}
-	local function put(kind: string, n: number, i: number?)
+	local function put(kind: string, n: number, i: number?, from: { any }?)
 		local h = Air.Hang[kind]
 		if not h then return end
 		local g = by[kind]
 		if not g then
-			g = { name = h.name, hang = kind, reload = h.gap, ammo = { 0 }, shells = { h }, at = {} }
+			g = { name = h.name, hang = kind, reload = h.gap, ammo = { 0 }, shells = { h }, at = {}, from = from }
 			by[kind] = g
 			table.insert(c.guns, g)
 		end
@@ -130,7 +151,7 @@ function Air.load(c: any, arms: { any }?)
 		if i then table.insert(g.at, i) end
 	end
 	for i, a in arms or {} do local h = Air.Hang[a[1]] if h then put(a[1], h.n, i) end end
-	for _, q in c.bay or {} do put(q[1], q[2], nil) end
+	for _, q in c.bay or {} do put(q[1], q[2], nil, q[3]) end
 end
 -- висит ли подвеска j, сколько в ней осталось и чьё это оружие. ammo: запас машины, broken: взорванные подвески
 function Air.hung(c: any, ammo: any, broken: any, j: number): (boolean, number, number?)

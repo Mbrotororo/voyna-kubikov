@@ -10,6 +10,7 @@ PORT = int(os.environ.get("PORT", "8791"))
 force = "--force" in sys.argv
 files = [f for f in sorted(glob.glob(os.path.join(d, "*.png"))) if not os.path.basename(f).startswith("_")]
 todo = [os.path.basename(f) for f in files if force or os.path.basename(f)[:-4] not in ids]
+def keep(): json.dump(ids, open(ids_f + ".new", "w"), indent=1); os.replace(ids_f + ".new", ids_f)
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(H, directory=d))
@@ -23,6 +24,6 @@ for i in range(0, len(todo), 10):
     for n in todo[i:i + 10]:
         m = re.search("/" + re.escape(n) + r'"?\s*:\s*"?(rbxassetid://\d+)', out)
         if m: ids[n[:-4]] = m.group(1)
-    json.dump(ids, open(ids_f, "w"), indent=1)  # после каждой пачки: обрыв не теряет залитое
-json.dump(ids, open(ids_f, "w"), indent=1)
+    keep()  # после каждой пачки: обрыв не теряет залитое
+keep()
 print(len(ids), "ids")

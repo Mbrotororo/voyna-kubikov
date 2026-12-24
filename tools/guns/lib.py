@@ -117,3 +117,35 @@ def belt(g, path, y, r, L, c, n):
         for f in (.3, .52): lathe(g, "gun", [(y - L * f, r * 1.0), (y - L * f - .01, r * 1.12), (y - L * f - .07, r * 1.12), (y - L * f - .08, r)], q.y, q.x, 14)
         if i: box(g, "gun", ((q.x + w.x) / 2, y - L * .45, (q.y + w.y) / 2), (.03, .12, .03), None, 0)
         w = q
+
+
+def aside(g, n, deg=78):
+    """Детали группы g, начиная с номера n, повернуть вокруг ствола на правый бок: ручка для переноски не загораживает прицел."""
+    from mathutils import Matrix
+    M = Matrix.Rotation(-math.radians(deg), 4, "Y")
+    for o in list(PARTS[g])[n:]: o.matrix_world = M @ o.matrix_world; o.data.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4)
+
+
+def groove(g, y0, y1, zf, w=.066, x=0.0):
+    """Сквозной вырез целика: в деталях группы g между y0 и y1 всё выше zf вынуто на ширину w. Через него и целятся."""
+    for o in list(PARTS[g]): cut(o, box("t", "hole", (x, (y0 + y1) / 2, zf + .3), (w, abs(y1 - y0), .6), None, 0))
+
+
+def irons(g, yr, yf, zr, h=.3, p="gun", r=.034):
+    """Откидные прицелы на планке: целик колечком у yr, мушка у yf, планка на высоте zr. Линия прицела на zr + h."""
+    z = zr + h; box(g, p, (0, yr, zr + .03), (.2, .22, .08), None, .014, 2); prism(g, p, [(yr - .06, zr + .03), (yr + .06, zr + .03), (yr + .035, z - .05), (yr - .035, z - .05)], .06, bevel=.01)
+    cut(cyl(g, p, (0, yr - .03, z), (0, yr + .03, z), .1, n=26, bevel=.008), cyl("t", "hole", (0, yr - .2, z), (0, yr + .2, z), r, n=18, bevel=0)); cyl(g, p, (-.13, yr, zr + .06), (.13, yr, zr + .06), .035, n=12)
+    box(g, p, (0, yf, zr + .03), (.22, .22, .08), None, .014, 2); cyl(g, p, (0, yf, zr), (0, yf, z), .014, n=10, bevel=.002); prism(g, p, [(yf - .05, zr + .03), (yf + .05, zr + .03), (yf + .025, z - .07), (yf - .025, z - .07)], .045, bevel=.008)
+    for sx in (-1, 1): prism(g, p, [(yf - .06, zr + .05), (yf + .06, zr + .05), (yf + .05, z + .02), (yf + .02, z + .06), (yf - .02, z + .06), (yf - .05, z + .02)], .014, x0=sx * .095, bevel=.006, seg=1)
+
+
+def spusk(v, a, r=.036, g="trigger", p="steel"):
+    """Спусковой крючок: четыре точки снимка сверху вниз."""
+    v.tube(g, p, a, [r, r * .92, r * .8, r * .55], 0, 12)
+
+
+def skoba(b, v, a, w=.13, r=.022, p="gun"):
+    """Скоба: лента шириной w по точкам снимка."""
+    q = crv([v.P(*k) for k in a], False, 100, 4); n = []
+    for i, k in enumerate(q): d = (V(q[min(i + 1, len(q) - 1)]) - V(q[max(i - 1, 0)])).normalized(); n.append((k[0] - d.y * r, k[1] + d.x * r))
+    m = [(2 * k[0] - e[0], 2 * k[1] - e[1]) for k, e in zip(q, n)]; _prism(b, p, n + m[::-1], w / 2, 0, .008, 1)

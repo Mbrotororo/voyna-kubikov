@@ -108,6 +108,7 @@ local function stain(pos, dir, size)
 	b.CFrame = CFrame.lookAt(r.Position + r.Normal * (0.014 + math.random() * 0.01), r.Position + r.Normal, up) * CFrame.Angles(0, 0, math.random() * 6.28)
 	b:SetAttribute("t", os.clock())
 end
+Fx.stain = stain
 -- попадание в бойца
 function Fx.blood(limb, pos, dir, dmg)
 	local s = spot()
@@ -162,16 +163,41 @@ end
 
 -- вспышка и дым у дула
 local flashes = {}
+-- струя огнемёта: у каждого дула своя, пока жмут на спуск
+local jets = {}
+local function jet(cf, g)
+	local q, old = nil, nil
+	for _, j in jets do if (j.p.Position - cf.Position).Magnitude < 8 and os.clock() - j.t < 0.6 then q = j end if not old or j.t < old.t then old = j end end
+	if not q then
+		if #jets < 5 then
+			local p = part(V(0.2, 0.2, 0.2)) p.Transparency = 1 p.Parent = home
+			local front = Enum.NormalId.Front
+			local a = emitter(p, { Texture = "rbxasset://textures/particles/fire_main.dds", Color = CS(C3(255, 214, 130), C3(214, 62, 12)), Size = seq(0, 0.35, 0.25, 2.2, 0.8, 6.5, 1, 5), Transparency = seq(0, 0.25, 0.7, 0.35, 1, 1), Lifetime = NR(0.7, 1), Speed = NR(142, 158), SpreadAngle = Vector2.new(1.6, 1.6), Acceleration = V(0, -26, 0), Rotation = NR(0, 360), RotSpeed = NR(-120, 120), EmissionDirection = front, LightEmission = 0.85, LightInfluence = 0, Brightness = 3 })
+			local b = emitter(p, { Texture = img("glow"), Color = CS(C3(255, 236, 180), C3(255, 130, 30)), Size = seq(0, 0.3, 0.3, 1.3, 1, 3), Transparency = seq(0, 0.2, 1, 1), Lifetime = NR(0.35, 0.6), Speed = NR(146, 156), SpreadAngle = Vector2.new(0.8, 0.8), Acceleration = V(0, -20, 0), EmissionDirection = front, LightEmission = 1, LightInfluence = 0, Brightness = 3 })
+			local s = emitter(p, { Texture = SMOKE, Color = CS(C3(44, 40, 36)), Size = seq(0, 0.6, 0.5, 5, 1, 12), Transparency = seq(0, 1, 0.35, 0.72, 1, 1), Lifetime = NR(1.2, 2), Speed = NR(90, 130), SpreadAngle = Vector2.new(3, 3), Drag = 1.2, Acceleration = V(0, 5, 0), Rotation = NR(0, 360), EmissionDirection = front, LightInfluence = 1 })
+			local l = Instance.new("PointLight") l.Color = C3(255, 150, 60) l.Range = 30 l.Parent = p
+			q = { p = p, a = a, b = b, s = s, l = l, t = 0 }
+			table.insert(jets, q)
+		else q = old end
+	end
+	if os.clock() - q.t > 0.6 then Snd.at(cf.Position, "burst", 170, 1.3, 40) if q.snd then q.snd:Destroy() end q.snd = Snd.loop(q.p, "fire", 260, 1.25, 40) end
+	q.t = os.clock()
+	q.p.CFrame = cf
+	q.a:Emit(5) q.b:Emit(2) q.s:Emit(1)
+	q.l.Enabled = true q.l.Brightness = 2 + math.random()
+	task.delay(0.22, function() if os.clock() - q.t > 0.2 then q.l.Enabled = false if q.snd then q.snd:Destroy() q.snd = nil end end end)
+end
 function Fx.muzzle(cf, g, near)
+	if g.style == "flame" then jet(cf, g) return end
 	local f = flashes[1]
 	for _, q in flashes do if q.t < f.t then f = q end end
 	f.t = os.clock()
 	f.p.CFrame = cf
-	local big = g.kind == "launch" and 3 or g.id == "m82" and 2.1 or g.slot == 2 and 0.65 or g.style == "pump" and 1.3 or 1
+	local big = g.kind == "launch" and 3 or g.id == "m82" and 2.1 or (g.id == "awm" or g.id == "obrez") and 1.6 or g.slot == 2 and 0.65 or g.style == "pump" and 1.3 or 1
 	local k = big * (near and 0.8 or 1.35)
 	f.f1.Size = NS(0.75 * k) f.f2.Size = NS(0.42 * k)
 	f.f1:Emit(1) f.f2:Emit(1)
-	f.smoke:Emit(g.kind == "launch" and 14 or g.id == "m82" and 7 or 2)
+	f.smoke:Emit(g.kind == "launch" and 14 or g.id == "m82" and 7 or (g.id == "obrez" or g.id == "awm" or g.id == "mosin") and 4 or 2)
 	f.l.Enabled = true f.l.Brightness = (near and 1.6 or 0.9) * big f.l.Range = near and 9 + 7 * big or 8 + 4 * big
 	task.delay(0.045, function() if os.clock() - f.t > 0.04 then f.l.Enabled = false end end)
 end
@@ -198,24 +224,50 @@ end
 
 -- белый след ракеты: лента дыма висит несколько секунд и расплывается. Клубы, свет и звук только у ближних: в залпе их 40 штук
 local singing = 0 -- сколько ракет сейчас слышно
+-- пуск из направляющих: назад бьёт огонь и бурый дым. Один источник на установку, пока идёт залп
+local vents = {}
+local function vent(pos, dir)
+	if (pos - cam.CFrame.Position).Magnitude > 900 then return end
+	local q, old = nil, nil
+	for _, j in vents do if (j.p.Position - pos).Magnitude < 14 then q = j end if not old or j.t < old.t then old = j end end
+	if not q and #vents < 4 then
+		local p = part(V(0.2, 0.2, 0.2)) p.Transparency = 1 p.Parent = home
+		local front = Enum.NormalId.Front
+		q = { p = p, t = 0,
+			fire = emitter(p, { Texture = "rbxasset://textures/particles/fire_main.dds", Color = CS(C3(255, 226, 150), C3(226, 84, 18)), Size = seq(0, 1.2, 0.4, 4.2, 1, 1.6), Transparency = seq(0, 0.1, 0.6, 0.35, 1, 1), Lifetime = NR(0.14, 0.3), Speed = NR(50, 90), SpreadAngle = Vector2.new(9, 9), Drag = 3, Rotation = NR(0, 360), EmissionDirection = front, LightEmission = 0.85, LightInfluence = 0, Brightness = 3 }),
+			dust = emitter(p, { Texture = SMOKE, Color = CS(C3(150, 138, 120), C3(176, 168, 156)), Size = seq(0, 2, 0.25, 8, 1, 19), Transparency = seq(0, 0.35, 0.12, 0.12, 0.5, 0.45, 1, 1), Lifetime = NR(2.6, 4.6), Speed = NR(12, 46), SpreadAngle = Vector2.new(58, 58), Drag = 2.2, Acceleration = V(1.5, 4, 0), Rotation = NR(0, 360), RotSpeed = NR(-24, 24), EmissionDirection = front, LightInfluence = 1 }) }
+		local l = Instance.new("PointLight") l.Color = C3(255, 176, 90) l.Range = 26 l.Enabled = false l.Parent = p q.l = l
+		local a = Instance.new("Attachment") a.Position = V(0, 0, 27) a.Parent = p -- клубы у конца направляющих прячут обрез ленты дыма
+		q.mist = emitter(a, { Texture = SMOKE, Color = CS(C3(172, 172, 172), C3(184, 184, 186)), Size = seq(0, 2, 0.3, 4.6, 1, 10), Transparency = seq(0, 0.5, 0.15, 0.45, 0.5, 0.68, 1, 1), Lifetime = NR(1.4, 2.6), Speed = NR(2, 16), SpreadAngle = Vector2.new(180, 180), Drag = 2, Acceleration = V(1.5, 3, 0), Rotation = NR(0, 360), RotSpeed = NR(-24, 24), LightInfluence = 1 })
+		table.insert(vents, q)
+	end
+	q = q or old
+	q.t = os.clock()
+	q.p.CFrame = CFrame.lookAt(pos, pos - dir)
+	q.fire:Emit(12) q.dust:Emit(9) q.mist:Emit(4)
+	q.l.Enabled = true q.l.Brightness = 0.7
+	task.delay(0.09, function() if os.clock() - q.t > 0.08 then q.l.Enabled = false end end)
+end
 local function smoke(b, m)
 	local k = math.clamp(math.max(m.Size.X, m.Size.Y) * 4.5, 1.3, 6) * (b.chase and 0.6 or 1) -- толщина струи у сопла; chase: пустил свой самолёт, он летит следом сквозь дым
 	local z = m.Size.Z / 2
 	local a, c = Instance.new("Attachment"), Instance.new("Attachment")
 	a.Position, c.Position = V(0, k / 2, z), V(0, -k / 2, z)
+	if b.g.id == "mlrs" then vent(b.pos - b.vel.Unit * (z + 1), b.vel.Unit) b.pos += b.vel.Unit * 24 m.CFrame += b.vel.Unit * 24 end -- след начинается сразу за концом направляющих
 	a.Parent, c.Parent = m, m
 	local t = Instance.new("Trail")
 	t.Attachment0, t.Attachment1, t.FaceCamera = a, c, true
-	t.Texture, t.TextureMode, t.TextureLength = img("trail"), Enum.TextureMode.Static, 11 * k
-	t.Lifetime = b.chase and 2.4 or b.g.id == "mlrs" and 4 or math.clamp(k * 2.4, 2.5, 5.5)
+	t.Texture, t.TextureMode, t.TextureLength = img("trail"), Enum.TextureMode.Static, 20 * k
+	t.Lifetime = b.chase and 2.4 or b.g.id == "mlrs" and 2.6 or math.clamp(k * 2.4, 2.5, 5.5)
 	t.MinLength = 2
-	t.WidthScale = seq(0, 0.4, 0.05, 1, 0.35, 2.4, 1, 4.2)
-	t.Transparency = b.chase and seq(0, 0.45, 0.05, 0.22, 0.4, 0.5, 1, 1) or seq(0, 0.45, 0.04, 0.16, 0.5, 0.32, 0.8, 0.68, 1, 1)
-	t.Color = CS(C3(218, 221, 226)) t.LightInfluence = 0.9
+	local many = b.g.id == "mlrs" -- залп: десяток струй рядом, поэтому каждая прозрачнее, иначе сливаются в белую ленту
+	t.Transparency = b.chase and seq(0, 0.45, 0.05, 0.22, 0.4, 0.5, 1, 1) or many and seq(0, 0.8, 0.05, 0.55, 0.3, 0.72, 0.7, 0.88, 1, 1) or seq(0, 0.45, 0.04, 0.16, 0.5, 0.32, 0.8, 0.68, 1, 1)
+	t.WidthScale = many and seq(0, 0.12, 0.06, 0.5, 0.35, 1.3, 1, 3) or seq(0, 0.4, 0.05, 1, 0.35, 2.4, 1, 4.2)
+	t.Color = many and CS(C3(160, 160, 160), C3(172, 174, 178)) or CS(C3(182, 185, 190)) t.LightInfluence = 1
 	t.Parent = m
 	b.ribbon, b.k = t, k
-	b.trail = emitter(m, { Texture = SMOKE, Color = CS(C3(222, 225, 230), C3(208, 212, 218)), Size = seq(0, 0.4 * k, 0.4, 1.3 * k, 1, 2.2 * k), Transparency = b.chase and seq(0, 0.75, 0.4, 0.85, 1, 1) or seq(0, 0.35, 0.5, 0.65, 1, 1), Lifetime = b.chase and NR(0.5, 1) or NR(1.4, 2.6), Rate = b.chase and 40 or 110, Speed = NR(0, 2), SpreadAngle = Vector2.new(180, 180), Rotation = NR(0, 360), LightInfluence = 0.9, Enabled = false })
-	b.flame = emitter(m, { Texture = img("glow"), Color = CS(C3(255, 224, 150), C3(255, 96, 24)), Size = seq(0, 1.5 * k, 1, 0.3 * k), Lifetime = NR(0.05, 0.1), Rate = 70, LockedToPart = true, Speed = NR(6 * k, 14 * k), LightEmission = 1, LightInfluence = 0, Brightness = 5, EmissionDirection = Enum.NormalId.Back, Enabled = true })
+	b.trail = emitter(m, { Texture = SMOKE, Color = many and CS(C3(150, 148, 144), C3(166, 166, 168)) or CS(C3(186, 188, 192), C3(176, 180, 186)), Size = seq(0, 0.4 * k, 0.4, 1.3 * k, 1, 2.2 * k), Transparency = b.chase and seq(0, 0.75, 0.4, 0.85, 1, 1) or seq(0, 0.35, 0.5, 0.65, 1, 1), Lifetime = b.chase and NR(0.5, 1) or NR(1.4, 2.6), Rate = b.chase and 40 or 110, Speed = NR(0, 2), SpreadAngle = Vector2.new(180, 180), Rotation = NR(0, 360), LightInfluence = 0.9, Enabled = false })
+	b.flame = emitter(m, { Texture = img("glow"), Color = CS(C3(255, 224, 150), C3(255, 96, 24)), Size = seq(0, 0.95 * k, 1, 0.25 * k), Lifetime = NR(0.05, 0.1), Rate = 70, LockedToPart = true, Speed = NR(6 * k, 14 * k), LightEmission = 1, LightInfluence = 0, Brightness = 2.2, EmissionDirection = Enum.NormalId.Back, Enabled = true })
 	b.look = 0
 end
 -- что из этого видно и слышно с такого расстояния. Свист и рёв меняют тон: ракета летит на тебя, тон выше, улетает, ниже
@@ -291,7 +343,7 @@ Fx.human = human
 local function fly(b, dt)
 	b.t += dt
 	local slow = b.g.kind == "launch"
-	local g = b.grav and V(0, -b.grav, 0) or b.drop and V(0, -b.drop, 0) or slow and V(0, b.id == "rpg7" and -9 or 0, 0) or V(0, b.g.kind == "throw" and -Guns.G * 1.7 or -Guns.G, 0)
+	local g = b.grav and V(0, -b.grav, 0) or b.drop and V(0, -b.drop, 0) or slow and V(0, (b.id == "rpg7" or b.id == "rpg26" or b.id == "gustaf") and -9 or 0, 0) or V(0, b.g.kind == "throw" and -Guns.G * 1.7 or -Guns.G, 0)
 	local v1 = b.vel + g * dt
 	local d = (b.vel + v1) / 2 * dt
 	local r: any = Ray.any(b.pos, d, b.skip)
@@ -323,7 +375,9 @@ local function fly(b, dt)
 			return
 		end
 		local m = type(r) ~= "table" and human(r.Instance) or nil
-		if not m and not slow then Fx.impact(type(r) == "table" and r or r.Instance, r.Position, r.Normal, d.Unit, b.id == "m82" or b.fat ~= nil, b.cal, b.fire) skip(b, r, d.Unit) end
+		if b.g.style == "flame" then -- смесь догорает там, куда долетела
+			if os.clock() - (Fx.lick or 0) > 0.12 then Fx.lick = os.clock() Fx.ember(r.Position) end
+		elseif not m and not slow then Fx.impact(type(r) == "table" and r or r.Instance, r.Position, r.Normal, d.Unit, b.id == "m82" or b.fat ~= nil, b.cal, b.fire) skip(b, r, d.Unit) end
 		if b.mine then (b.onHit or Fx.onHit)(b, r, m) end
 		return
 	end
@@ -335,7 +389,7 @@ local function fly(b, dt)
 		if k > 0 and k < 1 then local p = b.pos + d * k if (p - cam.CFrame.Position).Magnitude < 110 then b.wz = true Snd.at(p, "whiz", 520, 0.42, 60) Snd.at(p, "jetby", 330, 1.35, 70) end end
 	end
 	-- чужая пуля прошла рядом с головой
-	if not b.mine and not slow and not b.wz and b.id ~= "rico" then
+	if not b.mine and not slow and not b.wz and b.id ~= "rico" and b.id ~= "flame" then
 		local to = cam.CFrame.Position - b.pos
 		local k = to:Dot(d) / math.max(d:Dot(d), 1e-6)
 		if k > 0 and k < 1 then local p = b.pos + d * k if (p - cam.CFrame.Position).Magnitude < 16 then b.wz = true Snd.at(p, "whiz", b.fat and 260 or 150, b.fat and 0.7 or 1, 14) end end
@@ -373,6 +427,20 @@ function Fx.smoke(pos, long)
 	task.delay(long, function() e.Enabled = false end)
 	Debris:AddItem(p, long + 11)
 end
+-- короткий язык пламени на месте попадания
+local embers = {}
+function Fx.ember(pos)
+	local q = nil
+	for _, e in embers do if os.clock() - e.t > 2.4 or (e.p.Position - pos).Magnitude < 1.4 then q = e break end end
+	if not q then
+		if #embers >= 26 then return end
+		local p = part(V(1.6, 0.2, 1.6)) p.Transparency = 1 p.Parent = home
+		q = { p = p, t = 0, f = emitter(p, { Texture = "rbxasset://textures/particles/fire_main.dds", Color = CS(C3(255, 220, 140), C3(220, 70, 14)), Size = seq(0, 1.4, 0.4, 2.8, 1, 0.4), Transparency = seq(0, 0.3, 1, 1), Lifetime = NR(0.4, 0.8), Rate = 22, Speed = NR(3, 7), LightEmission = 0.8, LightInfluence = 0, Brightness = 2.4, Rotation = NR(0, 360) }) }
+		table.insert(embers, q)
+	end
+	q.t = os.clock() q.p.Position = pos q.f.Enabled = true
+	task.delay(2, function() if os.clock() - q.t > 1.9 then q.f.Enabled = false end end)
+end
 function Fx.fire(pos, long)
 	for i = 0, 6 do
 		local a = i * 1.05
@@ -393,6 +461,13 @@ function Fx.start()
 	home = Instance.new("Folder") home.Name = "Эффекты" home.Parent = workspace
 	Fx.home = home
 	Hit.init(home)
+	do -- картинка дыма всегда в работе: невидимая лента перед камерой. Иначе Roblox выгружает её, и первая ракета летит с голой белой полосой
+		local p = part(V(0.1, 0.1, 0.1)) p.Transparency = 1 p.Parent = home
+		local a, c = Instance.new("Attachment"), Instance.new("Attachment") a.Position, c.Position = V(-14, 0, 0), V(14, 0, 0) a.Parent, c.Parent = p, p
+		local t = Instance.new("Beam") t.Attachment0, t.Attachment1, t.Texture, t.Width0, t.Width1, t.FaceCamera, t.Transparency = a, c, img("trail"), 7, 7, true, NumberSequence.new(0.997) t.Parent = p
+		Run.RenderStepped:Connect(function() p.CFrame = cam.CFrame * CFrame.new(0, 0, -40) end)
+		task.spawn(function() local l = { t } for n in Parts.fx do table.insert(l, emitter(p, { Texture = img(n), Enabled = false })) end pcall(function() game:GetService("ContentProvider"):PreloadAsync(l) end) end)
+	end
 	rp = RaycastParams.new() rp.FilterType = Enum.RaycastFilterType.Exclude rp.FilterDescendantsInstances = { home, cam }
 	spot = ring(40, makeSpot)
 	local holes

@@ -3,6 +3,8 @@
 local RS, AS = game:GetService("ReplicatedStorage"), game:GetService("AssetService")
 local T0 = os.clock()
 local D = {} for _, q in RS.Shared.Parts:GetChildren() do local c = q:Clone() c.Parent = RS for k, v in require(c) do D[k] = v end c:Destroy() end
+-- один трак гусеницы (Links.luau): краска та же, что у ленты этой машины
+for k, q in require(RS.Shared.Links:Clone()) do if D[k] then for n, t in D[k].parts do if n:match("^trkL") then D[k].parts.link = { q.mesh[1], q.mesh[2], q.mesh[3], q.mesh[4], 0, 0, 0, t[8] } break end end end end
 local N = function(x) return "rbxassetid://" .. string.format("%d", x) end
 local art = RS:FindFirstChild("MachineArt") or Instance.new("Folder") art.Name = "MachineArt" art.Parent = RS
 local only = RS:GetAttribute("MachineOnly") RS:SetAttribute("MachineOnly", nil)

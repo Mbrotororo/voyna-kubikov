@@ -50,7 +50,7 @@ function Nuke.blow(at: Vector3, tsar: boolean?)
 	local N = tsar and 72 or 60
 	for i = 1, N do
 		local p = A.bit(V(6, 1, 6), C3(0, 0, 0)) p.Transparency = 1 p.Parent = home
-		local e = puff(p, { Color = CS(C3(196, 176, 146), C3(150, 138, 120)), Size = A.seq(0, 24, 0.4, 70, 1, 96), Transparency = A.seq(0, 0.35, 0.5, 0.62, 1, 1), Lifetime = NR(2.2, 4), Rate = 26, Speed = NR(4, 16), SpreadAngle = Vector2.new(60, 60), RotSpeed = NR(-20, 20), Drag = 1, Enabled = true })
+		local e = puff(p, { Color = CS(C3(196, 176, 146), C3(150, 138, 120)), Size = A.seq(0, 30, 0.4, 96, 1, 150), Transparency = A.seq(0, 0.3, 0.5, 0.5, 1, 1), Lifetime = NR(2.6, 5), Rate = 26, Speed = NR(4, 16), SpreadAngle = Vector2.new(60, 60), RotSpeed = NR(-20, 20), Drag = 1, Enabled = true })
 		dust[i] = { p = p, e = e, a = i / N * math.pi * 2 }
 	end
 	-- гарь на земле (под воронкой её не видно)
@@ -103,10 +103,13 @@ function Nuke.blow(at: Vector3, tsar: boolean?)
 			local s, y, sy
 			if q.kind == "cap" then s = 0.14 + 0.86 * ease(t / 12) y = H * rise sy = s
 			elseif q.kind == "stem" then s = 0.3 + 0.7 * ease(t / 6) y = 0 sy = math.max(rise, 0.02)
-			else s = 0.2 + 0.8 * ease(t / 5) y = 0 sy = s end
+			else s = 0.2 + 0.8 * ease(t / 5) sy = s * 0.6 y = -q.size.Y * sy * 0.22 end -- низ вала утоплен в землю
 			q.p.Size = V(q.size.X * s, q.size.Y * sy, q.size.Z * s)
 			q.p.CFrame = CF(g + V(0, y + (q.kind == "cap" and 0 or q.size.Y * sy / 2), 0)) * CFrame.Angles(0, t * 0.02, 0)
-			q.p.Transparency = math.max(math.clamp(1 - t / 0.9, 0, 1), math.clamp((t - 26) / 9, 0, 1))
+			-- камера внутри куска: изнанка модели рассыпается на осколки, поэтому кусок тает и остаётся один дым
+			local c = q.p.CFrame:PointToObjectSpace(cam.CFrame.Position) / q.p.Size * 2
+			q.near = (q.near or 0) + (math.clamp((1.22 - c.Magnitude) / 0.14, 0, 1) - (q.near or 0)) * math.min(dt * 5, 1)
+			q.p.Transparency = math.max(math.clamp(1 - t / 0.9, 0, 1), math.clamp((t - (q.kind == "skirt" and 2.6 or 26)) / (q.kind == "skirt" and 0.9 or 9), 0, 1), q.near) -- вал у земли сменяет настоящая пыль, пока его не видно
 			if q.sa then q.sa.EmissiveStrength = hot * hot * 7 q.sa.Color = C3(255, 226, 200):Lerp(C3(214, 206, 200), 1 - hot) end
 		end
 		for _, q in stem do q.p.Position = g + V(math.sin(q.k * 9 + t * 0.2) * 14 * B, H * rise * q.k * 0.95 + 8, math.cos(q.k * 7 + t * 0.2) * 14 * B) end

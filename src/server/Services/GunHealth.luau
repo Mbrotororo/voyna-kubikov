@@ -13,10 +13,28 @@ local taken: { [Model]: { [string]: number } } = {}
 function Health.join(m: Model)
 	for _, l in LIMBS do m:SetAttribute("w_" .. l, 0) end
 	taken[m] = {}
-	m.Destroying:Once(function() taken[m] = nil end)
+	m.Destroying:Once(function() taken[m] = nil Health.way[m] = nil end)
 	local h = m:FindFirstChildOfClass("Humanoid") or m:WaitForChild("Humanoid", 5)
-	if h then h.MaxHealth = 100 h.Health = 100 end
+	if h then
+		h.MaxHealth = 100 h.Health = 100
+		-- тело не рассыпается: падает и лежит до возрождения (как именно, решает Health.fallen, рисует GunDeath)
+		h.BreakJointsOnDeath = false h.RequiresNeck = false
+		h.Died:Once(function() Health.fallen(m) end)
+	end
 	CS:AddTag(m, "Man")
+end
+-- куда упал: 1 на колени и вперёд, 2 на спину, 3 набок, 4 остался сидеть на коленях, 5 и 6 отбросило взрывом вперёд или назад
+Health.way = {} :: { [Model]: any } -- последний удар: { направление, взрыв }
+function Health.fallen(m: Model)
+	local r = m:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not r then return end
+	for _, p in m:GetChildren() do if p:IsA("BasePart") then p.Anchored = true p.CanCollide = false end end -- позу лежащему телу даёт GunDeath
+	local w = Health.way[m] Health.way[m] = nil
+	local dir = w and w[1]
+	local back = not dir or r.CFrame.LookVector:Dot(dir) < 0.15 -- попали спереди: падает назад или оседает
+	local legs = (m:GetAttribute("w_lleg") or 0) >= 3 or (m:GetAttribute("w_rleg") or 0) >= 3
+	local list = w and w[2] and (back and { 6 } or { 5 }) or legs and { 3, 2 } or back and { 1, 2, 2, 3, 4 } or { 1, 1, 3, 4 }
+	m:SetAttribute("Die", m:GetAttribute("Die") or list[math.random(#list)])
 end
 -- урон в часть тела; возвращает нанесённое и убит ли
 function Health.hurt(m: Model, limb: string, dmg: number, by: any?): (number, boolean)

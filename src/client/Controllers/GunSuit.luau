@@ -77,6 +77,13 @@ local function join(m)
 	m:GetAttributeChangedSignal("Suit"):Connect(put)
 	m:GetAttributeChangedSignal("Side"):Connect(put)
 	m:GetAttributeChangedSignal("Dressed"):Connect(function() task.wait() put() end)
+	-- после возрождения голову и руки сервер заменяет позже формы: без этого боец оставался без каски
+	local soon = false
+	m.ChildAdded:Connect(function(p)
+		if soon or not Suits.LIMB[p.Name] then return end
+		soon = true
+		task.delay(0.1, function() soon = false put() end)
+	end)
 end
 function Suit.start()
 	RS:WaitForChild("SuitArt", 10)

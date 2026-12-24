@@ -250,7 +250,7 @@ local function fresh(id: string): any
 			end
 			for _, w in d.rotors or {} do
 				local a = info[w.g .. "_1"]
-				put(w.g .. "_1", 200 + (w.axis == "x" and 1 or 0), CFrame.new(a[5], a[6], a[7]), { spin = { at = CFrame.new(V(w.at[1], w.at[2], w.at[3]) * s) * CFrame.Angles(0, 0, math.rad(w.cant or 0)), axis = w.axis } })
+				put(w.g .. "_1", 200 + (w.axis == "x" and 1 or 0), CFrame.new(a[5], a[6], a[7]), { spin = { at = CFrame.new(V(w.at[1], w.at[2], w.at[3]) * s) * CFrame.Angles(0, 0, math.rad(w.cant or 0)), axis = w.axis, back = w.g == "rotor2" or nil } })
 			end
 		end
 		if i == 1 and #(d.arms or {}) > 0 then -- ракеты, бомбы и баки под крыльями

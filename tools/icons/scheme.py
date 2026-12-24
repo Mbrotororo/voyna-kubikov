@@ -21,6 +21,7 @@ class nd:
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); D = R + "/art/icons/hud/"
 M = json.load(open(R + "/tools/icons/mods.json"))
 TOP = {a: [float(q) for q in b.split(",")] for a, b in re.findall(r"^\t(\w+) = \{ ([-\d., ]+) \},$", open(R + "/src/client/Controllers/MachineHud.luau", encoding="utf-8").read().split("local TOP")[1].split("\n}")[0], re.M)}
+WIDE = {a: float(b) for a, b in re.findall(r"(\w+) = ([\d.]+)", re.search(r"local WIDE = \{(.*?)\}", open(R + "/src/client/Controllers/MachineHud.luau", encoding="utf-8").read()).group(1))}
 def pic(n): return np.asarray(Image.open(D + n + ".png").convert("RGBA")).astype(float)
 def light(a):  # серый снимок с ровной яркостью: детали видны, краска нет
     al = a[..., 3] / 255; g = a[..., :3].mean(2); w = nd.gaussian_filter(al, 26) + 1e-3; m = nd.gaussian_filter(g * al, 26) / w
@@ -30,7 +31,7 @@ def near(X, Z, q, ok):  # чей кусок: ближайший модуль с 
     d = np.stack([np.hypot(X - x, Z - z) - r * .9 for _, _, x, z, r in q]); return np.where(ok, d.argmin(0), -1)
 def ground(i, m):
     T = {}
-    for n, k, on in (("h_", 34 / 512, True), ("t_", 42 / 512, False)):
+    for n, k, on in (("h_", 34 / 512 * WIDE.get(i, 1), True), ("t_", 42 / 512 * WIDE.get(i, 1), False)):
         if not os.path.exists(D + n + i + ".png"): continue  # у танка без башни снимка башни нет
         a = pic(n + i); g, al = light(a); X, Z = grid(a, k); ok = al > .02
         q = [v for v in m["mods"] if (v[1] == "hull") == on]
@@ -47,11 +48,14 @@ def ground(i, m):
 def air(i, m):
     a = pic("h_" + i); g, al = light(a); s = TOP[i]; X, Z = grid(a, s[0] / 512, s[1], s[2]); ok = al > .02; q = {v[0]: v[2:] for v in m["mods"]}; T = {}; L = m["len"]
     if m["kind"] == "heli":
-        hw = abs(q["engineL"][0]) + 1.6; tz = q["trotor"][1]; body = np.abs(X) < hw; stab = Z > tz - 11
+        hw = abs(q["engineL"][0]) + 1.6; tz = q["trotor"][1] if "trotor" in q else 1e9; body = np.abs(X) < hw; stab = Z > tz - 11
         T["rotor"] = (g, al * (~body & ~stab)); boom = q["fuel"][1] + 7
-        T["trotor"] = (g, al * ((Z > boom) & (body | stab))); mid = body & (Z <= boom); ez = q["engineL"][1]
-        a1, a2 = (q["gunner"][1] + q["pilot"][1]) / 2, (q["pilot"][1] + min(ez, q["fuel"][1])) / 2 + .6
-        T["gunner"] = (g, al * (mid & (Z < a1))); T["pilot"] = (g, al * (mid & (Z >= a1) & (Z < a2))); rest = mid & (Z >= a2)
+        mid = body & (Z <= boom)
+        if "trotor" in q: T["trotor"] = (g, al * ((Z > boom) & (body | stab)))
+        else: mid = body  # соосные винты: хвостового нет, балка вместе с баком
+        ez = q["engineL"][1]
+        a1, a2 = (q["gunner"][1] + q["pilot"][1]) / 2 if "gunner" in q else -1e9, (q["pilot"][1] + min(ez, q["fuel"][1])) / 2 + .6
+        T.update({"gunner": (g, al * (mid & (Z < a1)))} if "gunner" in q else {}); T["pilot"] = (g, al * (mid & (Z >= a1) & (Z < a2))); rest = mid & (Z >= a2)
         cut = max(ez, q["fuel"][1]) + 1.2 if abs(ez - q["fuel"][1]) < 2 else (ez + q["fuel"][1]) / 2
         eng = rest & (Z < cut); T["engineL"], T["engineR"] = (g, al * (eng & (X < 0))), (g, al * (eng & (X >= 0))); T["fuel"] = (g, al * (rest & (Z >= cut)))
         return T

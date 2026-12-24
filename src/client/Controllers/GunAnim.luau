@@ -105,6 +105,48 @@ function reload.tube(k, g)
 	local low = A(-38, 24, 16, 0.3, -2.6, 0.7)
 	return { gun = K(k, { 0, I, 0.3, low, 0.52, low, 0.84, A(4, -3, 0, 0, 0.05, 0.04), 1, I }), slide = 0 }
 end
+-- затвор на рукояти: насколько отведён, насколько повёрнут вверх и где в это время кисть. t: секунды после выстрела, q: во сколько раз медленнее
+function Anim.cycle(t, g, q)
+	t /= q or 1
+	local s, up = K(t, { 0.34, 0, 0.48, 1, 0.56, 1, 0.7, 0 }), K(t, { 0.24, 0, 0.34, 1, 0.7, 1, 0.8, 0 })
+	local at = CFrame.Angles(0, 0, rad(62 * up)) * g.knob + V(0.03, 0.02, s * g.back + 0.03)
+	local rest = g.grip + V(0.015, -0.03, 0.03)
+	local hand = nil
+	if t > 0.08 and t < 1 then hand = t < 0.24 and K(t, { 0.08, rest, 0.24, at }) or t > 0.8 and K(t, { 0.8, at, 1, rest }) or at end
+	return s, up, hand
+end
+-- винтовка с магазином и ручным затвором: магазин как у автомата, потом затвор
+function reload.bolt(k, g, c, empty)
+	local P = reload.ak(k, g, c, false)
+	if empty and k > 0.68 then P.slide, P.lift, P.right = Anim.cycle((k - 0.68) / 0.32, g) end
+	return P
+end
+-- Мосина: открыл затвор, вдавил обойму сверху, закрыл
+function reload.clip(k, g)
+	local tilt = A(10, 12, -20, -0.04, 0.1, 0.06)
+	local pouch, port = V(-0.5, -1.4, 0.8), g.eject + V(-0.05, 0.16, 0)
+	local s, up = K(k, { 0.14, 0, 0.22, 1, 0.76, 1, 0.84, 0 }), K(k, { 0.09, 0, 0.14, 1, 0.84, 1, 0.9, 0 })
+	local at = CFrame.Angles(0, 0, rad(62 * up)) * g.knob + V(0.03, 0.02, s * g.back + 0.03)
+	local rest = g.grip + V(0.015, -0.03, 0.03)
+	local right = k < 0.09 and K(k, { 0, rest, 0.09, at }) or k > 0.9 and K(k, { 0.9, at, 1, rest }) or at
+	local left = K(k, { 0.2, g.fore, 0.34, pouch, 0.5, port, 0.55, port, 0.66, port + V(0, -0.12, 0), 0.72, port + V(-0.2, 0.05, 0), 0.86, g.fore })
+	return { gun = K(k, { 0, I, 0.12, tilt, 0.55, tilt, 0.63, tilt * A(4, 0, 0, 0, -0.05, 0), 0.68, tilt, 0.84, tilt * A(-2, 0, 0, 0, 0, -0.03), 1, I }), left = left, right = right, slide = s, lift = up, shell = k > 0.32 and k < 0.66 }
+end
+-- обрез: стволы откидываются вниз на шарнире, два патрона разом, захлопнул
+local HINGE = V(0, -0.061, 0.036)
+function reload.double(k, g)
+	local tilt = A(14, 16, -14, -0.06, 0.1, 0.05)
+	local open = K(k, { 0.12, 0, 0.24, 1, 0.72, 1, 0.8, 0 })
+	local mag = around(HINGE, A(-40 * open, 0, 0))
+	local pouch, port = V(-0.6, -1.3, 0.9), mag * V(0, 0.06, 0.14)
+	local hold = mag * g.fore
+	local left = K(k, { 0.28, hold, 0.42, pouch, 0.56, port, 0.64, port + V(0, -0.03, -0.1), 0.72, hold })
+	return { gun = K(k, { 0, I, 0.12, tilt, 0.2, tilt * A(8, 0, 0, 0, 0.05, 0), 0.7, tilt * A(4, 0, 0, 0, 0.04, 0), 0.79, tilt * A(-6, 0, 0, 0, 0.03, 0), 0.84, tilt, 1, I }), left = left, mag = mag, shell = k > 0.4 and k < 0.63, slide = 0 }
+end
+function reload.flame(k, g)
+	local low = A(-30, 20, 12, 0.2, -2.1, 0.5)
+	return { gun = K(k, { 0, I, 0.25, low, 0.6, low, 0.88, A(3, -2, 0, 0, 0.04, 0.03), 1, I }), slide = 0 }
+end
 Anim.reload = reload
 
 -- бросок: чека, замах, бросок (отпускаем на THROW), следующая граната
@@ -118,9 +160,9 @@ function Anim.throw(k, g, next)
 end
 
 -- кувалда: замах над головой, удар на HIT
-Anim.HIT = { hammer = 0.47, wrench = 0.4 }
+Anim.HIT = { hammer = 0.47, wrench = 0.4, m9knife = 0.36, mpl50 = 0.42 }
 Anim.rest = {
-	hammer = CFrame.fromOrientation(rad(24), rad(48), 0), wrench = A(28, 18, -10), saw = A(6, 8, -26, 0.06, -0.04, -0.1), medkit = A(-24, 172, 0), bandage = A(10, 24, -14), rgd5 = A(6, 24, -6), m18 = A(6, 24, -6), molotov = A(8, 20, -8), tm62 = A(16, 0, 0),
+	hammer = CFrame.fromOrientation(rad(24), rad(48), 0), wrench = A(28, 18, -10), saw = A(6, 8, -26, 0.06, -0.04, -0.1), m9knife = A(34, 26, -12), mpl50 = A(34, 20, -12), medkit = A(-24, 172, 0), bandage = A(10, 24, -14), rgd5 = A(6, 24, -6), m18 = A(6, 24, -6), molotov = A(8, 20, -8), tm62 = A(16, 0, 0),
 }
 -- куда смотрит боёк: вверх, влево, крен; потом сдвиг правой кисти. Удары: 1 сверху, 2 наискось справа, 3 сбоку слева
 local RH = Anim.rest.hammer
@@ -133,6 +175,12 @@ local SWING = {
 Anim.SWINGS = #SWING
 function Anim.hammer(k, _, var) return { gun = K(k, SWING[var or 1] or SWING[1]) } end
 function Anim.wrench(k) return { gun = K(k, { 0, I, 0.25, A(26, -8, -30, 0.05, 0.22, 0.2), 0.42, A(-34, 10, 34, -0.24, 0.06, -0.45), 0.6, A(-30, 10, 30, -0.22, 0.06, -0.4), 1, I }) } end
+-- нож: укол вперёд или взмах наискось. Лопатка рубит сверху
+function Anim.m9knife(k, _, var)
+	if var == 2 then return { gun = K(k, { 0, I, 0.24, A(10, -50, -50, 0.24, 0.16, 0.05), 0.38, A(-18, 22, -70, -0.16, 0.08, -0.55), 0.56, A(-20, 60, -80, -0.42, 0, -0.3), 1, I }) } end
+	return { gun = K(k, { 0, I, 0.24, A(-14, -6, -20, 0.08, 0.1, 0.3), 0.38, A(-30, 0, -40, -0.22, 0.14, -0.85), 0.52, A(-30, 0, -36, -0.2, 0.12, -0.76), 1, I }) }
+end
+function Anim.mpl50(k) return { gun = K(k, { 0, I, 0.27, A(34, -10, -24, 0.06, 0.3, 0.2), 0.43, A(-42, 8, 26, -0.26, 0.04, -0.5), 0.6, A(-38, 8, 24, -0.24, 0.02, -0.42), 1, I }) } end
 function Anim.mine(k) return { gun = K(k, { 0, I, 0.35, A(-10, 0, 0, 0, -0.35, -0.4), 0.7, A(-34, 0, 0, 0, -1.15, -0.55), 0.86, A(-34, 0, 0, 0, -1.2, -0.5), 1, A(0, 0, 0, 0, -1.7, 0.3) }), hide = k > 0.8 } end
 -- аптечка: поднёс, открыл, приложил
 function Anim.medkit(k, g)

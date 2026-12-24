@@ -8,6 +8,7 @@ Set.List = {
 	gun = { { "rifle", "Автоматы" }, { "smg", "ПП" }, { "mg", "Пулемёты" }, { "sniper", "Снайперские" }, { "shot", "Дробовики" }, { "pistol", "Пистолеты" }, { "rocket", "Гранатомёты" }, { "nade", "Гранаты" }, { "tool", "Инструменты" }, { "med", "Медицина" } },
 } :: { [string]: { { string } } }
 local OF = {
+	scar = "rifle", famas = "rifle", m16 = "rifle", mp7 = "smg", p90 = "smg", uzi = "smg", ppsh = "smg", pkp = "mg", rpk74 = "mg", flame = "mg", awm = "sniper", mosin = "sniper", obrez = "shot", glock = "pistol", deagle = "pistol", rpg26 = "rocket", gustaf = "rocket", m9knife = "tool", mpl50 = "tool",
 	ak12 = "rifle", ak74m = "rifle", m4 = "rifle", pp19 = "smg", pkm = "mg", m249 = "mg", svd = "sniper", m82 = "sniper", shotgun = "shot", pm = "pistol", m9 = "pistol",
 	rpg7 = "rocket", javelin = "rocket", igla = "rocket", stinger = "rocket", rgd5 = "nade", m18 = "nade", molotov = "nade", tm62 = "nade", hammer = "tool", saw = "tool", wrench = "tool", medkit = "med", bandage = "med",
 	mig27 = "strike", su17 = "strike", su25 = "strike", su24 = "bomber", su34 = "bomber", tu160 = "bomber", b2 = "bomber", m3 = "bomber",

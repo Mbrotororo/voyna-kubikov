@@ -13,7 +13,7 @@ while True:
         g = "%s/%d/ids.json" % (T, i)
         try: ids.update(json.load(open(g)))
         except Exception: pass
-    json.dump(ids, open(f, "w"), indent=1)
+    json.dump(ids, open(f + ".new", "w"), indent=1); os.replace(f + ".new", f)  # выключится компьютер посреди записи: старый файл цел
     if not live: break
     time.sleep(3)
 print(len(ids), "ids, осталось", len([p for p in todo if os.path.basename(p)[:-4] not in ids])); shutil.rmtree(T)

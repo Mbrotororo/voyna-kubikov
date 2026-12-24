@@ -1,0 +1,35 @@
+# эдит «зимний бой» под звук из тиктока (111 ударов в минуту, первый удар 0.265 с). Самого звука в файле нет: его ставят в тиктоке кнопкой «Использовать звук», начало ролика совпадает с началом звука
+OUT = "out/voyna_zima.mp4"; W, H, FPS = 1080, 1920, 60
+T = .54067; MUSIC = ("tishina.wav", 0); HEAD = .02; TAIL = .4; P0 = .265 / T
+LOOK = dict(contrast=.15, sat=1.12, sharp=.3, glow=.12, vig=.2)
+CUTS = []; now = [0.0]
+def c(f, a, b, n, **k): CUTS.append(dict(f=f + "_P", a=round(a, 3), b=round(b, 3), n=n, **k)); now[0] += n
+c("t_ogon_tiger2_1", 1.88, 2.17, P0, zoom=.03)
+c("t_ogon_tiger2_1", 2.18, 2.7, 1, punch=.13, flash=.45, shake=.9)
+c("t_ogon_t62_2_-1", 2.18, 2.7, 1, punch=.11, flash=.3, shake=.8)
+c("t_ogon_msta", 2.18, 2.75, 1, punch=.11, flash=.3, shake=.8)
+c("stena_izba", 1.5, 2.6, 2, punch=.08, shake=.5)
+c("stena_izba", 2.95, 4.15, 2, punch=.1, shake=.7)
+c("ulica_izba", .9, 2.3, 2, punch=.08, flash=.2, shake=.4)
+c("t_edet_abramsx", 1.5, 2.1, 1, punch=.06)
+c("t_edet_abramsx", 2.1, 2.65, 1, punch=.08, shake=.5, ze=.3)
+c("zalp2", 1.0, 1.6, 1, punch=.1, flash=.3, shake=.6)
+c("zalp2", 1.6, 2.3, 1, punch=.08, shake=.6)
+c("dom_izba_w", .94, 1.64, 1, punch=.1, flash=.25, shake=.7)
+c("dom_house", .98, 1.68, 1, punch=.1, flash=.25, shake=.7)
+c("samolet_mig29_3", 1.1, 1.75, 1, ramp="out", p=1.3, punch=.08)
+c("samolet_su27_2", 1.2, 1.78, 1, punch=.1, flash=.25, shake=.6)
+c("vert_ah64_2", 1.95, 2.52, 1, punch=.08, shake=.4)
+c("vert_ah64_2", 2.52, 3.2, 1, punch=.1, shake=.7)
+c("stena_cabin", 2.95, 4.2, 2, punch=.1, flash=.25, shake=.7)
+c("t_edet_oplot_1", 1.7, 2.3, 1, punch=.06)
+c("t_edet_oplot_1", 2.3, 2.85, 1, punch=.08, shake=.5, ze=.3)
+c("obval_izba_z", .96, 1.65, 1, punch=.1, flash=.25, shake=.7)
+c("dom_izba", .94, 1.64, 1, punch=.1, flash=.25, shake=.7)
+c("tank_dom_cabin", 2.5, 3.2, 1, ze=.2)
+c("tank_dom_cabin", 3.2, 4.35, 2, ramp="in", punch=.12, flash=.45, shake=.9)
+c("stena_house_v", 2.9, 4.2, 2, punch=.12, flash=.25, shake=.8, rgb=3)
+c("ulica_izba", 2.3, 3.2, 1, punch=.08, shake=.5)
+c("atom_izba", .5, 1.04, 1, zoom=-.03)
+c("atom_izba", 1.05, 7.4, 22.33 / T - P0 - 32, ramp="in", p=1.2, punch=.1, flash=.6, shake=1.0, fadeout=.5)
+assert abs(now[0] * T - 22.33) < .001, now

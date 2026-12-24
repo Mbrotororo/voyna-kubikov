@@ -38,6 +38,12 @@ local TEXT = {
 	rpg7 = "Гранатомёт против техники и стен. Граната летит дугой", javelin = "Ракета с наведением, пробивает танк сверху", igla = "Ракета по самолётам и вертолётам, ловит тепло двигателя", stinger = "Ракета по самолётам и вертолётам, ловит тепло двигателя",
 	tm62 = "Кладётся на землю. Рвёт гусеницу и дно любой машины", rgd5 = "Осколочная граната: бросил и спрятался", m18 = "Дым закрывает обзор на полминуты", molotov = "Бутылка с огнём: поджигает землю и бойцов",
 	ak12 = "Новый автомат. Ровная отдача, бьёт в цель и на бегу", ak74m = "Надёжный автомат для любого боя", m4 = "Автомат с мягкой отдачей, удобен на средней дистанции", pkm = "Пулемёт с лентой на 100 патронов: прижимает врага к земле", m249 = "Лёгкий пулемёт, бегать с ним легче, чем с ПКМ", svd = "Снайперская винтовка с прицелом: стреляет быстро, прицел показывает метры", m82 = "Самая мощная винтовка. Пробивает силовую броню и лёгкую технику", pp19 = "Маленький и быстрый: лучший в домах и подъездах", shotgun = "Вблизи валит с одного выстрела, издалека почти не бьёт", pm = "Запасной пистолет, есть у каждого", m9 = "Пистолет на 15 патронов",
+	scar = "Автомат под винтовочный патрон: бьёт больно, магазин на 20", famas = "Самый скорострельный автомат. Магазин за рукоятью, поэтому он короткий", m16 = "Длинный ствол и ровная отдача: точнее М4, но поворачивается медленнее",
+	mp7 = "Крошка на 40 патронов, пробивает лёгкую броню", p90 = "50 патронов в прозрачном магазине сверху", uzi = "Недорогой и послушный: для подъездов и лестниц", ppsh = "Диск на 71 патрон: можно долго не отпускать кнопку",
+	pkp = "Пулемёт с толстым стволом: точнее ПКМ и меньше гуляет", rpk74 = "Ручной пулемёт на 45 патронов, с ним можно бегать", flame = "Струя огня до 40 метров. Поджигает дома, землю и бойцов",
+	awm = "Бьёт до полутора километров. После выстрела надо передёрнуть затвор", mosin = "Старая винтовка с прицелом. Пять патронов, затвор вручную", obrez = "Два ствола разом: в упор страшнее всего, дальше 35 метров бесполезен",
+	glock = "Лёгкий пистолет на 17 патронов", deagle = "Самый тяжёлый пистолет: два попадания валят бойца", rpg26 = "Одноразовая труба: лёгкая, но стреляет только на 250 метров", gustaf = "Гранатомёт с оптикой, достаёт до 700 метров",
+	m9knife = "Тихий и быстрый удар вблизи", mpl50 = "Рубит врага и копает землю",
 	hammer = "Кувалда двумя руками: ломает стены и головы", saw = "Пилит двери, доски и врагов вблизи", wrench = "Чинит технику: подойди и держи кнопку", medkit = "Возвращает 70 здоровья себе или товарищу", bandage = "Останавливает кровь: перевязывает руку, ногу или голову",
 	coins1 = "Горсть жетонов на первую покупку", coins2 = "Полный мешочек: хватит на автомат и пулемёт", coins3 = "Патронный ящик доверху: лёгкая машина или вертолёт",
 	coins4 = "Тяжёлый ящик: хватит на танк и истребитель", coins5 = "Целый сейф: самая дорогая техника сразу",
@@ -58,7 +64,7 @@ local function rank() return (Goods.rank(me:GetAttribute("xp") or 0)) end
 local function lists(tab)
 	local l = {}
 	if tab == "machine" then for _, c in Cat.List do if Goods.By[c.id] then table.insert(l, c.id) end end -- зенитка на базе не продаётся
-	elseif tab == "gun" then for _, g in Guns.List do table.insert(l, g.id) end
+	elseif tab == "gun" then for _, g in Guns.List do if RS.GunArt:FindFirstChild(g.id) then table.insert(l, g.id) end end -- модели ещё нет: не продаём
 	elseif tab == "suit" then for _, s in Suits.List do table.insert(l, "suit_" .. s.id) end
 	elseif tab == "coin" then return table.clone(Goods.Coins)
 	else l = { "bandage5", "medkit2" } end
@@ -203,13 +209,13 @@ function Menu.start()
 	-- прозрачный лист на весь экран: крутить вещь; Modal отпускает мышь
 	local sheet = Ui.new("TextButton", gui, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Modal = true })
 	-- звание
-	local rk = Ui.dock(gui, 0, 0, 14, 58, 330, 72) Ui.plate(rk, "feed", 0, 0, 330, 72)
+	local rk = Ui.hang(gui, 0, 0, 14, 58, 330, 72) Ui.plate(rk, "feed", 0, 0, 330, 72)
 	Ui.img(rk, "k_rank", 20, 16, 40, 40, { ZIndex = 2 })
 	local rkName = Ui.text(rk, "", 70, 15, 240, 24, { max = 21, left = true, heavy = true, z = 2 })
 	local _, rkBar = Ui.bar(rk, 70, 42, 150, 14, { ZIndex = 2 })
 	local rkNum = Ui.text(rk, "", 226, 40, 84, 17, { max = 14, right = true, color = C.dim, z = 2 })
 	-- жетоны
-	local tk = Ui.dock(gui, 1, 0, -14, 14, 304, 57) Ui.plate(tk, "feed", 0, 0, 250, 57)
+	local tk = Ui.hang(gui, 1, 0, -14, 14, 304, 57) Ui.plate(tk, "feed", 0, 0, 250, 57)
 	Ui.button(tk, "+", 254, 4, 50, 49, function() Menu.pick("coin") end) -- пополнить за робуксы
 	Ui.img(tk, "k_dog", 20, 12, 33, 33, { ZIndex = 2 })
 	local coins = Ui.text(tk, "", 60, 13, 172, 31, { max = 27, right = true, heavy = true, color = C.amber, z = 2 })
@@ -218,7 +224,7 @@ function Menu.start()
 	Ui.text(wt, "Везут со склада", 24, 15, 252, 34, { max = 24, z = 2 })
 	function Menu.busy(v) wt.Visible = v end
 	-- разделы
-	local side = Ui.dock(gui, 0, 0, 14, 138, 214, 460)
+	local side = Ui.hang(gui, 0, 0, 14, 138, 214, 460)
 	local tabSet = {}
 	for i, t in TABS do local _, _, set = Ui.button(side, t[2], 0, (i - 1) * 43, 214, 40, function() Menu.pick(t[1]) end) tabSet[t[1]] = set end
 	Ui.button(side, "Свой прицел", 0, #TABS * 43, 214, 40, function() Sight.show(true) end)
@@ -228,7 +234,7 @@ function Menu.start()
 	local function inHall() return me.Character ~= nil and me.Character:GetAttribute("Hall") == true end
 	Prof.build(gui)
 	-- карточка вещи
-	local card = Ui.dock(gui, 1, 0.5, -14, -16, 372, 474) Ui.plate(card, "card", 0, 0, 372, 474, { button = true })
+	local card = Ui.hang(gui, 1, 0.5, -14, -24, 372, 474) Ui.plate(card, "card", 0, 0, 372, 474, { button = true })
 	local info = Ui.box(card, 0, 0, 372, 474)
 	local title = Ui.text(info, "", 48, 47, 276, 32, { max = 30, left = true, heavy = true, z = 2 })
 	local about = Ui.text(info, "", 48, 82, 276, 52, { max = 17, left = true, low = true, color = C.dim, z = 2 }) about.TextWrapped = true about.TextYAlignment = Enum.TextYAlignment.Top
@@ -311,14 +317,14 @@ function Menu.start()
 		urT.Text = Ui.up("Сразу за ") .. rb .. " " .. utf8.char(0xE002)
 	end
 	-- лента вещей внизу
-	local belt = Ui.dock(gui, 0.5, 1, 0, -2, 1252, 126)
+	local belt = Ui.hang(gui, 0.5, 1, 0, -2, 1252, 126)
 	-- полки над лентой: танки, БТР, истребители, автоматы
-	local shelf = Ui.dock(gui, 0.5, 1, 0, -2, 1252, 166)
+	local shelf = Ui.hang(gui, 0.5, 1, 0, -2, 1252, 166)
 	local sect = {} -- вкладка -> выбранная полка
 	local roll = Ui.new("ScrollingFrame", belt, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5, ScrollBarImageColor3 = C.amber, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.new(), ElasticBehavior = Enum.ElasticBehavior.Never })
 	local cells = {}
 	-- ячейки бойца с 1 по 6, как в бою: нажал на ячейку, и выбранное оружие лежит в ней
-	local bag = Ui.dock(gui, 0.5, 1, -78, -178, 634, 58)
+	local bag = Ui.hang(gui, 0.5, 1, -78, -178, 634, 58)
 	local slot = {}
 	local function lay(n)
 		local id = Menu.id

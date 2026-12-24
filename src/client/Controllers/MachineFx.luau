@@ -169,8 +169,16 @@ end
 function MFx.wreck(m, how, seed, quiet, fly)
 	if not fly then MFx.char(m) end
 	local a = spotAt(m, "hull", m.c.air and V(0, m.c.mid + 1, 2) or V(0, 14, 2) * m.spec.cell)
-	emit(a, { Texture = SMOKE, Color = CS(C3(20, 18, 17), C3(64, 60, 56)), Size = seq(0, 3, 0.4, 11, 1, 22), Transparency = seq(0, 0.2, 0.6, 0.5, 1, 1), Lifetime = NR(5, 9), Rate = 9, Speed = NR(9, 15), Acceleration = V(1.6, 1.5, 0), RotSpeed = NR(-14, 14), Enabled = true })
+	emit(a, { Texture = SMOKE, Color = CS(C3(20, 18, 17), C3(64, 60, 56)), Size = seq(0, 3, 0.4, 11, 1, 22), Transparency = seq(0, 0.2, 0.6, 0.5, 1, 1), Lifetime = NR(5, 9), Rate = fly and 34 or 9, Speed = NR(9, 15), Acceleration = V(1.6, 1.5, 0), RotSpeed = NR(-14, 14), Enabled = true })
 	emit(a, { Texture = FIRE, Color = CS(C3(255, 220, 140), C3(210, 64, 14)), Size = seq(0, 2, 0.5, 4.5, 1, 1), Transparency = seq(0, 0.2, 1, 1), Lifetime = NR(0.5, 1.2), Rate = 30, Speed = NR(4, 11), SpreadAngle = Vector2.new(30, 30), LightEmission = 0.9, LightInfluence = 0, Brightness = 3, Enabled = true })
+	if fly then -- падает с высоты: сплошной чёрный шлейф, одни клубы на такой скорости рвутся на точки
+		local c = a:Clone() c:ClearAllChildren() a.CFrame *= CFrame.new(0, 2.6, 0) c.CFrame *= CFrame.new(0, -2.6, 0) c.Parent = a.Parent
+		local t = Instance.new("Trail") t.Attachment0, t.Attachment1, t.FaceCamera = a, c, true
+		t.Texture, t.TextureMode, t.TextureLength = img("trail"), Enum.TextureMode.Static, 60
+		t.Lifetime, t.MinLength, t.LightInfluence = 5, 2, 0.7
+		t.Color = CS(C3(26, 23, 21), C3(74, 70, 66)) t.WidthScale = seq(0, 0.5, 0.1, 1.6, 1, 6) t.Transparency = seq(0, 0.1, 0.5, 0.35, 1, 1)
+		t.Parent = a.Parent
+	end
 	if quiet then return end
 	local top = (m.cf * CFrame.new(0, 5, 0)).Position
 	Fx.boom(top, how == "ammo" and 9 or 4) MFx.chips(top, V(0, 1, 0), 40, m.c)

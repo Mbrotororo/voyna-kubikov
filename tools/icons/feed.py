@@ -5,7 +5,7 @@ from PIL import Image
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); O = R + "/art/icons/feed"; os.makedirs(O, exist_ok=True); W, CW, CH = 1024, 204, 64; rects = {}
 H = R + "/art/icons/hud/"; land = {os.path.basename(p)[2:] for p in glob.glob(H + "s_*.png")}
 air = [p for p in glob.glob(H + "h_*.png") if os.path.basename(p)[2:] not in land]   # самолёты: силуэт сверху носом вправо, вертолёты: общий вид
-air = [H + "v_" + os.path.basename(p)[2:] if os.path.basename(p)[2:-4] in ("mi24", "uh60", "ah64") else p for p in air]
+air = [H + "v_" + os.path.basename(p)[2:] if os.path.basename(p)[2:-4] in ("mi24", "uh60", "ah64", "mi2", "ah1", "oh58", "t129", "z10", "ka50") else p for p in air]
 ps = sorted(glob.glob(H + "g_*.png") + glob.glob(H + "s_*.png")) + sorted(air) + [p for p in (H + "a_nuke.png", H + "a_tsar.png") if os.path.exists(p)]; S = Image.new("RGBA", (W, 1024), (226, 222, 206, 0))
 for i, p in enumerate(ps):
     im = Image.open(p).convert("RGBA"); im = im.rotate(-90, expand=True) if os.path.basename(p)[:2] == "h_" else im; im = im.crop(im.getchannel("A").point(lambda a: 255 if a > 20 else 0).getbbox()); a = np.asarray(im).astype(np.float32) / 255; al = a[:, :, 3]; g = a[:, :, :3].mean(2); m = al > .5

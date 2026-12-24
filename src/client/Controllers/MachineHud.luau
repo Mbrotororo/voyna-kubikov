@@ -23,8 +23,16 @@ local SHORT = { ["Осколочно-фугасный"] = "Фугасный" }
 local REACH = { t90m = 21, m1a2 = 21, leo2 = 21, btr80 = 6.8, btr82 = 10.1, m1151 = 6.4, m1151t = 6.2 } -- ствол вперёд от оси башни на снимке
 local WHEELS = { btr80 = { -20, -6.5, 10.5, 24, 12.6 }, btr82 = { -20, -6.5, 10.5, 24, 12.6 }, m1151 = { -16.2, 16.8, 10 }, m1151t = { -16.2, 16.8, 10 } } -- места колёс вдоль, последнее число: вбок
 -- снимки авиации сверху: сторона кадра и сдвиг середины в стадах (art/icons/hud/top.json)
+-- длинные машины сняты сверху мельче, во столько раз. Отсюда же числа берут scheme.py, radar.py и build.py plan
+local WIDE = { patriot = 1.42, dome = 1.42, archer = 1.42, puls = 1.42, tornado = 1.42, groza = 1.42, maus = 1.42 }
 local TOP = {
 	ah64 = { 64.69, 0, 6.63 },
+	ka50 = { 55.38, 1.34, 4.32 },
+	mi2 = { 51.92, 1.68, 8.94 },
+	ah1 = { 50.9, 0, 7.74 },
+	oh58 = { 45.56, 0, 4.31 },
+	z10 = { 58.48, -0.19, 5.22 },
+	t129 = { 50.7, -0.27, 3.44 },
 	b2 = { 193.03, 0, -0.18 },
 	f4 = { 71.34, 0, -1.43 },
 	m3 = { 193.97, 0, -3.39 },
@@ -175,22 +183,23 @@ function Hud.start()
 		local kf = math.min(187 / (front + half), 9)
 		local cx, cy = 120, 95.5 + (front - half) / 2 * kf
 		local function at(p, name, x, z, w, hh, zi, pr) local q = pr or {} q.AnchorPoint = Vector2.new(0.5, 0.5) q.ZIndex = zi return Ui.img(p, name, x, z, w, hh, q) end
-		at(field, "h_" .. id, cx, cy, 34 * 300 / 512 * kf, 34 * kf, 2)
+		local A, B = 34 * (WIDE[id] or 1), 42 * (WIDE[id] or 1)
+		at(field, "h_" .. id, cx, cy, A * 300 / 512 * kf, A * kf, 2)
 		-- ходовая: подсветка сбитой гусеницы или колёс
 		for i, side in { "trackL", "trackR" } do
 			local sx = i == 1 and -1 or 1
 			local l = {}
 			local W = WHEELS[id]
 			if W then for j = 1, #W - 1 do table.insert(l, at(field, "m_wheel", cx + sx * W[#W] * S * kf, cy + W[j] * S * kf, 3.4 * S * kf, 11.5 * S * kf, 3, { ScaleType = Enum.ScaleType.Stretch })) end
-			else l[1] = glow(field, id, #m.c.mods + i, cx, cy, 34 * kf, 3) end
+			else l[1] = glow(field, id, #m.c.mods + i, cx, cy, A * kf, 3) end
 			bits[side] = l
 		end
 		turret = Ui.box(field, cx, cy + t * kf, 0, 0, { ZIndex = 5 })
-		at(turret, "t_" .. id, 0, 0, 42 * kf, 42 * kf, 5)
+		at(turret, "t_" .. id, 0, 0, B * kf, B * kf, 5)
 		spot = function(part, p) if part == "hull" then return field, cx + p.X * kf, cy + p.Z * kf elseif part == "turret" then return turret, p.X * kf, p.Z * kf end return nil, 0, 0 end
 		for k, q in m.c.mods do
 			local on = q.part ~= "hull"
-			bits[q.id] = { on and glow(turret, id, k, 0, 0, 42 * kf, 6) or glow(field, id, k, cx, cy, 34 * kf, 3) }
+			bits[q.id] = { on and glow(turret, id, k, 0, 0, B * kf, 6) or glow(field, id, k, cx, cy, A * kf, 3) }
 			local g = q.crew and { "m_crew", 19 } or GLYPH[q.id]
 			if not g then continue end
 			local x, z = q.at.X * S * kf, q.at.Z * S * kf
@@ -241,7 +250,7 @@ function Hud.start()
 			if D.seat == 1 then
 				for k, g in Fly.list(m) do
 					local s = G[g].shells[1]
-					table.insert(all, { g = g, s = 1, sh = s, key = Keys.label(p .. k), n = k, name = G[g].name, pic = Ui.has("a_" .. G[g].hang) and "a_" .. G[g].hang or s.bomb and "sh_he" or s.rocket and "sh_heat" or "sh_atgm" })
+					table.insert(all, { g = g, s = 1, sh = s, key = Keys.label(p .. k), n = k, name = G[g].name, pic = Ui.has("a_" .. (s.like or G[g].hang)) and "a_" .. (s.like or G[g].hang) or s.bomb and "sh_he" or s.rocket and "sh_heat" or "sh_atgm" })
 				end
 			end
 		elseif D.hold == "main" then

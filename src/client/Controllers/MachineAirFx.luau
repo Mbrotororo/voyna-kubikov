@@ -82,6 +82,7 @@ function A.pylon(m, g)
 	for _, j in w.at do if not (m.broken and m.broken[j]) then table.insert(at, j) end end
 	local gone = w.ammo[1] / math.max(#w.at, 1) * #at - (m.ammo[g][1] or 0)
 	if #at == 0 then gone = w.ammo[1] - (m.ammo[g][1] or 0) end
+	if w.from then local q = w.from[gone % #w.from + 1] return m.cf * CFrame.new(q[1] * 0.357, q[2] * 0.357, q[3] * 0.357) end -- трубы вылеплены на самой машине
 	local a = #at > 0 and m.spec.arms[at[gone % #at + 1]]
 	return m.cf * (a and CFrame.new(a[2], a[3] - 1.2, a[4]) or CFrame.new((gone % 2 - 0.5) * 2, m.c.mid - (m.c.big and 4 or 2.4), 0))
 end
@@ -90,6 +91,8 @@ local function body(kind, rocket)
 		local p = bit(V(0.26, 0.26, 2.6), C3(70, 74, 62)) p.Material = Enum.Material.Metal
 		return p
 	end
+	local h = Air.Hang[kind]
+	kind = h and h.like or kind
 	local q = require(RS.Shared.Machines["arms.data"])[kind]
 	local own = (kind == "nuke" or kind == "tsar") and RS.MachineArt:FindFirstChild(kind) -- ядерная бомба лежит отдельно, своей моделью
 	local src = own and own:FindFirstChildOfClass("MeshPart") or q and RS.MachineArt.arms:FindFirstChild(q[1])

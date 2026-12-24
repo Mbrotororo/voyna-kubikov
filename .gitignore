@@ -73,3 +73,6 @@ tools/city/b_test.py
 src/shared/ArtCity/
 art/city/
 tools/gen/_boom_*
+# ролики
+promo/
+tools/film/hwnd.txt

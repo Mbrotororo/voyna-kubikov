@@ -359,7 +359,7 @@ function Machine.strike(m, part: string, cell: Vector3, dir: Vector3, s: any, di
 	if res == "no" then tell("mark", m.id, part, lp, dl, 0.36, s.kind == "mg" and 0.18 or 0.5, 0) return #info > 0 and "era" or "no", info end
 	-- пробил: конус осколков внутри ранит начинку
 	local small = s.kind == "mg" or s.r <= 2 and s.dmg < 60
-	local hole = small and 0.3 or chem and 0.8 or 1.05
+	local hole = s.kind == "mg" and 0.3 or small and 0.6 or chem and 0.8 or 1.05 -- пуля, автопушка, кумулятивный, снаряд
 	if m.c.air then hole = small and s.r < 0.5 and 0.3 or math.max(small and 0.62 + s.r * 0.6 or 1.9, m.spec.cell * (small and 0.95 or 1.5)) end -- тонкая обшивка: снаряд пушки рвёт дыру
 	local rec = { "mark", m.id, part, lp, dl, small and hole < 0.6 and 0.8 or 2.2, hole, math.random(1, 1e6) }
 	if #m.marks < 60 then table.insert(m.marks, rec) end

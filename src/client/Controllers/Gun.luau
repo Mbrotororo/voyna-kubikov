@@ -54,7 +54,7 @@ function Gun.bullets(q, from, dir, seed, mine, sq, skip, muz, tg)
 	local r = Random.new(seed)
 	for i = 1, n do
 		local d = n > 1 and spray(dir, 2.4, r) or dir
-		local b = { pos = from, from = muz or from, vel = d * q.speed, g = q, mine = mine, seq = sq, skip = skip, tracer = q.kind == "gun" and (seed % 3 == 0 or q.style == "box" and seed % 2 == 0) }
+		local b = { pos = from, from = muz or from, vel = d * q.speed, g = q, mine = mine, seq = sq, skip = skip, tracer = q.kind == "gun" and q.style ~= "flame" and (seed % 3 == 0 or q.style == "box" and seed % 2 == 0) }
 		if tg and Gun.homing and q.seek then Gun.homing(b, q, tg, seed) end
 		Fx.shot(b)
 	end
@@ -91,7 +91,7 @@ local function shoot(q)
 	Gun.bullets(q, from, dir, seed, true, seq, skipList(), mz.Position, tg)
 	if not View.scoped then Fx.muzzle(mz, q, true) end
 	Snd.shot(q.id, mz.Position, true)
-	if q.style == "pump" then Snd.here("pump", 170, 1.1, 0.18) end
+	if q.style == "pump" then Snd.here("pump", 170, 1.1, 0.18) elseif q.knob then Snd.here("bolt", 170, 0.92, 0.34) Snd.here("bolt", 150, 1.08, 0.62) end
 	if q.kind == "launch" then Fx.backblast(mz, 4.6) end
 	-- гильза
 	if q.shell and not Gun.third then
@@ -122,7 +122,7 @@ local function strike(q)
 	if not r then return end
 	local m = type(r) ~= "table" and Fx.human(r.Instance) or nil
 	Fx.impact(type(r) == "table" and r or r.Instance, r.Position, r.Normal, cam.CFrame.LookVector, q.id == "hammer")
-	if q.id == "hammer" then Snd.at(r.Position, "sledge", 320, 0.9, 40) elseif q.id == "wrench" then Snd.at(r.Position, "clank", 200, 1.2, 26) end
+	if q.id == "hammer" then Snd.at(r.Position, "sledge", 320, 0.9, 40) elseif q.id == "wrench" or q.id == "mpl50" then Snd.at(r.Position, "clank", q.id == "mpl50" and 130 or 200, 1.2, 26) end
 	act:FireServer("melee", q.id, m and r.Position or r.Position - r.Normal * 0.4, m, m and r.Instance.Name)
 end
 local lastSwing = 1
@@ -134,7 +134,7 @@ local function use(q)
 			return
 		end
 		-- удары кувалдой случайные, один и тот же подряд не выпадает
-		local var = q.id == "hammer" and (lastSwing - 1 + math.random(1, Anim.SWINGS - 1)) % Anim.SWINGS + 1 or 1
+		local var = q.id == "m9knife" and math.random(1, 2) or q.id == "hammer" and (lastSwing - 1 + math.random(1, Anim.SWINGS - 1)) % Anim.SWINGS + 1 or 1
 		if q.id ~= "saw" then Snd.here("whiz", q.id == "hammer" and 110 or 80, q.id == "hammer" and 0.42 or 0.6, q.id == "hammer" and 0.18 or 0.08) end -- взмах рассекает воздух
 		lastSwing = var act:FireServer("swing", q.id, var)
 		cur = { kind = q.id, t = 0, T = q.use, var = var, at = Anim.HIT[q.id], fn = function() strike(q) View.st.vr -= 12 Fx.shake = math.max(Fx.shake or 0, 0.35) end }
@@ -275,7 +275,7 @@ function Gun.start()
 		local fast = sprint and not crawl and not Gun.aim and leg == 0 and not Gun.down and not (cur and cur.hold)
 		if hum then
 			local w = leg == 2 and 5 or leg == 1 and 7.5 or fast and 21 or Gun.aim and 8 or 13.5
-			if q and (q.id == "m82" or q.id == "pkm" or q.id == "javelin") then w *= 0.85 end
+			if q and (q.id == "m82" or q.id == "pkm" or q.id == "javelin" or q.id == "pkp" or q.id == "flame" or q.id == "gustaf") then w *= 0.85 end
 			w *= c:GetAttribute("Speed") or 1
 			if crawl then w = 3.2 end
 			hum.WalkSpeed = w hum.JumpHeight = crawl and 0 or leg > 0 and 2.5 or 5.5

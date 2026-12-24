@@ -327,6 +327,46 @@ function Skin.first(s: Skin, p: Vector3, d: Vector3): Vector3?
 	return nil
 end
 
+-- Поверхность вокруг попадания: c кубик на пути, d куда летел снаряд, big радиус следа (всё в кубиках). Ступеньки кубиков сглаживаются в ровную
+-- плоскость, как у самой модели. Отдаёт точку, нормаль и сколько следа поместится, не свисая с края (1 весь)
+local FACE = { Vector3.xAxis, -Vector3.xAxis, Vector3.yAxis, -Vector3.yAxis, Vector3.zAxis, -Vector3.zAxis }
+function Skin.plane(s: Skin, c: Vector3, d: Vector3, big: number): (Vector3, Vector3, number)
+	local cx, cy, cz = math.floor(c.X), math.floor(c.Y), math.floor(c.Z)
+	local n, mid, sum = Vector3.zero, Vector3.zero, 0
+	for x = cx - 3, cx + 3 do for y = cy - 3, cy + 3 do for z = cz - 3, cz + 3 do
+		if at(s, x, y, z) == 0 then continue end
+		local o = Vector3.new(x + 0.5, y + 0.5, z + 0.5)
+		for _, f in FACE do
+			local k = -f:Dot(d)
+			if k < 0.08 or at(s, x + f.X, y + f.Y, z + f.Z) ~= 0 then continue end
+			local p = o + f * 0.5
+			local g = (p - c).Magnitude
+			local w = math.exp(-g * g / 6)
+			n += f * w mid += p * w sum += w
+		end
+	end end end
+	if sum < 1e-4 then return c, -d, 0.6 end
+	n, mid = n.Unit, mid / sum
+	local k = d:Dot(n)
+	local p = math.abs(k) > 0.25 and c + d * ((mid - c):Dot(n) / k) or c - n * (c - mid):Dot(n)
+	-- поместится ли: вокруг должна быть поверхность, а не воздух
+	local u = (math.abs(n.Y) > 0.9 and Vector3.xAxis or Vector3.yAxis):Cross(n).Unit
+	local v = n:Cross(u)
+	local fit = 0.4
+	for _, r in { 1, 0.8, 0.6 } do
+		local ok = 0
+		for i = 0, 7 do
+			local a = i * math.pi / 4
+			local q = p + (u * math.cos(a) + v * math.sin(a)) * big * r * 0.72
+			local i1, i2, o1 = q - n * 0.7, q - n * 1.4, q + n * 1.6
+			if (at(s, i1.X // 1, i1.Y // 1, i1.Z // 1) ~= 0 or at(s, i2.X // 1, i2.Y // 1, i2.Z // 1) ~= 0) and at(s, o1.X // 1, o1.Y // 1, o1.Z // 1) == 0 then ok += 1 end
+		end
+		if ok >= 7 then fit = r break end
+	end
+	return p, n, fit
+end
+function Skin.label(s: Skin, c: Vector3): number return s.whole and r8(s.b.lab, c.X // 1 + s.nx * (c.Z // 1 + s.nz * (c.Y // 1))) or 0 end
+
 -- Пробоина: от точки p к точке q (в кубиках части), радиус r. Отдаёт, что убрать и что добавить, и сколько кубиков вылетело.
 function Skin.hit(s: Skin, p: Vector3, q: Vector3, r: number, seed: number): ({ Item }, { Item }, number)
 	local v = s.b.v
