@@ -25,6 +25,17 @@ return {
 			{ id = "fuel", part = "hull", at = V(0, 8.5, 17), r = 5, hp = 70 },
 		},
 	},
+	avenger = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-6, 13, -2), r = 4, hp = 60, crew = true },
+			{ id = "gunner", part = "turret", at = V(0, 18, 9.5), r = 3.6, hp = 60, crew = true },
+			{ id = "engine", part = "hull", at = V(0, 10, -16), r = 6, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(5, 8, 18), r = 4, hp = 70 },
+			{ id = "ammo", part = "turret", at = V(5.5, 14.8, 12), r = 2, hp = 60 },
+			{ id = "breech", part = "turret", at = V(0, 21.6, 18.6), r = 2.6, hp = 90 },
+		},
+		tubes = { V(7.93, 25.3, 7.4), V(-7.93, 25.3, 7.4), V(6.17, 25.3, 7.4), V(-6.17, 25.3, 7.4), V(7.93, 23.4, 7.4), V(-7.93, 23.4, 7.4), V(6.17, 23.4, 7.4), V(-6.17, 23.4, 7.4) },
+	},
 	bmpt = {
 		mods = {
 			{ id = "driver", part = "hull", at = V(0, 9.5, -14.5), r = 4, hp = 60, crew = true },
@@ -64,6 +75,38 @@ return {
 			{ id = "ammo", part = "turret", at = V(0, 19.8, 22.5), r = 4.2, hp = 60 },
 		},
 	},
+	deriv = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-4.9, 12.5, -19.4), r = 2.2, hp = 60, crew = true },
+			{ id = "commander", part = "hull", at = V(2.4, 12.5, -19.4), r = 2.2, hp = 60, crew = true },
+			{ id = "gunner", part = "hull", at = V(8.4, 13.5, -19.2), r = 2.2, hp = 60, crew = true },
+			{ id = "engine", part = "hull", at = V(1.5, 11, 23), r = 5.5, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(0, 13.5, -27), r = 2.6, hp = 70 },
+			{ id = "ammo", part = "hull", at = V(0, 13, -3), r = 5, hp = 60 },
+			{ id = "breech", part = "turret", at = V(1.5, 22.9, -1), r = 2.4, hp = 90 },
+		},
+	},
+	dome = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-5, 18.5, -26), r = 4, hp = 60, crew = true },
+			{ id = "commander", part = "hull", at = V(5, 18.5, -26), r = 4, hp = 60, crew = true },
+			{ id = "engine", part = "hull", at = V(0, 11.5, -38), r = 6, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(-8.8, 6.9, -24.3), r = 3.5, hp = 70 },
+			{ id = "ammo", part = "turret", at = V(0, 32, 38.5), r = 6, hp = 60 },
+		},
+		tubes = { V(-9.04, 36.975, 10.3), V(9.04, 36.975, 10.3), V(-4.52, 36.975, 10.3), V(4.52, 36.975, 10.3), V(0, 36.975, 10.3), V(-9.04, 31.925, 10.3), V(9.04, 31.925, 10.3), V(-4.52, 31.925, 10.3), V(4.52, 31.925, 10.3), V(0, 31.925, 10.3), V(-9.04, 26.875, 10.3), V(9.04, 26.875, 10.3), V(-4.52, 26.875, 10.3), V(4.52, 26.875, 10.3), V(0, 26.875, 10.3), V(-9.04, 21.825, 10.3), V(9.04, 21.825, 10.3), V(-4.52, 21.825, 10.3), V(4.52, 21.825, 10.3), V(0, 21.825, 10.3) },
+	},
+	gepard = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(7.2, 10.5, -18.5), r = 4, hp = 60, crew = true },
+			{ id = "commander", part = "turret", at = V(-3.4, 22, -4.5), r = 3.6, hp = 60, crew = true },
+			{ id = "gunner", part = "turret", at = V(3.4, 22, -4.5), r = 3.6, hp = 60, crew = true },
+			{ id = "breech", part = "turret", at = V(-8.65, 24.5, 2), r = 3, hp = 90 },
+			{ id = "ammo", part = "turret", at = V(0, 14, 2), r = 6, hp = 60 },
+			{ id = "engine", part = "hull", at = V(0, 11, 27), r = 8, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(12.5, 14.6, 17.5), r = 3.5, hp = 70 },
+		},
+	},
 	kf51 = {
 		mods = {
 			{ id = "driver", part = "hull", at = V(5.6, 10.5, -19.5), r = 4, hp = 60, crew = true },
@@ -75,6 +118,16 @@ return {
 			{ id = "breech", part = "turret", at = V(0, 20.5, -5), r = 3.5, hp = 90 },
 			{ id = "ammo", part = "turret", at = V(0, 22.8, 13.5), r = 5, hp = 60 },
 		},
+	},
+	kub = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-6.4, 11, -22), r = 2.2, hp = 60, crew = true },
+			{ id = "commander", part = "hull", at = V(0.6, 11, -22), r = 2.2, hp = 60, crew = true },
+			{ id = "gunner", part = "hull", at = V(6.8, 11, -20), r = 2.2, hp = 60, crew = true },
+			{ id = "engine", part = "hull", at = V(0, 10.5, 22), r = 5.5, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(-11.5, 13.2, 10), r = 2.5, hp = 70 },
+		},
+		tubes = { V(-10, 25.9, -51.7), V(10, 25.9, -51.7), V(0, 25.9, -51.7) },
 	},
 	kv2 = {
 		mods = {
@@ -114,6 +167,19 @@ return {
 			{ id = "rack", part = "turret", at = V(0, 24.5, 22), r = 5, hp = 60 },
 		},
 	},
+	m163 = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-6.6, 11.5, -10), r = 3.6, hp = 60, crew = true },
+			{ id = "commander", part = "hull", at = V(4.6, 11.8, 15.4), r = 3.4, hp = 60, crew = true },
+			{ id = "loader", part = "hull", at = V(-3, 11, 11.5), r = 3.4, hp = 60, crew = true },
+			{ id = "gunner", part = "turret", at = V(0, 21.8, 4.9), r = 2.8, hp = 60, crew = true },
+			{ id = "engine", part = "hull", at = V(4.5, 10.5, -13.5), r = 5.5, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(-9.4, 12.5, 16.5), r = 3.1, hp = 70 },
+			{ id = "ammo", part = "hull", at = V(-5.2, 11.5, 2.5), r = 4.3, hp = 60 },
+			{ id = "rack", part = "hull", at = V(7.8, 13.2, 4.5), r = 3.4, hp = 60 },
+			{ id = "breech", part = "turret", at = V(0, 22.1, -0.6), r = 2.2, hp = 90 },
+		},
+	},
 	maus = {
 		mods = {
 			{ id = "driver", part = "hull", at = V(-3.2, 14.5, -29), r = 4, hp = 60, crew = true },
@@ -139,6 +205,42 @@ return {
 			{ id = "breech", part = "turret", at = V(0, 17.1, -6.5), r = 2.2, hp = 90 },
 		},
 	},
+	ostwind = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-5.4, 10.8, -14), r = 3.6, hp = 60, crew = true },
+			{ id = "gunner", part = "turret", at = V(5.6, 21.6, -2.4), r = 3, hp = 60, crew = true },
+			{ id = "commander", part = "turret", at = V(4.5, 21.6, 6), r = 2.9, hp = 60, crew = true },
+			{ id = "loader", part = "turret", at = V(-7.6, 21.2, 1.6), r = 2.9, hp = 60, crew = true },
+			{ id = "engine", part = "hull", at = V(0, 10.2, 16), r = 6.2, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(0, 6.6, -1.5), r = 3, hp = 70 },
+			{ id = "ammo", part = "hull", at = V(-5.2, 11, 1.5), r = 4, hp = 60 },
+			{ id = "breech", part = "turret", at = V(0, 22.3, 2), r = 2.4, hp = 90 },
+			{ id = "rack", part = "turret", at = V(-2.6, 19.6, 7.2), r = 2.6, hp = 60 },
+		},
+	},
+	otomatic = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(5.4, 10.5, -19.5), r = 4, hp = 60, crew = true },
+			{ id = "gunner", part = "turret", at = V(5.6, 22.5, -2), r = 3.5, hp = 60, crew = true },
+			{ id = "commander", part = "turret", at = V(5.8, 23, 5.5), r = 3.5, hp = 60, crew = true },
+			{ id = "loader", part = "turret", at = V(-5.4, 22.5, 1.5), r = 3.6, hp = 60, crew = true },
+			{ id = "breech", part = "turret", at = V(0, 24.6, -8), r = 3.5, hp = 90 },
+			{ id = "ammo", part = "turret", at = V(0, 24.5, 17), r = 6, hp = 60 },
+			{ id = "rack", part = "turret", at = V(-6, 23, -8), r = 3, hp = 60 },
+			{ id = "engine", part = "hull", at = V(0, 11, 22), r = 8, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(13, 15, 4), r = 3.5, hp = 70 },
+		},
+	},
+	patriot = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-6.5, 18.5, -43), r = 4, hp = 60, crew = true },
+			{ id = "commander", part = "hull", at = V(6.5, 18.5, -43), r = 4, hp = 60, crew = true },
+			{ id = "engine", part = "hull", at = V(-6.5, 21.5, -31), r = 6, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(11.7, 9, 1.6), r = 3.5, hp = 70 },
+			{ id = "ammo", part = "turret", at = V(0, 32, 32), r = 6, hp = 60 },
+		},
+		tubes = { V(-6.2, 35.05, -14.8), V(6.2, 35.05, -14.8), V(-6.2, 25.95, -14.8), V(6.2, 25.95, -14.8) },
+	},
 	pt91 = {
 		mods = {
 			{ id = "driver", part = "hull", at = V(0, 9.5, -16), r = 3, hp = 60, crew = true },
@@ -150,6 +252,32 @@ return {
 			{ id = "rack", part = "hull", at = V(0, 6.5, -0.5), r = 5.5, hp = 60 },
 			{ id = "breech", part = "turret", at = V(0, 17.4, -4.5), r = 2.2, hp = 90 },
 		},
+	},
+	strela1 = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-4.3, 12.5, -10), r = 3.6, hp = 60, crew = true },
+			{ id = "commander", part = "hull", at = V(4.3, 12.5, -10), r = 3.6, hp = 60, crew = true },
+			{ id = "gunner", part = "turret", at = V(0, 20, 1), r = 3, hp = 60, crew = true },
+			{ id = "engine", part = "hull", at = V(0, 10.5, 20), r = 6, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(7.5, 14, 13), r = 3, hp = 70 },
+			{ id = "ammo", part = "turret", at = V(5.75, 28.05, -1), r = 3.5, hp = 60 },
+			{ id = "rack", part = "turret", at = V(-5.75, 28.05, -1), r = 3.5, hp = 60 },
+			{ id = "breech", part = "turret", at = V(0, 26.5, 2), r = 2.8, hp = 90 },
+		},
+		tubes = { V(-7.15, 28.05, -10.5), V(7.15, 28.05, -10.5), V(-4.35, 28.05, -10.5), V(4.35, 28.05, -10.5) },
+	},
+	strela10 = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-5.6, 11.5, -15), r = 3.6, hp = 60, crew = true },
+			{ id = "commander", part = "hull", at = V(5.6, 11.5, -15), r = 3.6, hp = 60, crew = true },
+			{ id = "gunner", part = "turret", at = V(0, 18.5, 10.5), r = 3, hp = 60, crew = true },
+			{ id = "engine", part = "hull", at = V(-1.5, 11, -3), r = 5.5, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(-10.5, 12.8, 23), r = 2.6, hp = 70 },
+			{ id = "rack", part = "hull", at = V(6, 9.5, 22), r = 3.5, hp = 60 },
+			{ id = "ammo", part = "turret", at = V(6.05, 28.05, 11.5), r = 3.4, hp = 60 },
+			{ id = "breech", part = "turret", at = V(0, 26.5, 13), r = 2.8, hp = 90 },
+		},
+		tubes = { V(-7.65, 28.05, 0.2), V(7.65, 28.05, 0.2), V(-4.45, 28.05, 0.2), V(4.45, 28.05, 0.2) },
 	},
 	strv103 = {
 		mods = {
@@ -212,6 +340,31 @@ return {
 			{ id = "rack", part = "hull", at = V(11, 15.2, 2), r = 4, hp = 60 },
 		},
 	},
+	tor = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-5.4, 14, -28), r = 3.4, hp = 60, crew = true },
+			{ id = "commander", part = "hull", at = V(2.2, 14, -28), r = 3.4, hp = 60, crew = true },
+			{ id = "gunner", part = "hull", at = V(2, 14, -20), r = 3.4, hp = 60, crew = true },
+			{ id = "ammo", part = "turret", at = V(0, 27, 0), r = 5, hp = 60 },
+			{ id = "engine", part = "hull", at = V(0, 11.5, 22), r = 5.5, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(-9, 12.5, -3), r = 3.5, hp = 70 },
+		},
+		tubes = { V(-3.9, 33.8, -3.5), V(3.9, 33.8, -3.5), V(-1.3, 33.8, -3.5), V(1.3, 33.8, -3.5), V(-3.9, 33.8, -1.3), V(3.9, 33.8, -1.3), V(-1.3, 33.8, -1.3), V(1.3, 33.8, -1.3), V(-3.9, 33.8, 1.1), V(3.9, 33.8, 1.1), V(-1.3, 33.8, 1.1), V(1.3, 33.8, 1.1), V(-3.9, 33.8, 3.3), V(3.9, 33.8, 3.3), V(-1.3, 33.8, 3.3), V(1.3, 33.8, 3.3) },
+	},
+	tunguska = {
+		mods = {
+			{ id = "driver", part = "hull", at = V(-4.6, 13.5, -25), r = 3.6, hp = 60, crew = true },
+			{ id = "commander", part = "turret", at = V(2.8, 25.5, -8.4), r = 3.4, hp = 60, crew = true },
+			{ id = "gunner", part = "turret", at = V(-3, 25, -3), r = 3.4, hp = 60, crew = true },
+			{ id = "loader", part = "turret", at = V(1.4, 25.5, 0.5), r = 3.4, hp = 60, crew = true },
+			{ id = "breech", part = "turret", at = V(8.1, 27.2, 2.4), r = 2.5, hp = 90 },
+			{ id = "ammo", part = "turret", at = V(0, 23.5, -6), r = 3.2, hp = 60 },
+			{ id = "rack", part = "turret", at = V(11.5, 25.5, -2), r = 3, hp = 60 },
+			{ id = "engine", part = "hull", at = V(0, 13, 24), r = 6, hp = 160 },
+			{ id = "fuel", part = "hull", at = V(-9, 15, 0), r = 3.5, hp = 70 },
+		},
+		tubes = { V(-12.4, 26.55, -20), V(12.4, 26.55, -20), V(-12.4, 24.55, -20), V(12.4, 24.55, -20), V(-10.55, 26.55, -20), V(10.55, 26.55, -20), V(-10.55, 24.55, -20), V(10.55, 24.55, -20) },
+	},
 	type10 = {
 		mods = {
 			{ id = "driver", part = "hull", at = V(-4.5, 9.5, -17), r = 3.5, hp = 60, crew = true },
@@ -233,6 +386,15 @@ return {
 			{ id = "fuel", part = "hull", at = V(6.5, 9.5, 16), r = 3, hp = 70 },
 			{ id = "breech", part = "turret", at = V(0, 19.8, 0), r = 3, hp = 90 },
 			{ id = "ammo", part = "turret", at = V(0, 20, 20), r = 4.5, hp = 60 },
+		},
+	},
+	zu23 = {
+		mods = {
+			{ id = "gunner", part = "turret", at = V(-2.6, 8, 5.8), r = 2.6, hp = 60, crew = true },
+			{ id = "commander", part = "turret", at = V(2.6, 8, 5.8), r = 2.6, hp = 60, crew = true },
+			{ id = "ammo", part = "turret", at = V(5.5, 9.8, -1.9), r = 2, hp = 60 },
+			{ id = "rack", part = "turret", at = V(-5.5, 9.8, -1.9), r = 2, hp = 60 },
+			{ id = "breech", part = "turret", at = V(0, 9.7, -1.8), r = 2.2, hp = 90 },
 		},
 	},
 } :: { [string]: any }

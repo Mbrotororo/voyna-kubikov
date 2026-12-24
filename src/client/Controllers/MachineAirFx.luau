@@ -30,8 +30,33 @@ A.emit, A.seq, A.img, A.bit = emit, seq, img, bit
 -- ---------- подвески ----------
 local pieces = {} -- оторванные крылья, хвосты и винты, пока летят и лежат
 -- сколько подвесок ещё висит: пустые ракеты и бомбы пропадают, трубы блоков остаются
+-- ракеты, которые лежат на пусковой открыто (куски msl1, msl2…): выпущенные пропадают, после зарядки появляются
+local function rounds(m)
+	if m.msl then return m.msl end
+	local n = 0
+	for _, l in m.view.parts do for it in l do local k = it.n and it.n:match("^msl(%d+)_") if k then n = math.max(n, tonumber(k)) end end end
+	m.msl = n
+	return n
+end
+local function exposed(m)
+	local n = rounds(m)
+	if n == 0 then return end
+	local w = m.c.guns[1]
+	local out = (m.gone or 0) * n / (w.salvo or w.ammo[1]) + 0.01 -- сколько кусков уже улетело
+	for _, l in m.view.parts do for it, e in l do local k = it.n and it.n:match("^msl(%d+)_") if k then e.p.Transparency = tonumber(k) <= out and 1 or 0 end end end
+end
+function A.fired(m)
+	if rounds(m) == 0 then return end
+	local w = m.c.guns[1]
+	m.gone = (m.gone or 0) + 1
+	exposed(m)
+	if w.salvo and m.gone >= w.salvo then task.delay(w.reload * 0.9, function() if not m.dead then m.gone = 0 exposed(m) end end) end
+end
 function A.hang(m)
-	if not m.c.air then return end
+	if not m.c.air then
+		if rounds(m) > 0 and not m.c.guns[1].salvo and m.ammo then m.gone = m.c.guns[1].ammo[1] - (m.ammo[1][1] or 0) exposed(m) end
+		return
+	end
 	for it, e in m.view.parts.hull or {} do
 		if it.arm and not e.p:GetAttribute("lost") then e.p.Transparency = Air.hung(m.c, m.ammo, m.broken, it.arm) and 0 or 1 end
 	end
@@ -81,7 +106,7 @@ function A.launch(m, g, s, from, dir, seed, vel, tg, seq_, onHit, skip)
 	local sh = w.shells[s]
 	vel = vel or Vector3.zero
 	local top = sh.v * Cat.M
-	local b = { pos = from, from = from, body = body(w.hang or w.body, sh.rocket), g = { id = "air", kind = "launch" }, skip = skip, own = m.id, mine = onHit ~= nil, onHit = onHit, seq = seq_, sh = sh, seed = seed, tg = tg, chase = onHit ~= nil and m.c.air }
+	local b = { pos = from, from = from, body = body(w.hang or w.body, sh.rocket), g = { id = "air", kind = "launch" }, skip = skip, own = m.id, mine = onHit ~= nil, onHit = onHit, seq = seq_, sh = sh, seed = seed, tg = tg, chase = onHit ~= nil }
 	if sh.nuke then
 		b.vel, b.drop, b.life = vel - V(0, 6, 0), 1, 60
 		b.guide = function(q, dt) return Air.chute(q.vel, dt) end

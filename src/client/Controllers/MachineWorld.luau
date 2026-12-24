@@ -61,7 +61,7 @@ local function add(d)
 	if c.air then
 		for _, q in { "wingL", "wingR", "tail", "rotor", "trotor" } do if (m.mods[q] or 1) <= 0 then A.lose(m, q, true, true) end end
 		A.hang(m)
-	end
+	elseif m.ammo then A.hang(m) end
 	m.marks = {}
 	for _, r in d.marks or {} do table.insert(m.marks, { r[3], r[4] }) View.hit(v, r[3], (Mech.bases(spec, m)[r[3]]) * r[4], Mech.bases(spec, m)[r[3]]:VectorToWorldSpace(r[5]), r[6], r[7], r[8]) end
 	for _, q in { "trackL", "trackR" } do if (m.mods[q] or 1) <= 0 then MW.track(m, q == "trackL", true) end end
@@ -265,6 +265,7 @@ function E.shots(l) for _, q in l do E.shot(table.unpack(q)) end end -- пуле
 function MW.shot(m, g, s, from, dir, seed, seq, onHit, vel, tg, far) -- far: на какую дальность взят прицел пушки
 	local w = m.c.guns[g]
 	local skip = MW.skip or { Fx.home, cam, home } MW.skip = skip
+	if g == 1 and not m.c.air and not w.mg then A.fired(m) end
 	if w.hang or w.sam then
 		if w.sam and g == 1 then m.back = math.max(m.back, w.back or 0) end
 		local b = A.launch(m, g, s, from, dir, seed, vel, tg, seq, onHit, skip)

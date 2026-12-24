@@ -177,7 +177,7 @@ end
 -- пуск ракеты: облако позади трубы
 function Fx.backblast(cf, long)
 	local p = part(V(0.2, 0.2, 0.2)) p.Transparency = 1 p.CFrame = cf * CFrame.new(0, 0, long) * CFrame.Angles(0, math.pi, 0) p.Parent = home
-	local e = emitter(p, { Texture = SMOKE, Color = CS(C3(214, 210, 202)), Size = seq(0, 1, 0.3, 5, 1, 9), Transparency = seq(0, 0.25, 0.5, 0.55, 1, 1), Lifetime = NR(1.4, 3.6), Speed = NR(14, 46), SpreadAngle = Vector2.new(17, 17), Drag = 3.4, Rotation = NR(0, 360), RotSpeed = NR(-30, 30), EmissionDirection = Enum.NormalId.Front, LightInfluence = 1, Acceleration = V(0, 1.4, 0) })
+	local e = emitter(p, { Texture = SMOKE, Color = CS(C3(176, 170, 158), C3(158, 153, 144)), Size = seq(0, 0.8, 0.3, 3.6, 1, 7), Transparency = seq(0, 0.45, 0.4, 0.7, 1, 1), Lifetime = NR(1, 2.6), Speed = NR(14, 46), SpreadAngle = Vector2.new(17, 17), Drag = 3.4, Rotation = NR(0, 360), RotSpeed = NR(-30, 30), EmissionDirection = Enum.NormalId.Front, LightInfluence = 1, Acceleration = V(0, 1.4, 0) })
 	local fl = emitter(p, { Texture = img("flash1"), Size = seq(0, 3, 1, 0.5), Lifetime = NR(0.06, 0.12), Speed = NR(10, 20), LightEmission = 1, LightInfluence = 0, Brightness = 4, EmissionDirection = Enum.NormalId.Front, Rotation = NR(0, 360) })
 	e:Emit(46) fl:Emit(4)
 	Debris:AddItem(p, 5)
@@ -209,11 +209,11 @@ local function smoke(b, m)
 	t.Lifetime = b.chase and 2.4 or b.g.id == "mlrs" and 4 or math.clamp(k * 2.4, 2.5, 5.5)
 	t.MinLength = 2
 	t.WidthScale = seq(0, 0.4, 0.05, 1, 0.35, 2.4, 1, 4.2)
-	t.Transparency = b.chase and seq(0, 0.45, 0.05, 0.22, 0.4, 0.5, 1, 1) or seq(0, 0.2, 0.04, 0, 0.5, 0.25, 0.8, 0.65, 1, 1)
-	t.Color = CS(C3(255, 255, 255)) t.LightInfluence = 0.9
+	t.Transparency = b.chase and seq(0, 0.45, 0.05, 0.22, 0.4, 0.5, 1, 1) or seq(0, 0.45, 0.04, 0.16, 0.5, 0.32, 0.8, 0.68, 1, 1)
+	t.Color = CS(C3(218, 221, 226)) t.LightInfluence = 0.9
 	t.Parent = m
 	b.ribbon, b.k = t, k
-	b.trail = emitter(m, { Texture = SMOKE, Color = CS(C3(255, 255, 255), C3(238, 241, 245)), Size = seq(0, 0.4 * k, 0.4, 1.3 * k, 1, 2.2 * k), Transparency = b.chase and seq(0, 0.75, 0.4, 0.85, 1, 1) or seq(0, 0.35, 0.5, 0.65, 1, 1), Lifetime = b.chase and NR(0.5, 1) or NR(1.4, 2.6), Rate = b.chase and 40 or 110, Speed = NR(0, 2), SpreadAngle = Vector2.new(180, 180), Rotation = NR(0, 360), LightInfluence = 0.9, Enabled = false })
+	b.trail = emitter(m, { Texture = SMOKE, Color = CS(C3(222, 225, 230), C3(208, 212, 218)), Size = seq(0, 0.4 * k, 0.4, 1.3 * k, 1, 2.2 * k), Transparency = b.chase and seq(0, 0.75, 0.4, 0.85, 1, 1) or seq(0, 0.35, 0.5, 0.65, 1, 1), Lifetime = b.chase and NR(0.5, 1) or NR(1.4, 2.6), Rate = b.chase and 40 or 110, Speed = NR(0, 2), SpreadAngle = Vector2.new(180, 180), Rotation = NR(0, 360), LightInfluence = 0.9, Enabled = false })
 	b.flame = emitter(m, { Texture = img("glow"), Color = CS(C3(255, 224, 150), C3(255, 96, 24)), Size = seq(0, 1.5 * k, 1, 0.3 * k), Lifetime = NR(0.05, 0.1), Rate = 70, LockedToPart = true, Speed = NR(6 * k, 14 * k), LightEmission = 1, LightInfluence = 0, Brightness = 5, EmissionDirection = Enum.NormalId.Back, Enabled = true })
 	b.look = 0
 end
