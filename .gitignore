@@ -66,3 +66,10 @@ art/jets/*
 !art/jets/pieces.json
 art/icons/_*/
 tools/machines/_pv.*
+
+# город: модели и картинки собираются tools/city, в репозиторий попадут, когда карта будет готова
+tools/city/_out/
+tools/city/b_test.py
+src/shared/ArtCity/
+art/city/
+tools/gen/_boom_*

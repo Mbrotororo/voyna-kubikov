@@ -32,7 +32,7 @@ function MFx.blast(mz, k, ground)
 	emit(p, { Texture = img("flash1"), Size = seq(0, 5, 1, 9), Lifetime = NR(0.05, 0.09), Speed = NR(12, 30), LightEmission = 1, LightInfluence = 0, Brightness = 5, EmissionDirection = F }):Emit(3)
 	emit(p, { Texture = FIRE, Color = CS(C3(255, 230, 170), C3(220, 80, 20)), Size = seq(0, 1.6, 0.4, 4.6, 1, 1.5), Transparency = seq(0, 0, 1, 1), Lifetime = NR(0.08, 0.24), Speed = NR(30, 90), SpreadAngle = Vector2.new(9, 9), Drag = 6, LightEmission = 1, LightInfluence = 0, Brightness = 4, EmissionDirection = F }):Emit(16)
 	emit(p, { Texture = SMOKE, Color = CS(C3(206, 200, 190)), Size = seq(0, 1.5, 0.3, 6, 1, 11), Transparency = seq(0, 0.25, 0.5, 0.6, 1, 1), Lifetime = NR(1, 2.8), Speed = NR(8, 46), SpreadAngle = Vector2.new(20, 20), Drag = 3.6, RotSpeed = NR(-30, 30), EmissionDirection = F, Acceleration = V(0, 1.5, 0) }):Emit(26)
-	local l = Instance.new("PointLight") l.Color = C3(255, 196, 120) l.Range = 60 l.Brightness = 8 l.Parent = p
+	local l = Instance.new("PointLight") l.Color = C3(255, 196, 120) l.Range = 60 l.Brightness = Ground.kind == "winter" and 2 or 8 l.Parent = p
 	game:GetService("TweenService"):Create(l, TweenInfo.new(0.16), { Brightness = 0 }):Play()
 	if ground and mz.Y - ground < 14 then
 		local g = bit(V(7, 0.2, 7), C3(0, 0, 0)) g.Transparency = 1 g.Position = V(mz.X, ground + 0.3, mz.Z) + mz.LookVector * V(1, 0, 1) * 3 g.Parent = Fx.home

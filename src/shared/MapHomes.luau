@@ -17,6 +17,25 @@ MH.Size = {} :: { [string]: Vector3 }
 MH.Count = {} :: { [string]: number } -- сколько вариантов
 for k, s in Index.size do MH.Size[k] = Vector3.new(s[1], s[2], s[3]) MH.Count[k] = s[4] end
 
+-- город лежит своей папкой (tools/city/cpack.py): модели добавляются, только когда выбрана эта карта
+local place: { [string]: any } = {} -- у какой модели какая папка
+MH.Flat = {} :: { [string]: number } -- плитки улиц: высота проезжей части над низом
+MH.City = false
+function MH.join(art: any)
+	if MH.City then return end
+	MH.City = true
+	local X = require(art:WaitForChild("Index")) :: any
+	if #MH.Mat ~= X.base then error("город собран под другой набор материалов: заново tools/city/cpack.py") end
+	for _, m in X.mat do table.insert(MH.Mat, m) end
+	for _, s in X.slot do table.insert(MH.SLOT, s) end
+	for k, s in X.size do MH.Size[k] = Vector3.new(s[1], s[2], s[3]) MH.Count[k] = s[4] end
+	for k, h in require(art:WaitForChild("Hard")) :: any do MH.Hard[k] = h end
+	for k, q in X.nat do MH.Nat[k] = q end
+	for k, s in X.smoke do MH.Smoke[k] = s end
+	for k, y in X.flat do MH.Flat[k] = y end
+	for n, w in X.where do Index.where[n] = w place[n] = art end
+end
+
 -- имя записи: зимой у части моделей свой вариант со снегом
 function MH.name(kind: string, var: number, white: boolean): string
 	local plain, snow = kind .. "_" .. var, kind .. "_s_" .. var
@@ -28,7 +47,7 @@ local function open(name: string): buffer
 	local where = Index.where[name]
 	if not where then error("нет модели " .. name) end
 	local s = ""
-	for i, no in where do s ..= (require(Art:WaitForChild("A" .. no)) :: any)[i == 1 and name or name .. "+" .. (i - 1)] end
+	for i, no in where do s ..= (require((place[name] or Art):WaitForChild("A" .. no)) :: any)[i == 1 and name or name .. "+" .. (i - 1)] end
 	return Enc:DecompressBuffer(Enc:Base64Decode(buffer.fromstring(s)), Enum.CompressionAlgorithm.Zstd)
 end
 
@@ -56,6 +75,22 @@ function MH.make(kind: string, var: number, rot: number, white: boolean): Vox.Bo
 		b.n = src.n
 	end
 	b.hard = MH.Hard[kind]
+	return b
+end
+
+-- то же тело без копии: один буфер на все одинаковые целые дома. Прежде чем ломать, взять своё через Vox.own
+local turned: { [string]: Vox.Body } = {}
+function MH.body(kind: string, var: number, rot: number, white: boolean): Vox.Body
+	local name = MH.name(kind, var, white)
+	local key = name .. "@" .. rot % 4
+	local b = turned[key]
+	if not b then
+		local src = whole(name)
+		b = rot % 4 == 0 and src or Vox.turn(src, rot)
+		b.hard = MH.Hard[kind];
+		(b :: any).shared = true
+		turned[key] = b
+	end
 	return b
 end
 

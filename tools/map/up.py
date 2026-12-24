@@ -5,7 +5,8 @@ from PIL import Image, ImageFilter
 H = os.path.dirname(os.path.abspath(__file__)); R = os.path.join(H, "..", ".."); O = os.path.join(R, "art", "map"); os.makedirs(O, exist_ok=True)
 NAMES = ["tex0", "tex1", "tex2", "tex3", "leaves", "far", "road_desert", "road_winter", "road_forest"]
 if sys.argv[1:] == ["ids"]:
-    ids = json.load(open(O + "/ids.json"))
+    ids = json.load(open(O + "/ids.json")); c = R + "/art/city/ids.json"  # листы города лежат отдельно (tools/city)
+    if os.path.exists(c): q = json.load(open(c)); NAMES += sorted(q, key=lambda n: (n.rstrip("0123456789"), len(n), n)); ids.update(q)
     open(R + "/src/shared/MapArt.luau", "w", encoding="utf-8", newline="\n").write("-- Номера картинок карты в Roblox. Собрано tools/map/up.py ids, руками не править\nreturn {\n" + "".join(f'\t{n} = "{ids[n]}",\n' for n in NAMES if n in ids) + "}\n"); print(len(ids)); sys.exit()
 def tone(a, k=.9, hi=.62):
     """светлое чуть темнее: на солнце белая штукатурка и бетон выгорали до белого пятна"""

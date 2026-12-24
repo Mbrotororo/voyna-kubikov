@@ -27,13 +27,24 @@ local function lazy(it: any): any
 	local s = it.size
 	return setmetatable({ nx = s.X, ny = s.Y, nz = s.Z, ground = true, hard = Homes.Hard[it.kind] }, { __index = function(t, k)
 		if k ~= "v" and k ~= "n" then return nil end
-		local b = Homes.make(it.kind, it.var, it.rot, Map.white)
+		local b = (Homes.City and Homes.body or Homes.make)(it.kind, it.var, it.rot, Map.white) -- в городе целые дома одной модели делят одни кубики
 		rawset(t, "v", b.v) rawset(t, "n", b.n)
+		if (b :: any).shared then rawset(t, "shared", true) rawset(t, "src", b) end
 		return rawget(t, k)
 	end })
 end
 local function body(o: Obj): Vox.Body return o.b :: any end
 World.body = body
+-- тело, которое можно ломать: общее сначала копируем. Не задело: вернуть прежнее
+local function own(o: Obj): (Vox.Body, any)
+	local was = body(o)
+	local _ = was.v
+	if not (was :: any).shared then return was, nil end
+	local b = Vox.own(was);
+	(b :: any).src = (was :: any).src
+	o.b = b
+	return b, was
+end
 
 local function place(o: Obj)
 	objs[o.id] = o
@@ -64,6 +75,9 @@ local function snapshot()
 	for k in Props.Broken do table.insert(keys, k) end
 	return { k = seq, items = list, dead = dead, props = keys, holes = Ground.Holes }
 end
+
+-- номера тел рядом с прямоугольником
+function World.near(x0: number, z0: number, x1: number, z1: number): { number } return grid:near(x0, z0, x1, z1) end
 
 function World.start()
 	Op = Instance.new("RemoteEvent") Op.Name = "Op" Op.Parent = RS
@@ -123,9 +137,63 @@ end
 
 -- предел нагрузки после удара: ракета и бомба осыпают дом сразу, снаряд ослабляет, кувалда только вырезает
 local function limit(r: number, n: number): number
+	if Homes.City and n > 20000 then return r >= 20 and 30 or r >= 12 and 45 or Vox.LIMIT end -- город: снаряд дырявит, бомба под стену валит, небоскрёбу надо несколько
 	if r >= 8 then return n < 60000 and 0 or 18 end
 	if r >= 6 then return 42 end
 	return Vox.LIMIT
+end
+
+-- удар по одному телу. l: точка взрыва в клетках тела. pit: под телом выкопали воронку такого радиуса (Vox.scoop). Вернёт, сколько клеток выбито
+local function strike(o: Obj, l: Vector3, r: number, burn: boolean, pit: number?): number
+	local seed = math.random(1, 1000000)
+	local b, was = own(o)
+	local h = if pit then Vox.scoop(b, l.X, l.Z, pit, seed) else Vox.blast(b, l.X, l.Y, l.Z, r, seed, burn)
+	if not h then if was then o.b = was end return 0 end
+	o.changed = true
+	local base = nextId
+	local lim = limit(r, b.n)
+	if h.n > 0 then
+		for _, p in Vox.collapse(b, h.lo, h.hi, lim, h) do
+			if p.body.n < World.RUBBLE_MIN then continue end
+			local nid = nextId
+			nextId += 1
+			local heap, at = World.heap(o.at, p, nid)
+			local fresh: Obj = { id = nid, b = heap, at = at, size = Vector3.new(heap.nx, heap.ny, heap.nz), item = nil, changed = true }
+			if heap.n > 0 then soon[nid] = fresh end
+			if p.body.n > 1500 then task.delay(World.FALL * 0.8, function() hurt(o, p) crush(o, p) end) end
+			task.delay(World.FALL, function()
+				if soon[nid] == fresh then soon[nid] = nil place(fresh) end
+			end)
+		end
+	end
+	if b.n == 0 then drop(o.id) end
+	send({ 0, "b", o.id, l.X, l.Y, l.Z, r, seed, burn, base, lim, pit })
+	return h.n
+end
+
+-- Воронка от снаряда или бомбы. Под стоящим домом её нет (сначала рушится дом), а руины, кучи обломков, заборы и мешки
+-- над ней разлетаются. Поэтому вторая бомба по тому же дому копает землю на месте фундамента
+World.LOW = 15 -- что ниже этого, уже руина
+function World.pit(x: number, z: number, r: number, d: number): boolean
+	if World.may and not World.may(x, z, r, d) then return false end
+	local R = r * 0.95
+	local g = Ground.height(x, z)
+	for _, o in soon do -- сюда ещё падает кусок дома: куча легла бы над пустотой
+		if x > o.at.X - R and z > o.at.Z - R and x < o.at.X + o.size.X + R and z < o.at.Z + o.size.Z + R then return false end
+	end
+	local low: { Obj } = {}
+	for _, id in grid:near(x - R, z - R, x + R, z + R) do
+		local o = objs[id]
+		if not o then continue end
+		local lx, lz = x - o.at.X, z - o.at.Z
+		if lx < -R or lz < -R or lx > o.size.X + R or lz > o.size.Z + R or o.at.Y > g + World.LOW then continue end
+		if o.size.Y > World.LOW and Vox.tall(body(o), lx, lz, R, g - o.at.Y + World.LOW) then
+			if lx > -2 and lz > -2 and lx < o.size.X + 2 and lz < o.size.Z + 2 then return false end -- взрыв в самом доме
+		else table.insert(low, o) end
+	end
+	if not World.crater(x, z, r, d) then return false end
+	for _, o in low do strike(o, Vector3.new(x - o.at.X, g - o.at.Y, z - o.at.Z), math.max(r * 0.8, 1), true, R) end
+	return true
 end
 
 -- удар по миру в точке pos (стады), радиус r. burn: взрыв с огнём
@@ -136,49 +204,16 @@ function World.blast(pos: Vector3, r: number, burn: boolean, skip: number?): num
 	local total = 0
 	local R = r * 2
 	if burn then Op:FireAllClients({ 0, "x", pos, r }) end -- вспышка, её в снимок не пишем
-	local inside = false
+	if burn and r >= 3 and math.abs(pos.Y - Ground.height(pos.X, pos.Z)) < r * 0.9 then World.pit(pos.X, pos.Z, r * 1.25, math.min(r * 0.5, 9)) end -- взрыв у самой земли
 	for _, id in grid:near(pos.X - R, pos.Z - R, pos.X + R, pos.Z + R) do
 		if id == skip then continue end
 		local o = objs[id]
 		if not o then continue end
 		local l = pos - o.at
 		if l.X < -R or l.Y < -R or l.Z < -R or l.X > o.size.X + R or l.Y > o.size.Y + R or l.Z > o.size.Z + R then continue end
-		local b = body(o)
-		if l.X > -2 and l.Z > -2 and l.X < b.nx + 2 and l.Z < b.nz + 2 then inside = true end
-		local seed = math.random(1, 1000000)
-		local h = Vox.blast(b, l.X, l.Y, l.Z, r, seed, burn)
-		if not h then continue end
-		total += h.n
-		o.changed = true
-		local base = nextId
-		local lim = limit(r, b.n)
-		if h.n > 0 then
-			for _, p in Vox.collapse(b, h.lo, h.hi, lim) do
-				if p.body.n < World.RUBBLE_MIN then continue end
-				local nid = nextId
-				nextId += 1
-				local heap, at = World.heap(o.at, p, nid)
-				local fresh: Obj = { id = nid, b = heap, at = at, size = Vector3.new(heap.nx, heap.ny, heap.nz), item = nil, changed = true }
-				if heap.n > 0 then soon[nid] = fresh end
-				if p.body.n > 1500 then task.delay(World.FALL * 0.8, function() hurt(o, p) crush(o, p) end) end
-				task.delay(World.FALL, function()
-					if soon[nid] == fresh then soon[nid] = nil place(fresh) end
-				end)
-			end
-		end
-		if b.n == 0 then drop(id) end
-		send({ 0, "b", id, l.X, l.Y, l.Z, r, seed, burn, base, lim })
+		total += strike(o, l, r, burn)
 	end
-	total += World.uproot(pos, r)
-	-- воронка: взрыв у самой земли и не под домом
-	if burn and r >= 3 and not inside then
-		local g = Ground.height(pos.X, pos.Z)
-		if math.abs(pos.Y - g) < r * 0.9 then
-			local rr, d = r * 1.25, math.min(r * 0.5, 9)
-			if not World.may or World.may(pos.X, pos.Z, rr, d) then World.crater(pos.X, pos.Z, rr, d) end
-		end
-	end
-	return total
+	return total + World.uproot(pos, r)
 end
 
 -- куча обломков там, где кусок упал. Так же считает и игрок (WorldSync)
@@ -192,7 +227,7 @@ end
 function World.raze(id: number, left: number) -- left: сколько стадов стены остаётся, 0: ничего (дом провалился в воронку)
 	local o = objs[id]
 	if not o then return end
-	local b, seed = body(o), math.random(1, 1000000)
+	local b, seed = own(o), math.random(1, 1000000)
 	if not Vox.raze(b, seed, left) then return end
 	o.changed = true
 	send({ 0, "z", id, seed, left })
@@ -200,8 +235,10 @@ function World.raze(id: number, left: number) -- left: сколько стадо
 end
 
 -- большая воронка (ядерная бомба). d < 0: засыпать такую же обратно
-function World.crater(x: number, z: number, r: number, d: number)
-	if Ground.dig(x, z, r, d) then send({ 0, "h", x, z, r, d }) end
+function World.crater(x: number, z: number, r: number, d: number): boolean
+	if not Ground.dig(x, z, r, d) then return false end
+	send({ 0, "h", x, z, r, d })
+	return true
 end
 -- новый бой: дома, лес и земля снова целые. Зовёт LobbyRound, когда все вернулись в зал
 World.Epoch = 0
@@ -238,7 +275,7 @@ function World.uproot(pos: Vector3, r: number): number
 		local d = math.sqrt((p.x - pos.X) ^ 2 + (p.z - pos.Z) ^ 2) - k.r * p.s
 		if d > r * 1.7 or pos.Y > p.y + k.h * p.s + r or pos.Y < p.y - r then return end
 		local h = (treeHurt[p.key] or 0) + r * r * (d < r and 1 or 0.4)
-		if h >= k.hp * p.s then
+		if h >= math.min(k.hp, 34) * p.s then -- камень раскалывает и обычный снаряд
 			treeHurt[p.key] = nil
 			table.insert(keys, p.key)
 		else treeHurt[p.key] = h end

@@ -3,6 +3,7 @@
 -- Земля карты: высота, наклон, чем покрыта. Только формулы, одинаково у сервера и игрока.
 -- На height и normal опираются танки, самолёты и пули, поэтому имена функций не менять.
 -- Карту выбирает Map.load, он же добавляет сюда ровные площадки, дороги и воронки.
+local CG = require(script.Parent.CityGrid)
 local Ground = {}
 
 Ground.HALF = 8928 -- край карты от центра (5 км на 5 км)
@@ -26,7 +27,12 @@ Ground.Paint = {
 		main = { M.Grass, C(100, 118, 64) }, second = { M.LeafyGrass, C(84, 102, 54) }, rock = { M.Rock, C(112, 112, 106) }, yard = { M.Ground, C(122, 102, 74) },
 		road = { M.Asphalt, C(86, 86, 88) }, bed = { M.Mud, C(70, 56, 44) }, burn = { M.Mud, C(70, 56, 44) }, ash = { M.Basalt, C(42, 38, 35) }, bare = { M.Ground, C(122, 102, 74) }, gravel = { M.Slate, C(116, 112, 102) },
 	},
+	city = {
+		main = { M.Grass, C(96, 118, 62) }, second = { M.Grass, C(96, 118, 62) }, rock = { M.Rock, C(118, 116, 110) }, yard = { M.Pavement, C(150, 148, 142) },
+		road = { M.Asphalt, C(74, 75, 78) }, bed = { M.Mud, C(84, 80, 68) }, burn = { M.Mud, C(78, 66, 54) }, ash = { M.Basalt, C(44, 41, 39) }, bare = { M.Ground, C(128, 110, 86) }, gravel = { M.Slate, C(118, 116, 110) },
+	},
 }
+Ground.City = nil :: any -- на карте city: { cover = чем покрыта точка, free = свободна ли } от City.luau
 
 -- те же покрытия для дальних плит. Одинаковый цвет на детали и на рельефе выглядит по-разному,
 -- поэтому цвета подобраны по снимкам: шва между ближней и дальней землёй не видно
@@ -42,6 +48,10 @@ Ground.Far = {
 	forest = {
 		main = { M.Grass, C(140, 145, 78) }, second = { M.Grass, C(108, 118, 52) }, rock = { M.Slate, C(112, 110, 103) }, yard = { M.SmoothPlastic, C(104, 93, 70) },
 		bed = { M.SmoothPlastic, C(100, 92, 71) }, burn = { M.SmoothPlastic, C(100, 92, 71) }, ash = { M.SmoothPlastic, C(48, 43, 38) }, bare = { M.SmoothPlastic, C(108, 95, 72) }, gravel = { M.Slate, C(112, 108, 98) },
+	},
+	city = {
+		main = { M.Grass, C(132, 144, 78) }, second = { M.Grass, C(112, 126, 62) }, rock = { M.Slate, C(118, 116, 110) }, yard = { M.SmoothPlastic, C(120, 118, 112) },
+		bed = { M.SmoothPlastic, C(92, 88, 74) }, burn = { M.SmoothPlastic, C(96, 86, 72) }, ash = { M.SmoothPlastic, C(48, 44, 41) }, bare = { M.SmoothPlastic, C(126, 110, 88) }, gravel = { M.Slate, C(118, 116, 110) },
 	},
 }
 
@@ -80,6 +90,7 @@ end
 
 -- ---------- река (зимой лёд, в пустыне сухое русло) ----------
 function Ground.river(z: number): number
+	if kind == "city" then return 1e9 end -- у города река по сетке улиц: CityGrid.deep
 	return 1500 + 620 * noise(z / 2600, seed, 4.4) + 90 * noise(z / 700, seed, 8.8)
 end
 
@@ -100,6 +111,17 @@ local function gully(x: number, z: number, size: number, wide: number): number
 	return q * smooth(-0.12, 0.12, noise(x / 2300, z / 2300, seed + 67))
 end
 local function raw(x: number, z: number): number
+	if kind == "city" then
+		local y = CG.height(x, z)
+		if y then return y end
+		local d = CG.deep(x, z)
+		if d and d > 24 then return d >= 52 and CG.WALK - 21.5 or CG.WALK - (d - 24) / 28 * 21.5 end
+		-- за городом поднимаются зелёные холмы
+		local e = max(abs(x), abs(z)) - CG.EDGE
+		local k = smooth(30, 1300, e) * (d and 0 or 1)
+		if k > 0 and abs(z) > CG.EDGE then local r = CG.mid(z < 0 and 43 or 41) k *= smooth(190, 700, abs(x - r)) end
+		return CG.WALK + k * (150 + 210 * noise(x / 1300, z / 1300, seed) + 70 * noise(x / 420, z / 420, seed + 11) + 12 * noise(x / 120, z / 120, seed + 21))
+	end
 	local h
 	-- координаты слегка смяты, чтобы склоны не были одинаковыми
 	local wx, wz = x + 190 * noise(x / 940, z / 940, seed + 5), z + 190 * noise(x / 940, z / 940, seed + 9)
@@ -326,6 +348,10 @@ function Ground.cover(x: number, z: number, h: number, slope: number): string
 	end
 	local l = holes[cell(x, z)]
 	if l and dug(x, z) < -0.8 then return "burn" end
+	if kind == "city" and Ground.City then
+		local c = Ground.City.cover(x, z)
+		if c then return c end
+	end
 	if roadGap(x, z) < 0 and (h > LEVEL + 1 or abs(x - Ground.river(z)) > 130) then return "road" end
 	if slope > (kind == "desert" and 0.62 or 0.86) + 0.2 * noise(x / 31, z / 31, seed + 13) then return "rock" end
 	if kind == "forest" and h > 330 + 60 * noise(x / 120, z / 120, seed + 17) then return "rock" end -- вершины голые
@@ -350,6 +376,7 @@ end
 
 -- свободна ли точка от построек, дорог и воды (для деревьев и камней)
 function Ground.free(x: number, z: number, gap: number): boolean
+	if kind == "city" and Ground.City and not Ground.City.free(x, z, gap) then return false end
 	if abs(x - Ground.river(z)) < 90 or roadGap(x, z) < gap then return false end
 	for _, q in Ground.Quiet do if (x - q[1]) ^ 2 + (z - q[2]) ^ 2 < (q[3] + gap) ^ 2 then return false end end
 	local l = pads[cell(x, z)]

@@ -1,5 +1,5 @@
 -- Выбор карты и погоды на матч. Можно задать заранее атрибутами workspace: map, weather, mapSeed.
--- map: winter, desert, forest. weather: clear, night, fog, wet (зимой снегопад, в лесу дождь, в пустыне песчаная буря)
+-- map: winter, desert, forest, city. weather: clear, night, fog, wet (зимой снегопад, в лесу дождь, в пустыне песчаная буря)
 local Map = require(game:GetService("ReplicatedStorage").Shared.Map)
 local Pick = { order = 5 }
 
@@ -11,7 +11,7 @@ function Pick.start()
 		workspace:SetAttribute("weather", w[rng:NextInteger(1, #w)])
 	end
 	local kind = workspace:GetAttribute("map")
-	if not table.find(Map.Kinds, kind) then kind = Map.Kinds[rng:NextInteger(1, #Map.Kinds)] end
+	if not table.find(Map.Kinds, kind) then kind = Map.Ready[rng:NextInteger(1, #Map.Ready)] end
 	Map.load(kind, workspace:GetAttribute("mapSeed") :: any)
 	workspace:SetAttribute("map", kind) -- последним: игрок ждёт именно его
 

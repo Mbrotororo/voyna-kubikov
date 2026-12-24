@@ -31,9 +31,11 @@ def near(X, Z, q, ok):  # чей кусок: ближайший модуль с 
 def ground(i, m):
     T = {}
     for n, k, on in (("h_", 34 / 512, True), ("t_", 42 / 512, False)):
+        if not os.path.exists(D + n + i + ".png"): continue  # у танка без башни снимка башни нет
         a = pic(n + i); g, al = light(a); X, Z = grid(a, k); ok = al > .02
         q = [v for v in m["mods"] if (v[1] == "hull") == on]
         if not on: q = [[v[0], v[1], v[2], v[3] - m["tz"], v[4]] for v in q]
+        if not q: continue  # в башне нет ни одного узла (одни трубы или ракеты)
         side = np.zeros_like(ok)
         if on and m["kind"] == "tank":
             e = m["nx"] / 2 * .357 - 2.0; side = np.abs(X) > e

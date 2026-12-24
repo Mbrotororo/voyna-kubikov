@@ -11,7 +11,11 @@ local Vox = require(RS.Shared.Vox)
 local MH = require(RS.Shared.MapHomes)
 local View = require(script.Parent:WaitForChild("VoxView")) :: any
 local Mesh = require(script.Parent:WaitForChild("MapMesh")) :: any
+local CG = require(RS.Shared.CityGrid)
 local Land = { order = 8 }
+local town = false -- карта city: улицы и дворы рисует CityStreets, здесь земля под ними
+-- точка внутри города, где сверху лежит плитка улицы или двора
+local function paved(x: number, z: number): boolean return town and math.abs(x) < CG.EDGE and math.abs(z) < CG.EDGE and not CG.inBase(x, z) end
 
 local V, V2, C, floor, sqrt = Vector3.new, Vector2.new, Color3.fromRGB, math.floor, math.sqrt
 local TOP, LOW = 2048, 256 -- самый крупный и самый мелкий квадрат земли
@@ -63,7 +67,7 @@ end
 
 -- дальний лес: две скрещенные карточки со снимком дерева. Карточек всего несколько десятков, по карте стоят их копии.
 -- Ближе по дереву на карточку, дальше куртинами 2 на 2 клетки, у горизонта 4 на 4
-local FAR = { fir = 0, snowfir = 1, pine = 2, birch = 3, oak = 4, palm = 5, cactus = 6, dead = 7 }
+local FAR = { fir = 0, snowfir = 1, pine = 2, birch = 3, oak = 4, palm = 5, cactus = 6, dead = 7, lipa = 4, klen = 4, topol = 3 }
 local UP, PLAIN = V(0, 1, 0), Color3.new(1, 1, 1)
 type Card = { p: MeshPart, at: Vector3 }
 local cards: { [string]: Card | false } = {}
@@ -127,10 +131,12 @@ end
 local function woods(t: Tile, f: Instance)
 	local x0, z0, s = t.x, t.z, t.s
 	local cell = Props.CELL
-	if s <= 512 then
+	local city = paved(x0 + s / 2, z0 + s / 2)
+	if s <= 512 or city and s <= 1024 then
 		Props.each(x0, z0, x0 + s, z0 + s, function(p)
 			breathe()
 			local m: Instance
+			if city and s > LOW and not FAR[p.kind] and (s > 512 or p.kind ~= "fonar" and p.kind ~= "fonarb") then return end -- скамейки и знаки издалека не видны
 			if FAR[p.kind] then
 				local v = p.key % 3
 				local c = card(p.kind .. v, { { p.kind, 0, 0, 1, 0, 0.78 + 0.14 * v } })
@@ -176,12 +182,14 @@ local function voxels(x0: number, z0: number, nx: number, nz: number, over: numb
 		for j = 0, nz - 1 do
 			local z = z0 + j * STEP + 2
 			local h = Ground.height(x, z)
+			local under = paved(x, z)
+			if under then h -= 0.35 end -- плитка улицы лежит сверху
 			local side = j > 0 and i > 0 and hs[(i - 1) * nz + j + 1] or h
 			local slope = math.max(math.abs(h - before), math.abs(h - side)) / STEP
 			before = h
 			hs[i * nz + j + 1] = h
 			local cover = Ground.cover(x, z, h, slope)
-			if cover == "road" then cover = "yard" end -- сам асфальт лежит полосой сверху, здесь обочина
+			if cover == "road" and not under then cover = "yard" end -- сам асфальт лежит полосой сверху, здесь обочина
 			mats[i * nz + j + 1] = paint[cover][1]
 			lo, hi = math.min(lo, h), math.max(hi, h)
 		end
@@ -309,9 +317,19 @@ local function sheet(t: Tile, f: Folder): number
 	local W = N + 3 -- по ряду за краем, чтобы свет на стыках совпадал
 	local hs = table.create(W * W)
 	for j = -1, N + 1 do for i = -1, N + 1 do hs[(j + 1) * W + i + 2] = Ground.height(t.x + i * c, t.z + j * c) end breathe() end
+	if town then -- под городом сетка ниже улиц, у реки ниже её дна
+		for j = -1, N + 1 do for i = -1, N + 1 do
+			local x, z = t.x + i * c, t.z + j * c
+			if not paved(x, z) then continue end
+			local h = hs[(j + 1) * W + i + 2]
+			for a = -1, 1 do for b = -1, 1 do h = math.min(h, Ground.height(x + a * c * 0.7, z + b * c * 0.7)) end end
+			hs[(j + 1) * W + i + 2] = h - 3
+		end end
+	end
 	local P, Nr, Q, U, T = {}, {}, {}, {}, {}
 	local lo = math.huge
-	local coat = not rough and not View.Phone and tint(t, hs, N, W, c) or nil
+	local hidden = town and paved(t.x, t.z) and paved(t.x + s, t.z) and paved(t.x, t.z + s) and paved(t.x + s, t.z + s) and paved(t.x + s / 2, t.z + s / 2) -- целиком под плитками
+	local coat = not rough and not hidden and not View.Phone and tint(t, hs, N, W, c) or nil
 	local e0, e1 = 0.5 / COAT, (COAT - 1) / COAT / N -- края картинки ложатся ровно на края квадрата
 	for j = 0, N do
 		for i = 0, N do
@@ -407,7 +425,7 @@ local function grow(t: Tile)
 		lo = sheet(t, f)
 	end
 	-- вода в лесу: мелкая, видна только там, где земля ниже
-	if Ground.kind == "forest" and lo < Ground.LEVEL then
+	if (Ground.kind == "forest" or town) and lo < Ground.LEVEL then
 		local p = take()
 		p.Size = V(s, 0.4, s) p.CFrame = CFrame.new(t.x + s / 2, Ground.LEVEL, t.z + s / 2)
 		p.Material = Enum.Material.Glass p.Color = Color3.fromRGB(64, 118, 130) p.Transparency = 0.3 p.Reflectance = 0.12 p.CanQuery = false
@@ -561,7 +579,7 @@ local function pave()
 		end
 		local m = Mesh.solid(P, N, Q, U, { 1, 3, 2, 1, 4, 3 }, breathe)
 		if not m then return end
-		Mesh.foil(m, "road_" .. Ground.kind, 1, breathe)
+		Mesh.foil(m, "road_" .. (town and "forest" or Ground.kind), 1, breathe)
 		if not m:FindFirstChildOfClass("SurfaceAppearance") then m:Destroy() return end -- нет памяти: остаётся простая полоса
 		m.Anchored = true m.CanCollide = false m.CanTouch = false m.CanQuery = false m.CastShadow = false m.DoubleSided = false
 		two[k] = m
@@ -631,8 +649,9 @@ end
 -- ---------- трава, папоротник, кусты, пни рядом с игроком ----------
 local PATCH, SIGHT = 64, View.Phone and 70 or 200
 local patches: { [string]: { f: Folder } } = {}
-local TALL = { forest = { 1, 2, 0, 1, 4, 2 }, winter = { 3, 3, 3 }, desert = { 3, 3, 2 } } -- какие куртины травы растут
+local TALL = { city = { 1, 2, 0 }, forest = { 1, 2, 0, 1, 4, 2 }, winter = { 3, 3, 3 }, desert = { 3, 3, 2 } } -- какие куртины травы растут
 local frost: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any -- какие модели травы уже покрыты инеем
+local function lush_(x: number, z: number): number return math.noise(x / 74, z / 74, 8.8) end
 local function patch(px: number, pz: number)
 	local kind = Ground.kind
 	local f = Instance.new("Folder")
@@ -679,6 +698,11 @@ local function patch(px: number, pz: number)
 			local up = V(-dx, 1, -dz).Unit
 			local cover = Ground.cover(x, z, y, slope)
 			if cover == "ash" then if q < 0.16 then thing(kind == "desert" and "redrock" or "rock", x, y, z, 0.08 + e * 0.14, a) end continue end -- на гари только камни
+			if town and paved(x, z) then -- газон подстрижен: редкие низкие пучки, на пустыре камни
+				if cover == "main" and q < 0.4 + lush_(x, z) * 0.4 then thing("grass", x, y, z, 0.3 + e * 0.25, a, up, tall[1 + floor(e * 2.99)])
+				elseif cover == "bare" and q < 0.3 then thing(e < 0.4 and "rock" or "grass", x, y, z, e < 0.4 and 0.08 + e * 0.2 or 0.6, a, up) end
+				continue
+			end
 			local bald = cover == "bare" or cover == "gravel" or cover == "rock" or cover == "burn"
 			local lush = math.noise(x / 74, z / 74, 8.8)
 			if bald then -- проплешина: камни, хворост, редкие сухие кустики
@@ -873,6 +897,7 @@ end
 
 function Land.start()
 	Map.ready()
+	town = Map.kind == "city"
 	home = Instance.new("Folder") home.Name = "Карта" home.Parent = workspace
 	Run.Heartbeat:Connect(sweep)
 	for _, k in Ground.Paint[Ground.kind] do pcall(function() workspace.Terrain:SetMaterialColor(k[1], k[2]) end) end

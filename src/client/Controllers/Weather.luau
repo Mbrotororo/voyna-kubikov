@@ -18,6 +18,10 @@ local DAY = {
 		clock = 14.9, bright = 3.2, amb = C(92, 80, 66), out = C(144, 128, 106), top = C(28, 16, 2), low = C(0, 0, 0), dens = 0.31, air = C(224, 204, 172), decay = C(196, 154, 112), haze = 2.1, glare = 0.45,
 		sat = -0.08, con = 0.1, tint = C(255, 248, 236), cover = 0.5, thick = 0.4, cloud = C(255, 244, 226),
 	},
+	city = {
+		clock = 14.7, bright = 3.2, amb = C(80, 82, 86), out = C(138, 138, 136), top = C(30, 18, 4), low = C(0, 0, 0), dens = 0.32, air = C(208, 208, 204), decay = C(158, 150, 140), haze = 2, glare = 0.45,
+		sat = -0.12, con = 0.12, tint = C(255, 248, 236), cover = 0.6, thick = 0.5, cloud = C(242, 240, 236),
+	},
 	forest = {
 		clock = 14.7, bright = 3.2, amb = C(84, 82, 76), out = C(144, 140, 128), top = C(30, 18, 4), low = C(0, 0, 0), dens = 0.32, air = C(206, 204, 190), decay = C(150, 140, 124), haze = 2.1, glare = 0.45,
 		sat = -0.14, con = 0.12, tint = C(255, 246, 230), cover = 0.64, thick = 0.55, cloud = C(240, 238, 232),
@@ -46,7 +50,7 @@ local function fallout(kind: string, heavy: boolean): ParticleEmitter
 		e.SpreadAngle = Vector2.new(22, 22)
 		e.Rate = heavy and 700 or 130
 		e.Acceleration = Vector3.new(heavy and 3 or 0.6, 0, 0.8)
-	elseif kind == "forest" then
+	elseif kind == "forest" or kind == "city" then
 		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		e.Color = ColorSequence.new(C(190, 208, 224))
 		e.Size = NumberSequence.new(0.5)

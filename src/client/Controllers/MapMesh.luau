@@ -229,6 +229,10 @@ Mesh.foil = foil
 local PLAIN = { tex0 = { "WoodPlanks", 150, 130, 108 }, tex1 = { "Concrete", 172, 166, 156 }, tex2 = { "Slate", 146, 126, 108 }, tex3 = { "Metal", 176, 172, 166 } }
 -- от материала берётся только то, как лист отражает свет: гладкий пластик давал белые блики на камнях, стенах и крышах
 local MATTE: { [string]: Enum.Material } = { tex0 = Enum.Material.Wood, tex1 = Enum.Material.Concrete, tex2 = Enum.Material.Slate, tex3 = Enum.Material.Concrete }
+-- листы города (tools/city): стены, стекло навесных фасадов, земля, окна и вывески, снимки фасадов для дали
+for _, s in { "cwall0", "cwall1", "cground0", "cground1", "cground2" } do MATTE[s] = Enum.Material.Concrete end
+for i = 0, 27 do MATTE["cfar" .. i] = Enum.Material.Concrete end
+local SHINE = { cglass = 0.16, cwin = 0.05 } -- в чём отражается небо
 local NEON = { neonR = Color3.fromRGB(255, 84, 72), neonY = Color3.fromRGB(255, 206, 110), neonB = Color3.fromRGB(96, 168, 255) }
 -- band: только грани с оттенком от band[1] до band[2] (для листвы)
 local function assemble(list: { MH.Group }, slot: string, spare: number, rest: () -> (), band: { number }?): Bit?
@@ -316,6 +320,7 @@ local function assemble(list: { MH.Group }, slot: string, spare: number, rest: (
 		p.Material = Enum.Material.Glass
 		p.Color = Color3.fromRGB(96, 116, 124)
 		p.Transparency = 0.3 p.Reflectance = 0.18 p.CastShadow = false
+	elseif slot == "cpaint" then p.Material = Enum.Material.SmoothPlastic -- гладкая краска: цвет только у вершин
 	elseif NEON[slot] then
 		p.Material = Enum.Material.Neon
 		p.Color = NEON[slot]
@@ -323,7 +328,8 @@ local function assemble(list: { MH.Group }, slot: string, spare: number, rest: (
 	else
 		local im = sheet(slot)
 		if not im then local q = picture(slot, rest) im = q and Content.fromObject(q) end
-		local q = PLAIN[slot]
+		local q = PLAIN[slot] or PLAIN.tex1
+		p.Reflectance = SHINE[slot] or 0
 		if im then
 			p.Material = MATTE[slot] or Enum.Material.SmoothPlastic
 			p.TextureContent = im
@@ -424,6 +430,41 @@ function Mesh.cells(name: string, rest: (() -> ())?): { [number]: { Bit } }?
 		return true
 	end)
 end
+-- большой городской дом: секции по 64 стада (4 на 4 на 4 куска), у всех одинаковых домов они общие
+function Mesh.sect(cx: number, cy: number, cz: number): number return cx // 4 + 64 * (cz // 4 + 64 * (cy // 4)) end
+local function merge(list: { MH.Group }, spare: number, rest: () -> (), out: { Bit }): boolean
+	local by: { [number]: { MH.Group } } = {}
+	for _, g in list do
+		if not by[g.slot] then by[g.slot] = {} end
+		table.insert(by[g.slot], g)
+	end
+	for s, l in by do
+		local slot = MH.SLOT[s]
+		local b = assemble(l, slot, spare, rest, slot == "leaves" and WHOLE or nil)
+		if not b then return false end
+		if b.p then table.insert(out, b) end
+	end
+	return true
+end
+function Mesh.sects(name: string, rest: (() -> ())?): { [number]: { Bit } }?
+	local wait = rest or none
+	return once(name .. "@", function(e)
+		local list = MH.groups(name, false, wait)
+		count(name, list)
+		local by: { [number]: { MH.Group } } = {}
+		for _, g in list do
+			local k = Mesh.sect(g.cx, g.cy, g.cz)
+			if not by[k] then by[k] = {} end
+			table.insert(by[k], g)
+		end
+		for k, l in by do
+			local out = {}
+			e.bits[k] = out
+			if not merge(l, Mesh.spare(), wait, out) then return false end
+		end
+		return true
+	end)
+end
 -- ---------- пробоины ----------
 local raw: { [string]: { l: { MH.Group }, t: number } } = {} -- разобранные модели домов, которые сейчас ломают
 local function groups(name: string, rest: () -> ()): { MH.Group }
@@ -431,7 +472,7 @@ local function groups(name: string, rest: () -> ()): { MH.Group }
 	if not r then
 		local n, old, key = 0, math.huge, nil :: string?
 		for k, q in raw do n += 1 if q.t < old then old, key = q.t, k end end
-		if n >= 4 and key then raw[key] = nil end
+		if n >= (MH.City and 12 or 4) and key then raw[key] = nil end
 		r = { l = MH.groups(name, false, rest), t = 0 }
 		raw[name] = r
 	end
@@ -541,6 +582,22 @@ function Mesh.carve(name: string, key: number, h: Hole, rest: (() -> ())?): { Bi
 			table.insert(out, b)
 		end
 	end
+	return out
+end
+-- секция большого дома без кусков skip (их рисует carve). Своя у каждого пробитого дома. nil: нет места
+function Mesh.left(name: string, sect: number, skip: { [number]: boolean }, rest: (() -> ())?): { Bit }?
+	local wait = rest or none
+	local l, n = {}, 0
+	for _, g in groups(name, wait) do
+		if Mesh.sect(g.cx, g.cy, g.cz) == sect and not skip[g.cx + 64 * (g.cz + 64 * g.cy)] then table.insert(l, g) n += g.nt end
+	end
+	local out: { Bit } = {}
+	if n == 0 then return out end
+	if Mesh.Cut + n > CUTS * 2 or not merge(l, 1000, wait, out) then
+		for _, q in out do drop(q.p) end
+		return nil
+	end
+	for _, b in out do once_[b.p] = cost[b.p] or 0 Mesh.Cut += once_[b.p] end
 	return out
 end
 -- поставить вырезанный кусок: он один, копий не делаем

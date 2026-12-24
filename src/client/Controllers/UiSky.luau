@@ -12,6 +12,7 @@ local C, V, NR = Color3.fromRGB, Vector3.new, NumberRange.new
 local LOOK = {
 	desert = { bright = 4.1, exp = 0, amb = C(66, 64, 72), out = C(108, 104, 112), top = C(44, 25, 2), diff = 0.42, spec = 0.7, dens = 0.25, off = 0.08, air = C(230, 222, 210), decay = C(228, 200, 164), haze = 0.25, glare = 0.12, con = 0.19, sat = 0.17, tint = C(255, 250, 243) },
 	forest = { bright = 4, exp = 0.02, amb = C(62, 66, 74), out = C(104, 110, 116), top = C(42, 26, 4), diff = 0.42, spec = 0.7, dens = 0.24, off = 0.1, air = C(222, 226, 226), decay = C(222, 214, 200), haze = 0.35, glare = 0.12, con = 0.19, sat = 0.14, tint = C(255, 251, 243) },
+	city = { bright = 4, exp = 0.02, amb = C(62, 66, 76), out = C(102, 108, 118), top = C(44, 26, 4), diff = 0.42, spec = 0.8, dens = 0.25, off = 0.1, air = C(222, 224, 228), decay = C(224, 210, 194), haze = 0.4, glare = 0.12, con = 0.19, sat = 0.14, tint = C(255, 251, 245) },
 	winter = { bright = 3.2, exp = -0.05, amb = C(66, 74, 94), out = C(108, 120, 146), top = C(34, 20, 4), diff = 0.4, spec = 0.7, dens = 0.26, off = 0.1, air = C(222, 228, 236), decay = C(222, 212, 204), haze = 0.3, glare = 0.1, con = 0.2, sat = 0.14, tint = C(255, 252, 249) },
 }
 local own: Sky?, usual: Sky?, look
@@ -48,7 +49,7 @@ function Sky.start()
 	local kind, w = Map.kind, workspace:GetAttribute("weather") or "clear"
 	if w ~= "clear" then return end -- ночь, туман и осадки как настроил напарник
 	look = LOOK[kind]
-	local ids = Art[kind]
+	local ids = Art[kind] or Art.forest
 	if not look then return end
 	local d = look
 	L.Brightness, L.OutdoorAmbient, L.ColorShift_Top, L.EnvironmentSpecularScale, L.ShadowSoftness = d.bright, d.out, d.top, d.spec, 0.16

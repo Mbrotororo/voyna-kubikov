@@ -232,7 +232,7 @@ function Ray.start()
 	-- зал и ангар стоят за краем карты, горы там выше пола: иначе карта «спасала» бы людей из-под земли наверх
 	Ground.pad(Hall.at.X, Hall.at.Z - 1500, 900, 2600, 250, 0)
 	task.spawn(function()
-		if Map.kind == "winter" then MAT.ground, TINT.ground = MAT.snow, TINT.snow elseif Map.kind == "desert" then MAT.ground, TINT.ground = Enum.Material.Sand, Color3.fromRGB(206, 176, 124) end
+		if Map.kind == "winter" then MAT.ground, TINT.ground = MAT.snow, TINT.snow elseif Map.kind == "desert" then MAT.ground, TINT.ground = Enum.Material.Sand, Color3.fromRGB(206, 176, 124) elseif Map.kind == "city" then MAT.ground, TINT.ground = Enum.Material.Concrete, Color3.fromRGB(120, 118, 114) end
 		for _, it in Map.Items do grid:add(it.id, it.at.X, it.at.Z, it.at.X + it.size.X, it.at.Z + it.size.Z) end
 		while true do refresh() task.wait(0.5) end
 	end)

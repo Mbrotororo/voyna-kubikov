@@ -7,6 +7,7 @@ local UIS = game:GetService("UserInputService")
 local Vox = require(RS.Shared.Vox)
 local MH = require(RS.Shared.MapHomes)
 local Mesh = require(script.Parent:WaitForChild("MapMesh")) :: any
+local Grid = require(RS.Shared.MapGrid)
 local View = { order = 9 }
 
 local M = Enum.Material
@@ -23,11 +24,11 @@ local SKIN = {
 }
 local MS = game:GetService("MaterialService")
 local function from(row): Look
-	local v = SKIN[row[6]]
+	local v = row[10] or SKIN[row[6]] -- у материалов города рисунок обломков записан сразу
 	if v and MS:FindFirstChild("Vox_" .. v) then return { c = C(min(row[2] / 0.85, 255), min(row[3] / 0.85, 255), min(row[4] / 0.85, 255)), m = M.Concrete, v = "Vox_" .. v } end
 	return { c = C(row[2], row[3], row[4]), m = (M :: any)[row[1]], t = row[1] == "Glass" and 0.45 or nil }
 end
-for _, row in MH.Mat do if not BASE[row[5]] then BASE[row[5]] = from(row) end end
+for _, row in MH.Mat do if row[5] and not BASE[row[5]] then BASE[row[5]] = from(row) end end
 for i, m in Vox.Mat do if not BASE[i] then BASE[i] = { c = C(134, 128, 120), m = M.Concrete } end end
 local NEON = { [17] = C(255, 70, 62), [18] = C(255, 206, 96), [19] = C(84, 156, 255) }
 for i, c in NEON do BASE[i] = { c = c, m = M.Neon } end
@@ -83,6 +84,8 @@ export type Obj = {
 	root: Folder, walls: Folder, mesh: { [number]: { BasePart } }, ch: Chunks, col: Chunks, cl: number, hurt: { [number]: boolean }, holed: { [number]: boolean }, orig: Vox.Body?, ver: { [number]: number }, lod: number, redo: boolean, busy: boolean, stale: boolean, changed: boolean,
 }
 View.Objs = {} :: { [number]: Obj }
+-- кем занимаемся каждый кадр. На обычных картах это все тела, в городе только те, что рядом или сломаны (см. «город» ниже)
+View.Live = View.Objs
 View.Parts = 0
 local home = Instance.new("Folder") home.Name = "Кубики" home.Parent = workspace
 View.Home = home
@@ -165,18 +168,24 @@ end
 
 -- завести тело. Собирается и рисуется позже, когда дойдёт очередь
 function View.add(id: number, make: () -> Vox.Body, at: Vector3, size: Vector3, name: string?, rot: number?): Obj
-	local f = Instance.new("Folder") f.Name = tostring(id)
-	f.Parent = home
-	local w = Instance.new("Folder") w.Name = "Стены" w.Parent = home -- живёт столько же, сколько тело
+	local far = MH.City and name ~= nil -- дом города спит, пока к нему не подойдут: ни папок, ни подробной модели
+	local f, w = nil :: any, nil :: any
+	if not far then
+		f = Instance.new("Folder") f.Name = tostring(id)
+		f.Parent = home
+		w = Instance.new("Folder") w.Name = "Стены" w.Parent = home -- живёт столько же, сколько тело
+	end
 	local r = rot or 0
 	local W, D = size.X, size.Z
 	if r % 2 == 1 then W, D = D, W end
 	local cf = CFrame.new(at) * CFrame.new(r == 1 and D or r == 2 and W or 0, 0, r == 2 and D or r == 3 and W or 0) * CFrame.Angles(0, -r * math.pi / 2, 0)
 	local o: Obj = {
-		id = id, b = nil, make = make, at = at, size = size, look = View.look(name), name = name, rot = r, cf = cf, full = 0,
+		id = id, b = nil, make = make, at = at, size = size, look = not far and View.look(name) or nil :: any, name = name, rot = r, cf = cf, full = 0,
 		root = f, walls = w, mesh = {}, ch = {}, col = {}, cl = 0, hurt = {}, holed = {}, orig = nil, ver = {}, lod = 0, redo = false, busy = false, stale = false, changed = false,
 	}
+	if MH.City and View.Live == View.Objs then View.Live = {} end
 	View.Objs[id] = o
+	if far then View.sleeper(o) else View.Live[id] = o end
 	return o
 end
 
@@ -267,7 +276,7 @@ local function rough(o: Obj, lod: number, ch: Chunks, f: Instance)
 	for cy = 0, (b.ny - 1) // 16 do
 		for cz = 0, (b.nz - 1) // 16 do
 			for cx = 0, (b.nx - 1) // 16 do
-				draw(o, b, lod, ch, f, cx + 64 * (cz + 64 * cy), cx * 16, cy * 16, cz * 16, 16, 16, 16)
+				draw(o, b, lod, ch, f, cx + 64 * (cz + 64 * cy), cx * 16, cy * 16, cz * 16, 16, 16, 16, false, 128)
 				breathe()
 			end
 		end
@@ -275,9 +284,10 @@ local function rough(o: Obj, lod: number, ch: Chunks, f: Instance)
 end
 -- какие модели сейчас стоят на карте: остальные можно выгрузить
 table.insert(Mesh.Users, function(set: { [string]: boolean })
-	for _, o in View.Objs do
+	for _, o in View.Live do
 		local name = o.name
 		if not name or (not o.busy and (o.lod == 0 or o.lod == 9)) then continue end
+		if MH.City then if o.busy or o.lod == 1 then set[name .. "@"] = true end continue end
 		if o.busy then set[name .. "#"] = true set[name .. "~"] = true
 		elseif next(o.hurt) or (o.lod == 1 and not o.mesh[-1]) then set[name .. "#"] = true
 		else set[name .. "~"] = true end
@@ -294,7 +304,11 @@ local function build(o: Obj, lod: number)
 	local lack = false
 	local good, e = pcall(function()
 		local broken = next(o.hurt) ~= nil
-		if o.name and not broken then
+		if MH.City and o.name and lod == 1 then
+			if not View.section(o, f, mesh, ch, holed) then
+				if broken then rough(o, 2, ch, f) else local l = {} mesh[-1] = l Mesh.put(Mesh.whole(o.name, true, breathe, true), o.cf, 1, f, l, true) end
+			end
+		elseif o.name and (not broken or lod == 3) then
 			-- рядом дом стоит кусками 16 на 16 на 16: одна копия в памяти на все целые и пробитые
 			local cut = lod == 1 and Mesh.cells(o.name, breathe) or nil
 			if cut then
@@ -309,13 +323,14 @@ local function build(o: Obj, lod: number)
 				local l = {}
 				mesh[-1] = l
 				if lod < 9 then -- нет памяти под подробную модель: вид издалека, нет и под него: крупные кубики
-					local bits = Mesh.whole(o.name, true, breathe)
+					local bits = Mesh.whole(o.name, true, breathe, MH.City)
 					if bits then Mesh.put(bits, o.cf, 1, f, l, lod == 1 or o.size.Y > 20)
 					else lack = true rough(o, 4, ch, f) end
 				end
 			end
 		elseif lod == 1 then
 			local b = View.body(o)
+			local heap = not o.name and 128 or nil -- куча обломков: на каждой грани видны кубики
 			-- от дома осталось мало: незачем резать модель, рисуем всё кубиками
 			local cut = o.name and b.n > o.full * 0.35 and Mesh.cells(o.name, breathe) or nil
 			each(o, function(key, x, y, z, lx, ly, lz)
@@ -335,7 +350,7 @@ local function build(o: Obj, lod: number)
 						Mesh.set(bits, o.cf, f, l)
 						edge(o, rim :: any, ch, f, key, x, y, z)
 						holed[key] = true
-					else draw(o, b, 1, ch, f, key, x, y, z, lx, ly, lz) end
+					else draw(o, b, 1, ch, f, key, x, y, z, lx, ly, lz, false, heap) end
 				end
 				breathe()
 			end)
@@ -353,7 +368,7 @@ local function build(o: Obj, lod: number)
 	o.root:Destroy()
 	o.root, o.ch, o.mesh, o.lod, o.holed = f, ch, mesh, lod, holed
 	if lod ~= 1 then o.orig = nil end
-	if next(o.hurt) and lod == 1 then
+	if next(o.hurt) and lod == 1 and not (MH.City and o.name) then
 		for key in o.ch do if not holed[key] then drop(o.col, key) end end
 		if o.cl == 1 then
 			local b = View.body(o)
@@ -368,6 +383,7 @@ local function mend()
 	while true do
 		local j = table.remove(jobs, 1)
 		if not j then Run.Heartbeat:Wait() continue end
+		if j.sect then View.fix(j.o, j.sect) continue end
 		local o: Obj, key, ver = j.o, j.key, j.ver
 		local function live(): boolean return View.Objs[o.id] == o and o.ver[key] == ver and o.lod == 1 and not o.busy and not o.mesh[-1] end
 		if not live() then continue end
@@ -420,7 +436,7 @@ local function quick(o: Obj)
 	local b = Vox.coarse(View.body(o), k)
 	for cy = 0, (b.ny - 1) // 16 do
 		for cz = 0, (b.nz - 1) // 16 do
-			for cx = 0, (b.nx - 1) // 16 do draw(o, b, k, o.ch, o.root, cx + 64 * (cz + 64 * cy), cx * 16, cy * 16, cz * 16, 16, 16, 16) end
+			for cx = 0, (b.nx - 1) // 16 do draw(o, b, k, o.ch, o.root, cx + 64 * (cz + 64 * cy), cx * 16, cy * 16, cz * 16, 16, 16, 16, false, 128) end
 		end
 	end
 	o.lod = k
@@ -429,6 +445,7 @@ end
 -- тело изменилось в этих клетках
 function View.dirty(o: Obj, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number)
 	if View.Objs[o.id] ~= o then return end
+	if MH.City and o.name then View.crack(o, x0, y0, z0, x1, y1, z1) return end
 	local b = View.body(o)
 	local live = o.lod == 1 and not o.mesh[-1] and not o.busy
 	local fine = live and o.name ~= nil and b.n > o.full * 0.35
@@ -466,10 +483,10 @@ end
 function View.remove(id: number)
 	local o = View.Objs[id]
 	if not o then return end
-	View.Objs[id] = nil
+	View.Objs[id], View.Live[id] = nil, nil
 	poor[o] = nil
 	release(o.ch) release(o.col) strip(o.mesh)
-	o.root.Parent, o.walls.Parent = nil, nil :: any
+	if o.root then o.root.Parent, o.walls.Parent = nil, nil :: any end
 end
 
 -- ---------- дальность ----------
@@ -485,6 +502,16 @@ end
 local function want(o: Obj, d: number): number
 	local now = o.lod
 	local q = function(edge: number, best: number): boolean return d < edge * ((now ~= 0 and now <= best) and 1.12 or 1) end -- запас, чтобы на границе не мигало
+	if MH.City and o.name then
+		local big = max(o.size.X, o.size.Y, o.size.Z)
+		if next(o.hurt) == nil then
+			if q((big < 28 and 260 or big < 60 and 360 or NEAR) * reach, 1) then return 1 end
+			return (big >= 47 or q(900, 2)) and 2 or 9
+		end
+		if q(big < 47 and 400 or 1300, 1) then return 1 end
+		if big < 47 then return d < 1500 and 4 or 9 end
+		return View.body(o).n > o.full * 0.9 and 3 or 4 -- 3: издалека дырочки не видно, стоит вид издалека
+	end
 	if o.name and next(o.hurt) == nil then
 		if q(NEAR * reach, 1) then return 1 end
 		local big = math.max(o.size.X, o.size.Y, o.size.Z)
@@ -525,6 +552,8 @@ local function wall(o: Obj, k: number)
 end
 local function solid()
 	local me = game:GetService("Players").LocalPlayer
+	while not MH.City and next(View.Objs) == nil do task.wait() end
+	if MH.City then View.Live2(me) return end
 	while true do
 		local eye = workspace.CurrentCamera.CFrame.Position
 		local ch = me.Character
@@ -544,6 +573,240 @@ local function solid()
 			if not ok then best.cl = to best.stale = false warn("[VoxView] " .. tostring(e)) end
 			if score > 100 then Run.Heartbeat:Wait() end
 		else task.wait(0.15) end
+	end
+end
+
+-- ---------- город ----------
+-- Домов в мегаполисе тысячи. Издалека каждый стоит парой плоских коробок со снимками стен, подробный только тот, что рядом.
+-- Подробный дом собран секциями по 64 стада, общими у всех таких домов. Пробили: в задетой секции пробитые куски вырезаются
+-- отдельно (carve), остаток секции собирается заново.
+local AWAKE, ASLEEP = 950, 1080
+local beds = Grid.new() -- где стоят все постройки города
+local faraway = Instance.new("Folder") faraway.Name = "Дома вдали" faraway.Parent = home
+local queue: { Obj } = {} -- кому ещё не поставили вид издалека
+View.Sect = {} :: { [Obj]: { [number]: { [number]: boolean } } } -- какие куски секций ждут, пока их вырежут
+function View.sleeper(o: Obj)
+	beds:add(o.id, o.at.X, o.at.Z, o.at.X + o.size.X, o.at.Z + o.size.Z)
+	if max(o.size.X, o.size.Y, o.size.Z) >= 47 then table.insert(queue, o) else o.lod = 9 end
+end
+local function wake(o: Obj)
+	if View.Live[o.id] == o then return end
+	if not o.root then
+		local f = Instance.new("Folder") f.Name = tostring(o.id) f.Parent = home
+		local w = Instance.new("Folder") w.Name = "Стены" w.Parent = home
+		o.root, o.walls = f, w
+		o.look = View.look(o.name)
+	end
+	View.Live[o.id] = o
+end
+View.wake = wake
+-- ключ секции в o.mesh: -2 и ниже (-1 занят видом издалека)
+local function sectKey(s: number): number return -2 - s end
+local function cellAt(key: number): (number, number, number) return key % 64, key // 4096, key // 64 % 64 end
+-- подробный вид дома: целые секции общие, у пробитых куски вырезаны. false: нет памяти
+function View.section(o: Obj, f: Instance, mesh: any, ch: Chunks, holed: { [number]: boolean }): boolean
+	local all = Mesh.sects(o.name, breathe)
+	if not all then return false end
+	o.look = View.look(o.name)
+	local b = next(o.hurt) and View.body(o) or nil
+	if b and b.n < o.full * 0.35 then -- мало что осталось: одни кубики
+		each(o, function(key, x, y, z, lx, ly, lz) draw(o, b, 1, ch, f, key, x, y, z, lx, ly, lz) breathe() end)
+		return true
+	end
+	local skip: { [number]: { [number]: boolean } } = {}
+	for key in table.clone(o.hurt) do
+		local cx, cy, cz = cellAt(key)
+		local x, y, z, lx, ly, lz = region(o, cx, cy, cz)
+		local bits, rim = carve(o, b :: any, key, x, y, z, lx, ly, lz)
+		breathe()
+		if bits == "clean" then o.hurt[key] = nil continue end
+		local s = Mesh.sect(cx, cy, cz)
+		if not skip[s] then skip[s] = {} end
+		skip[s][key] = true
+		if bits then
+			local l = {}
+			mesh[key] = l
+			Mesh.set(bits, o.cf, f, l)
+			edge(o, rim :: any, ch, f, key, x, y, z)
+			holed[key] = true
+		else draw(o, b :: any, 1, ch, f, key, x, y, z, lx, ly, lz) end
+		breathe()
+	end
+	for s, bits in all do
+		local l = {}
+		mesh[sectKey(s)] = l
+		if not skip[s] then Mesh.put(bits, o.cf, 1, f, l, true)
+		else
+			local rest = Mesh.left(o.name, s, skip[s], breathe)
+			if rest then Mesh.set(rest, o.cf, f, l) end
+		end
+		breathe()
+	end
+	return true
+end
+-- заново собрать задетую секцию
+function View.fix(o: Obj, s: number)
+	local set = View.Sect[o] and View.Sect[o][s]
+	if not set then return end
+	View.Sect[o][s] = nil
+	local root = o.root
+	local function live(): boolean return View.Objs[o.id] == o and o.lod == 1 and not o.busy and o.root == root and not o.mesh[-1] end
+	if not live() then return end
+	local b = View.body(o)
+	t0 = os.clock()
+	local new = {}
+	for key in set do
+		local cx, cy, cz = cellAt(key)
+		local x, y, z, lx, ly, lz = region(o, cx, cy, cz)
+		local ok, bits, rim = pcall(carve, o, b, key, x, y, z, lx, ly, lz)
+		if not ok then warn("[VoxView] дыра: " .. tostring(bits)) bits = nil end
+		new[key] = { bits, rim, x, y, z, lx, ly, lz }
+		breathe()
+	end
+	local skip = {}
+	for key in o.hurt do local cx, cy, cz = cellAt(key) if Mesh.sect(cx, cy, cz) == s and not (new[key] and new[key][1] == "clean") then skip[key] = true end end
+	local rest = Mesh.left(o.name, s, skip, breathe)
+	if not live() then
+		for _, q in new do if q[1] and q[1] ~= "clean" then for _, e in q[1] do Mesh.toss(e.p) end end end
+		for _, e in rest or {} do Mesh.toss(e.p) end
+		return
+	end
+	local function clear(key: number) local l = o.mesh[key] if l then o.mesh[key] = nil for _, p in l do Mesh.toss(p) end end end
+	clear(sectKey(s))
+	if rest then local l = {} o.mesh[sectKey(s)] = l Mesh.set(rest, o.cf, root, l) end
+	for key, q in new do
+		clear(key)
+		local bits, rim, x, y, z, lx, ly, lz = table.unpack(q, 1, 8)
+		o.holed[key] = nil
+		if bits == "clean" then o.hurt[key] = nil drop(o.ch, key) drop(o.col, key) continue end
+		if bits then
+			local l = {}
+			o.mesh[key] = l
+			o.holed[key] = true
+			Mesh.set(bits, o.cf, root, l)
+			drop(o.ch, key)
+			edge(o, rim, o.ch, root, key, x, y, z)
+			if o.col[key] then draw(o, b, 1, o.col, o.walls, key, x, y, z, lx, ly, lz, true) end
+		else
+			draw(o, b, 1, o.ch, root, key, x, y, z, lx, ly, lz)
+			drop(o.col, key)
+		end
+	end
+end
+-- дом города изменился в этих клетках
+function View.crack(o: Obj, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number)
+	wake(o)
+	local b = View.body(o)
+	local live = o.lod == 1 and not o.mesh[-1] and not o.busy
+	local fine = live and b.n > o.full * 0.35
+	local sets = View.Sect[o]
+	each(o, function(key, x, y, z, lx, ly, lz)
+		if x > x1 or y > y1 or z > z1 or x + lx <= x0 or y + ly <= y0 or z + lz <= z0 then return end
+		o.hurt[key] = true
+		if o.col[key] then draw(o, b, 1, o.col, o.walls, key, x, y, z, lx, ly, lz, true) end
+		if not fine then return end
+		local cx, cy, cz = cellAt(key)
+		local s = Mesh.sect(cx, cy, cz)
+		if not sets then sets = {} View.Sect[o] = sets end
+		if not sets[s] then sets[s] = {} table.insert(jobs, { o = o, sect = s }) end
+		sets[s][key] = true
+	end)
+	if fine then return end
+	o.redo = true
+	if o.lod > 0 and o.lod < 9 and next(o.mesh) and b.n < o.full * 0.9 then quick(o) end
+	if not o.busy and flat(o, workspace.CurrentCamera.CFrame.Position) < 700 then task.spawn(build, o, 1) end
+end
+-- стены вокруг игрока: только куски, до которых рукой подать, в небоскрёбе их тысячи
+local SOLID = 52
+local touched: { [Obj]: boolean } = {}
+function View.Live2(me: Player)
+	while true do
+		local ch = me.Character
+		local root = ch and ch:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local p = root and root.Position + root.AssemblyLinearVelocity * 0.3 or workspace.CurrentCamera.CFrame.Position
+		t0 = os.clock()
+		for o in touched do
+			local any = false
+			for key in o.col do
+				local cx, cy, cz = cellAt(key)
+				local x, y, z, lx, ly, lz = region(o, cx, cy, cz)
+				local l = p - o.at
+				if View.Objs[o.id] ~= o or max(x - l.X, l.X - x - lx) > SOLID + 14 or max(y - l.Y, l.Y - y - ly) > SOLID + 14 or max(z - l.Z, l.Z - z - lz) > SOLID + 14 then drop(o.col, key) else any = true end
+			end
+			if not any then touched[o] = nil o.cl = 0 end
+		end
+		for _, id in beds:near(p.X - SOLID, p.Z - SOLID, p.X + SOLID, p.Z + SOLID) do
+			local o = View.Objs[id]
+			if not o or not o.name or flat(o, p) > SOLID then continue end
+			wake(o)
+			local l = p - o.at
+			local s, r = o.size, o.rot
+			local W, D = s.X, s.Z
+			if r % 2 == 1 then W, D = D, W end
+			local mx, mz = l.X, l.Z -- место игрока в клетках модели
+			if r == 1 then mx, mz = l.Z, D - l.X elseif r == 2 then mx, mz = W - l.X, D - l.Z elseif r == 3 then mx, mz = W - l.Z, l.X end
+			local b = View.body(o)
+			for cy = max(0, (l.Y - SOLID) // 16), min((s.Y - 1) // 16, (l.Y + SOLID) // 16) do
+				for cz = max(0, (mz - SOLID) // 16), min((D - 1) // 16, (mz + SOLID) // 16) do
+					for cx = max(0, (mx - SOLID) // 16), min((W - 1) // 16, (mx + SOLID) // 16) do
+						local key = cx + 64 * (cz + 64 * cy)
+						if o.col[key] or (o.ch[key] and not o.holed[key] and o.lod == 1) then continue end
+						local x, y, z, lx, ly, lz = region(o, cx, cy, cz)
+						draw(o, b, 1, o.col, o.walls, key, x, y, z, lx, ly, lz, true)
+						touched[o] = true o.cl = 1
+						if os.clock() - t0 > 0.004 then Run.Heartbeat:Wait() t0 = os.clock() end
+					end
+				end
+			end
+		end
+		task.wait(0.1)
+	end
+end
+-- кто рядом, тот просыпается, кто остался далеко, засыпает
+local function town()
+	local n = 0
+	while true do
+		local cam = workspace.CurrentCamera
+		local eye, dir = cam.CFrame.Position, cam.CFrame.LookVector
+		for _, id in beds:near(eye.X - AWAKE, eye.Z - AWAKE, eye.X + AWAKE, eye.Z + AWAKE) do
+			local o = View.Objs[id]
+			if o and View.Live[id] ~= o and (o.lod ~= 0 or n > 8) and flat(o, eye) < AWAKE then wake(o) end
+		end
+		local zoom = math.tan(math.rad(cam.FieldOfView / 2)) / math.tan(math.rad(35))
+		if zoom < 0.75 then -- прицел: ещё и те, на кого смотришь
+			for t = AWAKE, min(3600, AWAKE / zoom), 150 do
+				local q = eye + dir * t
+				for _, id in beds:near(q.X - 90, q.Z - 90, q.X + 90, q.Z + 90) do local o = View.Objs[id] if o then wake(o) end end
+			end
+		end
+		n += 1
+		if n % 4 == 0 and zoom >= 0.75 then
+			for id, o in View.Live do
+				if o.name and not o.busy and not o.redo and next(o.hurt) == nil and next(o.col) == nil and (o.lod == 2 or o.lod == 9) and flat(o, eye) > ASLEEP then View.Live[id] = nil end
+			end
+		end
+		task.wait(0.25)
+	end
+end
+-- виды издалека всем домам: сначала ближним. Снимки фасадов общие, поэтому это дёшево
+local function skyline()
+	while true do
+		if #queue == 0 then View.Skyline = true task.wait(0.3) continue end
+		local list = queue
+		queue = {}
+		local eye = workspace.CurrentCamera.CFrame.Position
+		table.sort(list, function(a, b) return (a.at - eye).Magnitude < (b.at - eye).Magnitude end)
+		local t = os.clock()
+		for _, o in list do
+			if View.Objs[o.id] ~= o or o.lod ~= 0 or o.busy then continue end
+			local bits = Mesh.whole(o.name, true, function() if os.clock() - t > 0.006 then Run.Heartbeat:Wait() t = os.clock() end end, true)
+			if View.Objs[o.id] ~= o or o.lod ~= 0 or o.busy or not bits then continue end
+			local l = {}
+			Mesh.put(bits, o.cf, 1, faraway, l, o.size.Y > 20)
+			o.mesh[-1] = l
+			o.lod = 2
+			if os.clock() - t > 0.006 then Run.Heartbeat:Wait() t = os.clock() end
+		end
 	end
 end
 
@@ -567,6 +830,10 @@ function View.start()
 	task.spawn(solid)
 	task.spawn(mend)
 	task.spawn(function()
+		while next(View.Objs) == nil do task.wait() end
+		if MH.City then task.spawn(town) skyline() end
+	end)
+	task.spawn(function()
 		local seen, last = 0, 0
 		while true do
 			task.wait(1)
@@ -578,36 +845,69 @@ function View.start()
 			if os.clock() - last > 4.5 then -- ближний дом, которому не хватило места, пробует ещё раз
 				local eye = workspace.CurrentCamera.CFrame.Position
 				local best, score = nil :: Obj?, NEAR * reach
-				for _, o in View.Objs do
+				for _, o in View.Live do
 					if poor[o] or (o.lod == 1 and o.name and o.mesh[-1]) then
 						local d = poor[o] and -1 or flat(o, eye)
 						if d < score and not o.busy then best, score = o, d end
 					end
 				end
 				if best then
-					for _, o in View.Objs do -- вместе с ним все такие же: модель у них одна
+					for _, o in View.Live do -- вместе с ним все такие же: модель у них одна
 						if o.name == best.name and not o.busy and (poor[o] or (o.lod == 1 and o.mesh[-1])) then o.redo = true end
 					end
 				end
 			end
 		end
 	end)
+	-- Кого ещё совсем не видно, тот сразу получает простой вид, не дожидаясь, пока соберутся подробные дома:
+	-- прыгнул игрок в другое место или вышел на карту, пустых мест вокруг быть не должно
+	local function unseen(o: Obj): boolean return (o.lod == 0 or o.lod == 9) and o.name ~= nil and next(o.hurt) == nil end
+	task.spawn(function()
+		while next(View.Objs) == nil do task.wait() end
+		if MH.City then return end
+		while true do
+			local cam = workspace.CurrentCamera
+			local eye, dir = cam.CFrame.Position, cam.CFrame.LookVector
+			local zoom = math.tan(math.rad(cam.FieldOfView / 2)) / math.tan(math.rad(35))
+			local list = {}
+			for _, o in View.Live do
+				if not unseen(o) or o.busy then continue end
+				local d = dist(o, eye, dir, zoom)
+				local w = want(o, d)
+				if w ~= o.lod then table.insert(list, { o = o, d = d, w = w == 9 and 9 or 2 }) end
+			end
+			table.sort(list, function(a, b) return a.d < b.d end)
+			local t = os.clock()
+			local from = t
+			for _, q in list do
+				if unseen(q.o) and not q.o.busy then t0 = t build(q.o, q.w) end
+				if os.clock() - t > 0.005 then
+					Run.Heartbeat:Wait()
+					t = os.clock()
+					if t - from > 0.25 then break end -- игрок мог уйти: список заново
+				end
+			end
+			task.wait(#list == 0 and 0.1 or 0)
+		end
+	end)
 	task.spawn(function()
 		while true do
-			-- самый важный дом: сначала те, которых ещё не видно, потом ближние
+			-- самый важный дом: ближний
 			local cam = workspace.CurrentCamera
 			local eye, dir = cam.CFrame.Position, cam.CFrame.LookVector
 			local zoom = math.tan(math.rad(cam.FieldOfView / 2)) / math.tan(math.rad(35))
 			local best, score, lod = nil :: Obj?, math.huge, 1
+			local blank = false
 			local warm, warmD = nil :: Obj?, phone and 0 or 130
-			for _, o in View.Objs do
+			for _, o in View.Live do
 				local d = dist(o, eye, dir, zoom)
 				local w = want(o, d)
 				if (w ~= o.lod or o.redo) and not o.busy then
+					if not MH.City and unseen(o) then blank = true continue end -- их ставит соседний поток
 					local s = d * (o.lod == 0 and 0.5 or 1)
 					if s < score then best, score, lod = o, s, w end
 				end
-				if d < warmD and o.name and not Mesh.has(o.name) then warm, warmD = o, d end
+				if d < warmD and o.name and not MH.City and not Mesh.has(o.name) then warm, warmD = o, d end
 			end
 			t0 = os.clock()
 			if best then
@@ -617,8 +917,8 @@ function View.start()
 				local ok, e = pcall(Mesh.cells, warm.name, breathe)
 				if not ok then warn("[VoxView] " .. tostring(e)) task.wait(1) end
 			else
-				View.Idle = true -- всё, что нужно, нарисовано
-				task.wait(0.2)
+				if not blank then View.Idle = true end -- всё, что нужно, нарисовано
+				task.wait(blank and 0.05 or 0.2)
 			end
 		end
 	end)

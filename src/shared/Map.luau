@@ -1,8 +1,10 @@
--- Три карты 5 на 5 км: winter (горы и деревня под Новый год), desert (город с ангарами, каньоны), forest (глухой лес с хижинами).
+-- Четыре карты 5 на 5 км: winter (горы и деревня под Новый год), desert (город с ангарами, каньоны), forest (глухой лес с хижинами), city (современный мегаполис, план в City.luau).
 -- Map.load(kind, seed) вызывается один раз на сервере и у игрока и у обоих даёт одно и то же.
 -- Map.Items: постройки, которые можно сломать. Map.Decor: крепь туннелей, лестницы, вещи в пещерах (не ломается).
 local Ground = require(script.Parent.Ground)
 local Homes = require(script.Parent.MapHomes)
+local Props = require(script.Parent.MapProps)
+local City = require(script.Parent.City)
 local Map = {}
 
 -- var: какой из вариантов модели
@@ -18,7 +20,8 @@ Map.Hangars = {} :: { CFrame } -- места под самолёты в горо
 Map.Nests = {} :: { Vector3 } -- укрытия и места засад в лесу (пригодятся ботам)
 Map.Mouths = {} :: { Vector3 } -- входы в пещеры
 Map.kind = nil :: string?
-Map.Kinds = { "winter", "desert", "forest" }
+Map.Kinds = { "winter", "desert", "forest", "city" }
+Map.Ready = { "winter", "desert", "forest" } -- из них карта выпадает сама. Город ещё строится, его открывает только атрибут map
 Map.white = false
 
 local V = Vector3.new
@@ -74,6 +77,7 @@ local SET = {
 	winter = { homes = { "izba", "cabin", "izba", "house" }, fence = "fence", A = { "izba", "house" }, extra = "logs", hut = "cabin" },
 	desert = { homes = { "clay" }, fence = "wall", A = { "clay" }, extra = "stall", hut = "clay" },
 	forest = { homes = { "izba", "cabin", "barn" }, fence = "fence", A = { "cabin", "barn" }, extra = "logs", hut = "cabin" },
+	city = {} :: any, -- мегаполис строит City.luau
 }
 
 -- ---------- под землёй ----------
@@ -227,6 +231,35 @@ local function link(a: Item, b: Item)
 	dig(L, 5.6, 11, 0, true, 48)
 end
 
+-- ---------- базы с аэродромом ----------
+local function bases()
+	for _, sx in { -1, 1 } do
+		local X = sx * 7400
+		local lane = X + sx * 180
+		Ground.addRoad(lane, -1310, lane, 1310, 65, "runway")
+		Ground.addRoad(X - sx * 430, 0, lane, 0, 20)
+		for _, z in { -620, -480, -340, 340, 480, 620 } do add("hangar", 0, X - sx * 10, z, sx > 0 and 1 or 3) end
+		local side = sx < 0 and 0 or 1
+		add("hq", side, X - sx * 230, 120, 2) add("hq", side + 2, X - sx * 230, -120)
+		for i = 0, 3 do add("tank", i, X - sx * 250, 260 + i * 46) end
+		for i = 0, 3 do add("supply", i, X - sx * (170 + i % 2 * 34), -230 - i // 2 * 30, i) end
+		for _, z in { -420, 420 } do add("tower", 7, X - sx * 370, z) end
+		for i = 0, 8 do for _, s in { -1, 1 } do add("wall", i, X - sx * 405, s * (58 + i * 41), 1) end end
+		for _, s in { -1, 1 } do add("bags", 1, X - sx * 380, s * 52, sx > 0 and 3 or 1) end
+		local y = Ground.height(X, 0)
+		local spawns, stalls = {}, {}
+		for i = 0, 4 do
+			for j = 0, 4 do table.insert(spawns, V(X - sx * (210 + i * 9), y + 4, 26 + j * 9)) end
+			for _, s in { -1, 1 } do table.insert(stalls, V(X - sx * 320, y, s * (90 + i * 40))) end
+		end
+		Map.Base[sx < 0 and "red" or "blue"] = CFrame.lookAlong(V(X - sx * 200, y, 1010), V(-sx, 0, 0))
+		Map.Bases[sx < 0 and "red" or "blue"] = {
+			at = V(X, y, 0), spawns = spawns, stalls = stalls, park = V(X - sx * 330, y, 0),
+			runway = { from = V(lane, y, -1250), to = V(lane, y, 1250) },
+		}
+	end
+end
+
 function Map.load(kind: string, seed: number)
 	if Map.kind then return end
 	if not SET[kind] then kind = "winter" end
@@ -237,6 +270,23 @@ function Map.load(kind: string, seed: number)
 	Ground.set(kind, seed + own * 23.7)
 	rng = Random.new(seed * 31 + own)
 	local S = SET[kind]
+	if kind == "city" then
+		Homes.join(script.Parent:WaitForChild("ArtCity"))
+		Props.learn()
+		Ground.City = City
+		Props.city = function(ix, iz, key)
+			local p = City.props(ix, iz, key, Props.Kinds)
+			if p then p.y = Ground.height(p.x, p.z) - (p.kind == "oak" and 0.6 or 0) end
+			return p
+		end
+		bases()
+		for _, sx in { -1, 1 } do Ground.addRoad(sx * 6500, 0, sx * 6975, 0, 20) end
+		City.plan(seed, add, Homes.Size, Homes.Count)
+		for k, p in City.Point do local q = City.Blocks[p[1] * 64 + p[2]] Map.Points[k] = V(q.x + 184, Ground.height(q.x + 184, q.z + 184), q.z + 184) end
+		Map.Points.center = V(0, Ground.height(0, 0), 0)
+		Map.Spawn = V(42, Ground.height(42, 0) + 4, 0)
+		return
+	end
 
 	-- ---------- ровные места ----------
 	local function site(x, z, hx, hz, blend) return Ground.pad(x, z, hx, hz, blend) end
@@ -353,32 +403,7 @@ function Map.load(kind: string, seed: number)
 	-- ---------- мост ----------
 	add("bridge", 0, rx, 0, 0, Ground.LEVEL - 5)
 
-	-- ---------- базы с аэродромом ----------
-	for _, sx in { -1, 1 } do
-		local X = sx * 7400
-		local lane = X + sx * 180
-		Ground.addRoad(lane, -1310, lane, 1310, 65, "runway")
-		Ground.addRoad(X - sx * 430, 0, lane, 0, 20)
-		for _, z in { -620, -480, -340, 340, 480, 620 } do add("hangar", 0, X - sx * 10, z, sx > 0 and 1 or 3) end
-		local side = sx < 0 and 0 or 1
-		add("hq", side, X - sx * 230, 120, 2) add("hq", side + 2, X - sx * 230, -120)
-		for i = 0, 3 do add("tank", i, X - sx * 250, 260 + i * 46) end
-		for i = 0, 3 do add("supply", i, X - sx * (170 + i % 2 * 34), -230 - i // 2 * 30, i) end
-		for _, z in { -420, 420 } do add("tower", 7, X - sx * 370, z) end
-		for i = 0, 8 do for _, s in { -1, 1 } do add("wall", i, X - sx * 405, s * (58 + i * 41), 1) end end
-		for _, s in { -1, 1 } do add("bags", 1, X - sx * 380, s * 52, sx > 0 and 3 or 1) end
-		local y = Ground.height(X, 0)
-		local spawns, stalls = {}, {}
-		for i = 0, 4 do
-			for j = 0, 4 do table.insert(spawns, V(X - sx * (210 + i * 9), y + 4, 26 + j * 9)) end
-			for _, s in { -1, 1 } do table.insert(stalls, V(X - sx * 320, y, s * (90 + i * 40))) end
-		end
-		Map.Base[sx < 0 and "red" or "blue"] = CFrame.lookAlong(V(X - sx * 200, y, 1010), V(-sx, 0, 0))
-		Map.Bases[sx < 0 and "red" or "blue"] = {
-			at = V(X, y, 0), spawns = spawns, stalls = stalls, park = V(X - sx * 330, y, 0),
-			runway = { from = V(lane, y, -1250), to = V(lane, y, 1250) },
-		}
-	end
+	bases()
 
 	-- ---------- укрепления: доты и ежи у точек захвата, у моста и на въездах, склады, столбы вдоль дорог ----------
 	-- вещь на ровном месте лицом (стороной -Z) в сторону dx, dz

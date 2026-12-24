@@ -125,7 +125,9 @@ local HARD = { 200, 200, 280, 130, 90, 150, 12, 420, 260, 80, 100, 280 }
 local wear, wearN = {}, 0
 local function wall(pos: Vector3, dmg: number)
 	if Gun.pop(pos, 1.3) then return end
-	for id, o in World.Objs do
+	for _, id in World.near(pos.X - 2, pos.Z - 2, pos.X + 2, pos.Z + 2) do
+		local o = World.Objs[id]
+		if not o then continue end
 		local l = pos - o.at
 		if l.X > -1 and l.Y > -1 and l.Z > -1 and l.X < o.b.nx + 1 and l.Y < o.b.ny + 1 and l.Z < o.b.nz + 1 then
 			local x, y, z = l.X // 1, l.Y // 1, l.Z // 1

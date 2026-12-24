@@ -64,6 +64,14 @@ function Vox.new(nx: number, ny: number, nz: number, ground: boolean?): Body
 	return { nx = nx, ny = ny, nz = nz, v = buffer.create(nx * ny * nz), n = 0, ground = ground ~= false }
 end
 
+-- своя копия общего тела (MapHomes.body). src: каким оно было целым
+function Vox.own(b: Body): Body
+	if not (b :: any).shared then return b end
+	local o: any = { nx = b.nx, ny = b.ny, nz = b.nz, n = b.n, ground = b.ground, hard = b.hard, src = b, v = buffer.create(buffer.len(b.v)) }
+	buffer.copy(o.v, 0, b.v)
+	return o
+end
+
 function Vox.get(b: Body, x: number, y: number, z: number): number
 	if x < 0 or y < 0 or z < 0 or x >= b.nx or y >= b.ny or z >= b.nz then return 0 end
 	return r8(b.v, x + b.nx * (z + b.nz * y))
@@ -200,6 +208,59 @@ function Vox.blast(b: Body, px: number, py: number, pz: number, r: number, seed:
 	return { n = cnt, mats = mats, x0 = x0, y0 = y0, z0 = z0, x1 = x1, y1 = y1, z1 = z1, lo = lo, hi = hi }
 end
 
+-- стоит ли над кругом (px, pz, радиус R) что-то не ниже y0: стена, пол этажа, крыша
+function Vox.tall(b: Body, px: number, pz: number, R: number, y0: number): boolean
+	local nx, nz, v = b.nx, b.nz, b.v
+	local x0, x1 = math.max(0, math.floor(px - R)), math.min(nx - 1, math.ceil(px + R))
+	for y = math.max(0, math.floor(y0)), b.ny - 1 do
+		for z = math.max(0, math.floor(pz - R)), math.min(nz - 1, math.ceil(pz + R)) do
+			local dz = z + 0.5 - pz
+			local row = nx * (z + nz * y)
+			for x = x0, x1 do
+				if r8(v, row + x) ~= 0 and (x + 0.5 - px) ^ 2 + dz * dz < R * R then return true end
+			end
+		end
+	end
+	return false
+end
+
+-- под руинами выкопали воронку радиуса R: всё, что над ней стояло и лежало (фундамент, низ стен, куча), выбито. Край рваный
+function Vox.scoop(b: Body, px: number, pz: number, R: number, seed: number): Hit?
+	local nx, nz, v = b.nx, b.nz, b.v
+	local x0, x1 = math.max(0, math.floor(px - R * 1.3)), math.min(nx - 1, math.ceil(px + R * 1.3))
+	local z0, z1 = math.max(0, math.floor(pz - R * 1.3)), math.min(nz - 1, math.ceil(pz + R * 1.3))
+	if x0 > x1 or z0 > z1 then return nil end
+	local cnt, touched = 0, 0
+	local lo, hi = b.ny, -1
+	local mats: { [number]: number } = {}
+	for y = 0, b.ny - 1 do
+		for z = z0, z1 do
+			local dz = z + 0.5 - pz
+			local row = nx * (z + nz * y)
+			for x = x0, x1 do
+				local m = r8(v, row + x)
+				if m == 0 then continue end
+				local dx = x + 0.5 - px
+				local d = math.sqrt(dx * dx + dz * dz)
+				if d < R * (0.88 + 0.16 * hash(x, y, z, seed)) then
+					w8(v, row + x, 0)
+					cnt += 1
+					if y < lo then lo = y end
+					hi = y
+					local k = m % 64
+					mats[k] = (mats[k] or 0) + 1
+				elseif m < 64 and d < R * (1.1 + 0.2 * hash(z, y, x, seed)) then
+					w8(v, row + x, m + 64)
+					touched += 1
+				end
+			end
+		end
+	end
+	if cnt + touched == 0 then return nil end
+	b.n -= cnt
+	return { n = cnt, mats = mats, x0 = x0, y0 = 0, z0 = z0, x1 = x1, y1 = b.ny - 1, z1 = z1, lo = lo, hi = hi }
+end
+
 -- снести целиком (ядерный взрыв): остаются обгорелые низы стен рваной высоты, не выше left. Дёшево: верх стирается одним махом
 function Vox.raze(b: Body, seed: number, left: number): Hit?
 	local nx, nz, v = b.nx, b.nz, b.v
@@ -300,15 +361,95 @@ local function cut(b: Body, n: number, leanX: number, leanZ: number, mass: { num
 	return { x = x0, y = y0, z = z0, body = p, lean = { leanX, leanZ } }
 end
 
+-- Большой городской дом (общее тело src): весь его заново не заливаем, пока опора у дыры почти цела.
+-- Тогда падают только мелкие куски, которые отрезало прямо у дыры. nil: дом может рухнуть, считать по-настоящему
+Vox.BIG = 300000 -- клеток в коробке дома
+local function steady(b: Body, src: any, yLo: number, yHi: number, lim: number, h: Hit): { Piece }?
+	local nx, ny, nz, v, sv = b.nx, b.ny, b.nz, b.v, src.v
+	local A = nx * nz
+	local over = src.over
+	if not over then -- вес всего, что выше слоя: один раз на все такие дома
+		over = table.create(ny + 1, 0)
+		for y = ny - 1, 0, -1 do
+			local w = 0
+			for i = A * y, A * y + A - 1 do local m = r8(sv, i) if m ~= 0 then w += W[m] end end
+			over[y + 1] = (over[y + 2] or 0) + w
+		end
+		src.over, src.con = over, {}
+	end
+	for y = math.max(1, yLo), math.min(yHi + 1, ny - 1) do
+		local con = 0
+		for i = A * y, A * y + A - 1 do
+			local m = r8(v, i)
+			if m ~= 0 then local u = r8(v, i - A) if u ~= 0 then con += math.min(STR[m], STR[u]) end end
+		end
+		local full = src.con[y]
+		if not full then
+			full = 0
+			for i = A * y, A * y + A - 1 do
+				local m = r8(sv, i)
+				if m ~= 0 then local u = r8(sv, i - A) if u ~= 0 then full += math.min(STR[m], STR[u]) end end
+			end
+			src.con[y] = full
+		end
+		if con < full * 0.6 or over[y + 1] / math.max(con, 0.01) > lim * 0.7 then return nil end
+	end
+	room(A * ny)
+	buffer.fill(mark, 0, 0, A * ny)
+	local res: { Piece } = {}
+	local firm: { [number]: boolean } = {}
+	local id = 1
+	for y = math.max(0, h.y0 - 1), math.min(ny - 1, h.y1 + 1) do
+		for z = math.max(0, h.z0 - 1), math.min(nz - 1, h.z1 + 1) do
+			for x = math.max(0, h.x0 - 1), math.min(nx - 1, h.x1 + 1) do
+				local i0 = x + nx * (z + nz * y)
+				if r8(v, i0) == 0 or r8(mark, i0) ~= 0 then continue end
+				w8(mark, i0, id) w32(stack, 0, i0)
+				local sp, n, held = 1, 0, false
+				while n < sp do
+					local i = r32(stack, n * 4)
+					n += 1
+					if i < A or n > 5000 then held = true break end -- земля или большой кусок дома
+					local q = i % A
+					for k = 1, 6 do
+						local j
+						if k == 1 then if q % nx == 0 then continue end j = i - 1
+						elseif k == 2 then if q % nx == nx - 1 then continue end j = i + 1
+						elseif k == 3 then if q < nx then continue end j = i - nx
+						elseif k == 4 then if q >= A - nx then continue end j = i + nx
+						elseif k == 5 then j = i - A
+						else j = i + A if j >= A * ny then continue end end
+						if r8(v, j) == 0 then continue end
+						local m = r8(mark, j)
+						if m == 0 then w8(mark, j, id) w32(stack, sp * 4, j) sp += 1
+						elseif firm[m] then held = true end
+					end
+					if held then break end
+				end
+				if held then firm[id] = true else table.insert(res, cut(b, sp, 0, 0, nil)) end
+				if id == 250 then return res end -- такого не бывает: столько кусков у одной дыры
+				id += 1
+			end
+		end
+	end
+	return res
+end
+
 -- После удара: что висит в воздухе, падает; где опора слишком тонкая или вес свесился, ломается слой.
 -- yLo..yHi задетые слои. Отдаёт упавшие куски, из b они уже вырезаны.
 -- limit: предел нагрузки для первого слома (меньше обычного, если ударила ракета), дальше обычный Vox.LIMIT
-function Vox.collapse(b: Body, yLo: number, yHi: number, limit: number?): { Piece }
+-- h: сам удар, нужен большим домам
+function Vox.collapse(b: Body, yLo: number, yHi: number, limit: number?, h: Hit?): { Piece }
 	local nx, ny, nz, v = b.nx, b.ny, b.nz, b.v
 	local A = nx * nz
 	local total = A * ny
 	local res: { Piece } = {}
 	if b.n == 0 then return res end
+	local src = (b :: any).src
+	if src and h and total > Vox.BIG then
+		local few = steady(b, src, yLo, yHi, (limit or Vox.LIMIT) * (b.hard or 1), h)
+		if few then return few end
+	end
 	room(total)
 	local mass: { number }? = nil -- вес каждого слоя: считаем один раз, дальше только вычитаем упавшее
 	for step = 1, 6 do -- один слом может тянуть за собой следующий
@@ -436,7 +577,7 @@ function Vox.rubble(p: Piece, seed: number): (Body, number, number)
 			local row = nx * (z + nz * y)
 			for x = 0, nx - 1 do
 				local m = r8(b.v, row + x) % 64
-				if m == 0 or m == 7 then continue end
+				if m == 0 or m == 7 or (m >= 17 and m <= 19) then continue end -- стекло и огоньки в кучу не идут: куча не светится
 				local q = hash(x, y, z, seed)
 				if q > 0.42 then continue end
 				local far = y * 0.75
@@ -567,7 +708,6 @@ function Vox.coarse(b: Body, k: number): Body
 	local size = buffer.len(o.v)
 	local cnt, vote = buffer.create(size * 2), buffer.create(size * 2)
 	local r16, w16 = buffer.readu16, buffer.writeu16
-	local lampA, lampZ = Vox.id.lampR, Vox.id.lampB
 	local ov, ox, oz = o.v, o.nx, o.nz
 	for y = 0, ny - 1 do
 		for z = 0, nz - 1 do
@@ -579,8 +719,7 @@ function Vox.coarse(b: Body, k: number): Body
 				local i = base + x // k
 				w16(cnt, i * 2, r16(cnt, i * 2) + 1)
 				local w = r16(vote, i * 2)
-				if m >= lampA and m <= lampZ then w8(ov, i, m) w16(vote, i * 2, 60000) -- огоньки видно издалека
-				elseif r8(ov, i) == m then w16(vote, i * 2, math.min(w + 1, 60000))
+				if r8(ov, i) == m then w16(vote, i * 2, math.min(w + 1, 60000))
 				elseif w == 0 then w8(ov, i, m) w16(vote, i * 2, 1)
 				else w16(vote, i * 2, w - 1) end
 			end

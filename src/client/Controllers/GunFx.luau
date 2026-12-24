@@ -5,6 +5,7 @@ local Debris = game:GetService("Debris")
 local Tween = game:GetService("TweenService")
 local Guns = require(RS.Shared.Guns)
 local Parts = require(RS.Shared.GunParts)
+local Boom = require(script.Parent:WaitForChild("MapFx")) :: any
 local Snd = require(script.Parent.GunSound)
 local Ray = require(script.Parent.GunRay)
 local Hit = require(script.Parent.GunHit)
@@ -355,11 +356,11 @@ function Fx.boom(pos, r)
 	Snd.boom(pos, r)
 	local p = part(V(0.2, 0.2, 0.2)) p.Transparency = 1 p.Position = pos p.Parent = home
 	local k = r / 6
-	local fire = emitter(p, { Texture = "rbxasset://textures/particles/fire_main.dds", Color = CS(C3(255, 226, 160), C3(190, 60, 16)), Size = seq(0, 2 * k, 0.4, 7 * k, 1, 3 * k), Transparency = seq(0, 0, 0.7, 0.3, 1, 1), Lifetime = NR(0.2, 0.55), Speed = NR(6 * k, 26 * k), SpreadAngle = Vector2.new(180, 180), Drag = 5, LightEmission = 0.9, LightInfluence = 0, Brightness = 3, Rotation = NR(0, 360), RotSpeed = NR(-90, 90) })
+	Boom.fireball(pos, r)
 	local smoke = emitter(p, { Texture = SMOKE, Color = CS(C3(66, 60, 54), C3(120, 114, 106)), Size = seq(0, 3 * k, 0.3, 9 * k, 1, 15 * k), Transparency = seq(0, 0.15, 0.5, 0.5, 1, 1), Lifetime = NR(1.6, 4), Speed = NR(4 * k, 18 * k), SpreadAngle = Vector2.new(180, 180), Drag = 3, Acceleration = V(0, 5, 0), Rotation = NR(0, 360), RotSpeed = NR(-20, 20), LightInfluence = 1 })
 	local spark = emitter(p, { Texture = img("glow"), Color = CS(C3(255, 230, 160), C3(255, 110, 30)), Size = seq(0, 0.35, 1, 0.05), Lifetime = NR(0.4, 1.1), Speed = NR(30 * k, 80 * k), SpreadAngle = Vector2.new(180, 180), Acceleration = V(0, -50, 0), LightEmission = 1, LightInfluence = 0, Brightness = 5, Orientation = Enum.ParticleOrientation.VelocityParallel })
-	fire:Emit(26) smoke:Emit(26) spark:Emit(34)
-	local l = Instance.new("PointLight") l.Color = C3(255, 180, 90) l.Range = 60 l.Brightness = 9 l.Parent = p
+	spark:Emit(34) task.delay(0.3, function() smoke:Emit(14) end)
+	local l = Instance.new("PointLight") l.Color = C3(255, 180, 90) l.Range = 60 l.Brightness = Boom.lamp(7) l.Parent = p
 	game:GetService("TweenService"):Create(l, TweenInfo.new(0.4), { Brightness = 0 }):Play()
 	Debris:AddItem(p, 5)
 	local d = (pos - cam.CFrame.Position).Magnitude

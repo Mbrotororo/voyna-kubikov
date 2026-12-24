@@ -629,7 +629,7 @@ function Machine.cut(seed: number, side: string?, pos: Vector3): any?
 end
 -- воронка от обычного снаряда или бомбы: на полосе и стоянках базы их не бывает (иначе не взлететь), дважды в одно место тоже
 function Machine.pit(x: number, z: number, r: number, d: number)
-	if not World.may or World.may(x, z, r, d) then World.crater(x, z, r, d) end
+	World.pit(x, z, r, d)
 end
 function Machine.say(p: Player, s: string) Ev:FireClient(p, "note", s) end
 Machine.homing = {} -- ракеты, которые сейчас за кем-то летят
