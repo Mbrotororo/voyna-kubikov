@@ -153,7 +153,7 @@ function World.blast(pos: Vector3, r: number, burn: boolean, skip: number?): num
 		local base = nextId
 		local lim = limit(r, b.n)
 		if h.n > 0 then
-			for _, p in Vox.collapse(b, h.y0, h.y1, lim) do
+			for _, p in Vox.collapse(b, h.lo, h.hi, lim) do
 				if p.body.n < World.RUBBLE_MIN then continue end
 				local nid = nextId
 				nextId += 1

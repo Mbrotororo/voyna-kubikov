@@ -155,7 +155,7 @@ function Vox.box(b: Body, x0: number, y0: number, z0: number, lx: number, ly: nu
 end
 
 -- ---------- удар ----------
-export type Hit = { n: number, mats: { [number]: number }, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number }
+export type Hit = { n: number, mats: { [number]: number }, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, lo: number, hi: number } -- lo, hi: в каких слоях кубики правда выбиты
 
 -- px,py,pz в клетках (дробные), r радиус в клетках. Край рваный, рядом остаётся копоть.
 function Vox.blast(b: Body, px: number, py: number, pz: number, r: number, seed: number, burn: boolean?): Hit?
@@ -166,6 +166,7 @@ function Vox.blast(b: Body, px: number, py: number, pz: number, r: number, seed:
 	local z0, z1 = math.max(0, math.floor(pz - R)), math.min(nz - 1, math.ceil(pz + R))
 	if x0 > x1 or y0 > y1 or z0 > z1 then return nil end
 	local cnt, touched = 0, 0
+	local lo, hi = b.ny, -1
 	local mats: { [number]: number } = {}
 	for y = y0, y1 do
 		local dy = y + 0.5 - py
@@ -183,6 +184,8 @@ function Vox.blast(b: Body, px: number, py: number, pz: number, r: number, seed:
 				if d < lim then
 					w8(v, row + x, 0)
 					cnt += 1
+					if y < lo then lo = y end
+					hi = y
 					local k = m % 64
 					mats[k] = (mats[k] or 0) + 1
 				elseif burn and m < 64 and d < lim * 1.28 + 0.6 then
@@ -194,7 +197,7 @@ function Vox.blast(b: Body, px: number, py: number, pz: number, r: number, seed:
 	end
 	if cnt + touched == 0 then return nil end
 	b.n -= cnt
-	return { n = cnt, mats = mats, x0 = x0, y0 = y0, z0 = z0, x1 = x1, y1 = y1, z1 = z1 }
+	return { n = cnt, mats = mats, x0 = x0, y0 = y0, z0 = z0, x1 = x1, y1 = y1, z1 = z1, lo = lo, hi = hi }
 end
 
 -- снести целиком (ядерный взрыв): остаются обгорелые низы стен рваной высоты, не выше left. Дёшево: верх стирается одним махом
@@ -221,7 +224,7 @@ function Vox.raze(b: Body, seed: number, left: number): Hit?
 		end
 	end
 	b.n = now
-	return { n = was - now, mats = mats, x0 = 0, y0 = 0, z0 = 0, x1 = nx, y1 = b.ny, z1 = nz }
+	return { n = was - now, mats = mats, x0 = 0, y0 = 0, z0 = 0, x1 = nx, y1 = b.ny, z1 = nz, lo = 0, hi = b.ny - 1 }
 end
 
 -- ---------- что держится ----------
@@ -231,7 +234,8 @@ local function room(n: number)
 	if buffer.len(mark) < n then mark = buffer.create(n) stack = buffer.create(n * 4) end
 end
 
--- залить всё, что связано с клеткой i0, начиная со слоя yMin
+-- залить всё, что связано с клеткой i0, не ниже слоя yMin и не выше yMax. Найденные клетки остаются в stack, с нулевой по n-1:
+-- по этому списку куски вырезаются и взвешиваются, весь дом заново просматривать не надо
 local function flood(b: Body, i0: number, id: number, yMin: number, yMax: number): number
 	local nx, nz, v = b.nx, b.nz, b.v
 	local A = nx * nz
@@ -239,20 +243,19 @@ local function flood(b: Body, i0: number, id: number, yMin: number, yMax: number
 	w8(mark, i0, id)
 	w32(stack, 0, i0)
 	local sp, n = 1, 0
-	while sp > 0 do
-		sp -= 1
-		local i = r32(stack, sp * 4)
+	while n < sp do
+		local i = r32(stack, n * 4)
 		n += 1
-		local x = i % nx
-		local z = (i // nx) % nz
+		local q = i % A
+		local x = q % nx
 		local j = i - 1
 		if x > 0 and r8(mark, j) == 0 and r8(v, j) ~= 0 then w8(mark, j, id) w32(stack, sp * 4, j) sp += 1 end
 		j = i + 1
 		if x < nx - 1 and r8(mark, j) == 0 and r8(v, j) ~= 0 then w8(mark, j, id) w32(stack, sp * 4, j) sp += 1 end
 		j = i - nx
-		if z > 0 and r8(mark, j) == 0 and r8(v, j) ~= 0 then w8(mark, j, id) w32(stack, sp * 4, j) sp += 1 end
+		if q >= nx and r8(mark, j) == 0 and r8(v, j) ~= 0 then w8(mark, j, id) w32(stack, sp * 4, j) sp += 1 end
 		j = i + nx
-		if z < nz - 1 and r8(mark, j) == 0 and r8(v, j) ~= 0 then w8(mark, j, id) w32(stack, sp * 4, j) sp += 1 end
+		if q < A - nx and r8(mark, j) == 0 and r8(v, j) ~= 0 then w8(mark, j, id) w32(stack, sp * 4, j) sp += 1 end
 		j = i - A
 		if j >= lo and r8(mark, j) == 0 and r8(v, j) ~= 0 then w8(mark, j, id) w32(stack, sp * 4, j) sp += 1 end
 		j = i + A
@@ -265,39 +268,32 @@ Vox.LIMIT = 60 -- сколько веса выдерживает клетка о
 
 export type Piece = { x: number, y: number, z: number, body: Body, lean: { number } }
 
--- вырезать кусок с номером id в отдельное тело
-local function cut(b: Body, id: number, yMin: number, leanX: number, leanZ: number): Piece
+-- вырезать в отдельное тело только что залитый кусок: его n клеток лежат в stack. mass: вес слоёв дома, вырезанное вычитается
+local function cut(b: Body, n: number, leanX: number, leanZ: number, mass: { number }?): Piece
 	local nx, nz, ny, v = b.nx, b.nz, b.ny, b.v
+	local A = nx * nz
 	local x0, y0, z0, x1, y1, z1 = nx, ny, nz, -1, -1, -1
-	for y = yMin, ny - 1 do
-		for z = 0, nz - 1 do
-			local row = nx * (z + nz * y)
-			for x = 0, nx - 1 do
-				if r8(mark, row + x) == id then
-					if x < x0 then x0 = x end
-					if x > x1 then x1 = x end
-					if z < z0 then z0 = z end
-					if z > z1 then z1 = z end
-					if y < y0 then y0 = y end
-					y1 = y
-				end
-			end
-		end
+	for k = 0, n - 1 do
+		local i = r32(stack, k * 4)
+		local q = i % A
+		local x, y, z = q % nx, i // A, q // nx
+		if x < x0 then x0 = x end
+		if x > x1 then x1 = x end
+		if z < z0 then z0 = z end
+		if z > z1 then z1 = z end
+		if y < y0 then y0 = y end
+		if y > y1 then y1 = y end
 	end
 	local p = Vox.new(x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1, false)
-	local n = 0
-	for y = y0, y1 do
-		for z = z0, z1 do
-			local row = nx * (z + nz * y)
-			local pr = p.nx * (z - z0 + p.nz * (y - y0)) - x0
-			for x = x0, x1 do
-				if r8(mark, row + x) == id then
-					w8(p.v, pr + x, r8(v, row + x))
-					w8(v, row + x, 0)
-					n += 1
-				end
-			end
-		end
+	local pv, px, pA = p.v, p.nx, p.nx * p.nz
+	for k = 0, n - 1 do
+		local i = r32(stack, k * 4)
+		local q = i % A
+		local y = i // A
+		local m = r8(v, i)
+		w8(pv, q % nx - x0 + px * (q // nx - z0) + pA * (y - y0), m)
+		w8(v, i, 0)
+		if mass then mass[y + 1] -= W[m] end
 	end
 	p.n = n
 	b.n -= n
@@ -314,6 +310,7 @@ function Vox.collapse(b: Body, yLo: number, yHi: number, limit: number?): { Piec
 	local res: { Piece } = {}
 	if b.n == 0 then return res end
 	room(total)
+	local mass: { number }? = nil -- вес каждого слоя: считаем один раз, дальше только вычитаем упавшее
 	for step = 1, 6 do -- один слом может тянуть за собой следующий
 		local lim = (step == 1 and limit or Vox.LIMIT) * (b.hard or 1)
 		-- 1) всё, что стоит на земле
@@ -328,8 +325,7 @@ function Vox.collapse(b: Body, yLo: number, yHi: number, limit: number?): { Piec
 			local id = 2
 			for i = 0, total - 1 do
 				if r8(v, i) ~= 0 and r8(mark, i) == 0 then
-					flood(b, i, id, 0, ny - 1)
-					table.insert(res, cut(b, id, i // A, 0, 0))
+					table.insert(res, cut(b, flood(b, i, id, 0, ny - 1), 0, 0, mass))
 					if b.n == held then break end
 					id = id < 250 and id + 1 or 2
 				end
@@ -337,28 +333,35 @@ function Vox.collapse(b: Body, yLo: number, yHi: number, limit: number?): { Piec
 		end
 		if b.n == 0 then return res end
 		-- 2) самый тонкий из задетых слоёв
-		local mass = 0
+		local M: { number } = mass or table.create(ny, 0)
+		if not mass then
+			mass = M
+			for y = 0, ny - 1 do
+				local w = 0
+				for i = A * y, A * y + A - 1 do
+					local m = r8(v, i)
+					if m ~= 0 then w += W[m] end
+				end
+				M[y + 1] = w
+			end
+		end
 		local best, bestY = 0, -1
 		local top = math.min(yHi + 1, ny - 1)
 		local bot = math.max(1, yLo)
+		local over = 0 -- вес всего, что выше
 		for y = ny - 1, bot, -1 do
+			over += M[y + 1]
+			if y > top or over <= 1e-6 then continue end
 			local con = 0
-			local base = A * y
-			local chk = y <= top
-			for i = base, base + A - 1 do
+			for i = A * y, A * y + A - 1 do
 				local m = r8(v, i)
 				if m ~= 0 then
-					mass += W[m]
-					if chk then
-						local u = r8(v, i - A)
-						if u ~= 0 then con += math.min(STR[m], STR[u]) end
-					end
+					local u = r8(v, i - A)
+					if u ~= 0 then con += math.min(STR[m], STR[u]) end
 				end
 			end
-			if chk and mass > 0 then
-				local q = mass / math.max(con, 0.01)
-				if q > best then best, bestY = q, y end
-			end
+			local q = over / math.max(con, 0.01)
+			if q > best then best, bestY = q, y end
 		end
 		if bestY < 0 then return res end
 		-- 3) каждый кусок над этим слоем отдельно: выдержит ли его опора и не свесился ли вес
@@ -371,39 +374,39 @@ function Vox.collapse(b: Body, yLo: number, yHi: number, limit: number?): { Piec
 		local id = 1
 		for i0 = A * bestY, A * (bestY + 1) - 1 do
 			if r8(v, i0) == 0 or r8(mark, i0) ~= 0 then continue end
-			flood(b, i0, id, bestY, ny - 1)
+			local cells = flood(b, i0, id, bestY, ny - 1)
 			local m, sx, sz, con = 0, 0, 0, 0
 			local ax, bx, az, bz, cxs, czs, cn = nx, -1, nz, -1, 0, 0, 0
-			for i = A * bestY, total - 1 do
-				if r8(mark, i) == id then
-					local w = W[r8(v, i)]
-					local x, z = i % nx, (i // nx) % nz
-					m += w sx += w * x sz += w * z
-					if i < A * (bestY + 1) then
-						local u = r8(v, i - A)
-						if u ~= 0 and r8(mark, i - A) == 255 then
-							con += math.min(STR[r8(v, i)], STR[u])
-							cn += 1 cxs += x czs += z
-							if x < ax then ax = x end
-							if x > bx then bx = x end
-							if z < az then az = z end
-							if z > bz then bz = z end
-						end
+			for k = 0, cells - 1 do
+				local i = r32(stack, k * 4)
+				local q = i % A
+				local w = W[r8(v, i)]
+				local x, z = q % nx, q // nx
+				m += w sx += w * x sz += w * z
+				if i < A * (bestY + 1) then
+					local u = r8(v, i - A)
+					if u ~= 0 and r8(mark, i - A) == 255 then
+						con += math.min(STR[r8(v, i)], STR[u])
+						cn += 1 cxs += x czs += z
+						if x < ax then ax = x end
+						if x > bx then bx = x end
+						if z < az then az = z end
+						if z > bz then bz = z end
 					end
 				end
 			end
 			if cn == 0 then -- держалось только сбоку за то, что уже не стоит
-				table.insert(res, cut(b, id, bestY, 0, 0))
+				table.insert(res, cut(b, cells, 0, 0, mass))
 				fell = true
 			else
 				local mx, mz = sx / m, sz / m
-				local over = m / con > lim
+				local heavy = m / con > lim
 				local tip = mx < ax - 0.5 or mx > bx + 0.5 or mz < az - 0.5 or mz > bz + 0.5
-				if over or (tip and m > 20) then
+				if heavy or (tip and m > 20) then
 					local lx, lz = mx - cxs / cn, mz - czs / cn
 					local l = math.max(math.sqrt(lx * lx + lz * lz), 0.001)
 					local k = math.min(l / 6, 1)
-					table.insert(res, cut(b, id, bestY, lx / l * k, lz / l * k))
+					table.insert(res, cut(b, cells, lx / l * k, lz / l * k, mass))
 					fell = true
 				end
 			end

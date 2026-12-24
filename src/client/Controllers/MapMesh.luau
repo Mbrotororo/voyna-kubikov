@@ -1,12 +1,14 @@
 --!native
 -- Собирает из данных (MapHomes) настоящие сетки и раздаёт их копии: дома, деревья, листва, земля.
 -- Каждая модель собирается один раз, дальше только копируется.
--- Roblox даёт игроку мало памяти под такие сетки, поэтому: черновик сразу превращается в готовую сетку и удаляется,
--- место считается, а модели, которых рядом нет, выгружаются. Места всё равно нет: Mesh.whole и Mesh.cells отдают nil.
+-- Черновик сразу превращается в готовое содержимое (CreateDataModelContentAsync) и удаляется: так сетка не занимает скудную
+-- память под живые сетки (замер 24.12.2026: поверх всей карты влезло ещё 588 тысяч граней). Не вышло: работает старый путь,
+-- там место считается, а модели, которых рядом нет, выгружаются. Места всё равно нет: Mesh.whole и Mesh.cells отдают nil.
 local AS = game:GetService("AssetService")
 local RS = game:GetService("ReplicatedStorage")
 local UIS = game:GetService("UserInputService")
 local MH = require(RS.Shared.MapHomes)
+local ART = require(RS.Shared.MapArt) :: { [string]: string } -- листы карты, залитые обычными картинками
 local Mesh = {}
 
 local V, V2 = Vector3.new, Vector2.new
@@ -16,7 +18,9 @@ export type Bit = { p: MeshPart, at: Vector3 } -- деталь и место е�
 -- ---------- бюджет ----------
 -- Замер в Studio 22.12.2026: влезает 140 тысяч граней, точки, нормали, рисунок и цвета бесплатны, картинка 1024 на 1024 стоит как 8 тысяч граней
 local phone = UIS.TouchEnabled and not UIS.MouseEnabled
-Mesh.LIMIT = phone and 90000 or 137000 -- граней во всех сетках вместе с картинками
+Mesh.Free = not phone -- готовое содержимое вместо живых сеток: место почти не ограничено
+local OLD = phone and 90000 or 137000
+Mesh.LIMIT = Mesh.Free and 900000 or OLD -- граней во всех сетках вместе с картинками
 local NEED = phone and 26000 or 56000 -- столько займут земля, дальний лес и виды издалека, когда загрузятся все
 local HOLES = phone and 2000 or 5000 -- место, которое всегда остаётся под пробоины
 Mesh.Base = 0 -- сколько из NEED уже занято
@@ -30,12 +34,13 @@ local cost: { [any]: number } = {}
 local base: { [any]: number } = {} -- детали, которые идут в счёт NEED
 local once_: { [any]: number } = {} -- вырезанные куски: у каждой пробоины своя сетка, копий нет
 Mesh.Cut = 0 -- граней в них
-local CUTS = phone and 4000 or 15000
+local CUTS = phone and 4000 or 150000
 local drafts = 0
 
 type Entry = { bits: any, n: number, t: number, pin: boolean }
 local store: { [string]: Entry } = {} -- "имя" целая, "имя~" вид издалека, "имя#" разрезанная на куски
 local busy: { [string]: boolean } = {}
+local coat: { [any]: any } = {} -- своя картинка детали: краска квадрата земли
 local function drop(p: any)
 	local m = keep[p]
 	keep[p] = nil
@@ -44,7 +49,8 @@ local function drop(p: any)
 	if base[p] then Mesh.Base -= base[p] base[p] = nil end
 	if once_[p] then Mesh.Cut -= once_[p] once_[p] = nil end
 	p:Destroy()
-	if m then m:Destroy() end
+	if m and m ~= true then m:Destroy() end
+	if coat[p] then if coat[p] ~= true then coat[p]:Destroy() end coat[p] = nil end
 end
 Mesh.free = drop
 -- сколько места подробная модель обязана оставить другим: пока земля грузится, больше, потом только под пробоины
@@ -114,6 +120,16 @@ end
 -- черновик в деталь. nil: в памяти нет места
 local function part(m: any, n: number): MeshPart?
 	local ok, r = pcall(function()
+		if Mesh.Free then
+			local good, res, content = pcall(AS.CreateDataModelContentAsync, AS, Content.fromObject(m))
+			if good and res == Enum.CreateContentResult.Success then
+				local p = AS:CreateMeshPartAsync(content, OPT)
+				keep[p] = true
+				return p
+			end
+			warn("[MapMesh] готовое содержимое не вышло: " .. tostring(res))
+			Mesh.Free = false Mesh.LIMIT, CUTS = OLD, 15000
+		end
 		local solid = AS:CreateEditableMeshAsync(Content.fromObject(m), { FixedSize = true })
 		if not solid then return nil end
 		local p = AS:CreateMeshPartAsync(Content.fromObject(solid), OPT)
@@ -138,6 +154,27 @@ end
 
 -- ---------- картинки ----------
 local pics: { [string]: any } = {}
+-- лист карты, залитый в Roblox: у него есть уменьшенные копии для дали (крыши и стены не рябят) и памяти он не просит.
+-- Не загрузился: распаковываем свою копию
+local web: { [string]: any } = {}
+local function sheet(name: string): any
+	while web[name] == 0 do task.wait() end
+	if web[name] ~= nil then return web[name] end
+	web[name] = 0
+	local c: any = false
+	if ART[name] then
+		local ok = pcall(function()
+			local st = nil
+			local d = Instance.new("Decal") -- строкой номер картинки не принимается
+			d.Texture = ART[name]
+			game:GetService("ContentProvider"):PreloadAsync({ d }, function(_, s) st = s end)
+			if st ~= Enum.AssetFetchStatus.Failure and st ~= Enum.AssetFetchStatus.TimedOut then c = Content.fromUri(ART[name]) end
+		end)
+		if not ok or not c then warn("[MapMesh] лист " .. name .. " не загрузился, беру свою копию") end
+	end
+	web[name] = c
+	return c
+end
 local function picture(name: string, rest: () -> ()): any
 	while pics[name] == 0 do task.wait() end -- уже распаковывается
 	if pics[name] ~= nil then return pics[name] end
@@ -158,18 +195,26 @@ Mesh.picture = picture
 -- карточки листвы: видны с двух сторон, фон прозрачный. Прозрачность умеет только SurfaceAppearance, а он не видит цвет вершин,
 -- поэтому оттенок один на деталь. RoughnessMap не ставить: с ней листва против солнца белеет (проверено 22.12.2026)
 local skins: { [string]: any } = {}
+local READY = RS:FindFirstChild("MapSkins") -- заготовки из tools/studio/mapskins.luau: залитые картинки с уменьшенными копиями для дали
 local function foil(p: MeshPart, name: string, shade: number, rest: (() -> ())?)
 	p.Material = Enum.Material.SmoothPlastic
 	p.DoubleSided = true
+	local tone = math.min(shade, 1)
+	local made = READY and READY:FindFirstChild(name)
+	if made and sheet(name) then
+		local s = made:Clone()
+		s.Color = Color3.new(tone, tone, tone)
+		s.Parent = p
+		return
+	end
 	local im = picture(name, rest or none)
 	if not im then p.Color = Color3.fromRGB(70, 88, 48) return end
 	local key = name .. math.floor(shade * 20 + 0.5)
 	if not skins[key] then
 		local ok, r = pcall(function()
-			local set: any = { ColorMap = Content.fromObject(im) }
-			local s = (AS :: any):CreateSurfaceAppearanceAsync(set)
+			local s = (AS :: any):CreateSurfaceAppearanceAsync({ ColorMap = Content.fromObject(im) })
 			s.AlphaMode = Enum.AlphaMode.Transparency
-			s.Color = Color3.new(math.min(shade, 1), math.min(shade, 1), math.min(shade, 1))
+			s.Color = Color3.new(tone, tone, tone)
 			return s
 		end)
 		if not ok then warn("[MapMesh] листва: " .. tostring(r)) p.TextureContent = Content.fromObject(im) return end
@@ -182,6 +227,8 @@ Mesh.foil = foil
 -- ---------- модель из групп ----------
 -- чем красить, если картинок в памяти нет
 local PLAIN = { tex0 = { "WoodPlanks", 150, 130, 108 }, tex1 = { "Concrete", 172, 166, 156 }, tex2 = { "Slate", 146, 126, 108 }, tex3 = { "Metal", 176, 172, 166 } }
+-- от материала берётся только то, как лист отражает свет: гладкий пластик давал белые блики на камнях, стенах и крышах
+local MATTE: { [string]: Enum.Material } = { tex0 = Enum.Material.Wood, tex1 = Enum.Material.Concrete, tex2 = Enum.Material.Slate, tex3 = Enum.Material.Concrete }
 local NEON = { neonR = Color3.fromRGB(255, 84, 72), neonY = Color3.fromRGB(255, 206, 110), neonB = Color3.fromRGB(96, 168, 255) }
 -- band: только грани с оттенком от band[1] до band[2] (для листвы)
 local function assemble(list: { MH.Group }, slot: string, spare: number, rest: () -> (), band: { number }?): Bit?
@@ -219,6 +266,8 @@ local function assemble(list: { MH.Group }, slot: string, spare: number, rest: (
 			at[i] = m:AddVertex(V(X[i] - mx, Y[i] - my, Z[i] - mz))
 			if i % 100 == 0 then rest() end
 		end
+		-- у травы и папоротника нормали глядят строго вверх, и против солнца куст ловил блик целиком и белел: разворачиваем их наружу
+		local leafy = slot == "leaves"
 		local vid, cid, nid, uid = table.create(g.nv), table.create(g.nv), table.create(g.nv), table.create(g.nv)
 		for i = 1, g.nv do
 			vid[i] = at[g.p[i] + 1]
@@ -233,7 +282,12 @@ local function assemble(list: { MH.Group }, slot: string, spare: number, rest: (
 			cid[i] = c
 			local e = g.n[i]
 			local n = nors[e]
-			if not n then n = m:AddNormal(MH.normal(e)) nors[e] = n end
+			if leafy then
+				local v = MH.normal(e)
+				local ox, oz = X[g.p[i] + 1] - mx, Z[g.p[i] + 1] - mz
+				local d = math.sqrt(ox * ox + oz * oz) + 0.01
+				n = m:AddNormal(V(v.X + ox / d * 0.7, v.Y * 0.5, v.Z + oz / d * 0.7).Unit)
+			elseif not n then n = m:AddNormal(MH.normal(e)) nors[e] = n end
 			nid[i] = n
 			uid[i] = m:AddUV(V2(g.u[i], g.v[i]))
 			if i % 80 == 0 then rest() end
@@ -267,11 +321,12 @@ local function assemble(list: { MH.Group }, slot: string, spare: number, rest: (
 		p.Color = NEON[slot]
 		p.CastShadow = false
 	else
-		local im = picture(slot, rest)
+		local im = sheet(slot)
+		if not im then local q = picture(slot, rest) im = q and Content.fromObject(q) end
 		local q = PLAIN[slot]
 		if im then
-			p.Material = Enum.Material.SmoothPlastic
-			p.TextureContent = Content.fromObject(im)
+			p.Material = MATTE[slot] or Enum.Material.SmoothPlastic
+			p.TextureContent = im
 		else
 			p.Material = (Enum.Material :: any)[q[1]]
 			p.Color = Color3.fromRGB(q[2], q[3], q[4])
@@ -538,6 +593,31 @@ function Mesh.solid(P: { Vector3 }, N: { Vector3 }, C: { Color3 }, U: { Vector2 
 	local p = part(m, #T // 3)
 	if p then p.Position = mid ground(p) end
 	return p
+end
+-- своя картинка на деталь: w на h точек, по четыре байта. false: не вышло, остаётся цвет вершин
+function Mesh.coat(p: any, w: number, h: number, b: buffer): boolean
+	local ok, im = pcall(function()
+		local q = AS:CreateEditableImage({ Size = V2(w, h) })
+		q:WritePixelsBuffer(Vector2.zero, V2(w, h), b)
+		if Mesh.Free then
+			local res, c = AS:CreateDataModelContentAsync(Content.fromObject(q))
+			q:Destroy()
+			if res ~= Enum.CreateContentResult.Success then error(tostring(res)) end
+			p.TextureContent = c
+			return true
+		end
+		p.TextureContent = Content.fromObject(q)
+		return q
+	end)
+	if not ok then return false end
+	coat[p] = im
+	if im == true then return true end
+	local n = w * h // 131
+	Mesh.Used += n Mesh.Base += n
+	cost[p] = (cost[p] or 0) + n
+	base[p] = (base[p] or 0) + n
+	Mesh.Peak = max(Mesh.Peak, Mesh.Base)
+	return true
 end
 
 return Mesh

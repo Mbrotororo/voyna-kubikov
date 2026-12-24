@@ -15,7 +15,18 @@ local C = Color3.fromRGB
 export type Look = { c: Color3, m: Enum.Material, t: number?, v: string? }
 -- как выглядит кубик каждого материала: первый подходящий материал моделей
 local BASE: { Look } = {}
-local function from(row): Look return { c = C(row[2], row[3], row[4]), m = (M :: any)[row[1]], t = row[1] == "Glass" and 0.45 or nil } end
+-- рисунок обломков: та же стена, но со швами кубиков (tools/map/cubes.py, материалы ставит tools/studio/materials.luau). Нет материала: ровный цвет, как раньше
+local SKIN = {
+	log = "log", ["end"] = "log", plank = "planks", old = "planks", board = "log", floor = "planks", white = "painted", blue = "painted", green = "painted", shingle = "shingle", tile = "tile", sheet = "sheet", rust = "sheet",
+	stone = "masonry", cobble = "masonry", concrete = "concrete", brick = "brick", plaster = "plaster", clay = "plaster", clay2 = "plaster", metal = "metal", dark = "metal", red = "metal", paint = "metal", rocks = "masonry", road = "concrete",
+	hay = "log", cloth = "fabric", canvas = "fabric", sand = "fabric", bark = "log", birch = "painted", pine = "log", palmw = "log", redrock = "masonry",
+}
+local MS = game:GetService("MaterialService")
+local function from(row): Look
+	local v = SKIN[row[6]]
+	if v and MS:FindFirstChild("Vox_" .. v) then return { c = C(min(row[2] / 0.85, 255), min(row[3] / 0.85, 255), min(row[4] / 0.85, 255)), m = M.Concrete, v = "Vox_" .. v } end
+	return { c = C(row[2], row[3], row[4]), m = (M :: any)[row[1]], t = row[1] == "Glass" and 0.45 or nil }
+end
 for _, row in MH.Mat do if not BASE[row[5]] then BASE[row[5]] = from(row) end end
 for i, m in Vox.Mat do if not BASE[i] then BASE[i] = { c = C(134, 128, 120), m = M.Concrete } end end
 local NEON = { [17] = C(255, 70, 62), [18] = C(255, 206, 96), [19] = C(84, 156, 255) }
@@ -30,11 +41,11 @@ function View.look(name: string?): { Look }
 	L = table.clone(BASE)
 	if mats then for k, m in mats do if not NEON[k] then L[k] = from(MH.Mat[m]) end end end
 	-- копоть у пробоины и куча обломков: там видна сетка кубиков
-	L[12] = { c = BASE[12].c, m = M.SmoothPlastic, v = "Cube1" }
+	if not BASE[12].v then L[12] = { c = BASE[12].c, m = M.SmoothPlastic, v = "Cube1" } end
 	for i = 1, #BASE do
 		local a = L[i]
-		L[i + 64] = { c = a.c:Lerp(C(38, 33, 29), 0.45), m = a.t and a.m or M.SmoothPlastic, t = a.t, v = not a.t and "Cube1" or nil }
-		L[i + 128] = a.t and a or { c = a.c, m = M.SmoothPlastic, v = "Cube1" } -- те же кубики на краю пробоины
+		L[i + 64] = { c = a.c:Lerp(C(38, 33, 29), a.v and 0.55 or 0.45), m = (a.t or a.v) and a.m or M.SmoothPlastic, t = a.t, v = a.v or not a.t and "Cube1" or nil }
+		L[i + 128] = (a.t or a.v) and a or { c = a.c, m = M.SmoothPlastic, v = "Cube1" } -- те же кубики на краю пробоины
 		L[i + 192] = L[i + 64]
 	end
 	if not name or mats then ready[key] = L end
@@ -245,9 +256,9 @@ end
 local phone = UIS.TouchEnabled and not UIS.MouseEnabled
 View.Phone = phone
 if phone then BUDGET = 0.003 end
-local NEAR = phone and 110 or 260 -- ближе этого подробная модель
+local NEAR = phone and 110 or 480 -- ближе этого подробная модель
 local reach = 1 -- доля от NEAR: когда рядом много разных домов и память кончилась, дальние уступают место ближним
-local CUBES = phone and 170 or 340 -- ближе этого пробитый дом из кубиков в натуральный размер
+local CUBES = phone and 170 or 560 -- ближе этого пробитый дом из кубиков в натуральный размер
 
 -- тело крупными кубиками по lod стадов
 local function rough(o: Obj, lod: number, ch: Chunks, f: Instance)
@@ -393,6 +404,28 @@ local function mend()
 	end
 end
 
+local function flat(o: Obj, eye: Vector3): number
+	local s = o.size
+	local dx = math.max(o.at.X - eye.X, 0, eye.X - o.at.X - s.X)
+	local dy = math.max(o.at.Y - eye.Y, 0, eye.Y - o.at.Y - s.Y)
+	local dz = math.max(o.at.Z - eye.Z, 0, eye.Z - o.at.Z - s.Z)
+	return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+-- дом рухнул, а его модель стоит целиком (далеко или ещё не разобрана на куски): сразу меняем её на крупные кубики,
+-- иначе целый дом постоял бы ещё секунду рядом со своими обломками. Подробный вид придёт обычной очередью
+local function quick(o: Obj)
+	local k = max(o.size.X, o.size.Y, o.size.Z) > 90 and 4 or 2
+	strip(o.mesh) release(o.ch)
+	table.clear(o.holed)
+	local b = Vox.coarse(View.body(o), k)
+	for cy = 0, (b.ny - 1) // 16 do
+		for cz = 0, (b.nz - 1) // 16 do
+			for cx = 0, (b.nx - 1) // 16 do draw(o, b, k, o.ch, o.root, cx + 64 * (cz + 64 * cy), cx * 16, cy * 16, cz * 16, 16, 16, 16) end
+		end
+	end
+	o.lod = k
+end
+
 -- тело изменилось в этих клетках
 function View.dirty(o: Obj, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number)
 	if View.Objs[o.id] ~= o then return end
@@ -422,6 +455,11 @@ function View.dirty(o: Obj, x0: number, y0: number, z0: number, x1: number, y1: 
 	if o.cl > 1 then o.stale = true end
 	if live then return end
 	o.redo = true
+	if o.name and o.lod > 0 and o.lod < 9 and next(o.mesh) and b.n < o.full * 0.85 then
+		quick(o)
+		if not o.busy and flat(o, workspace.CurrentCamera.CFrame.Position) < CUBES then task.spawn(build, o, 1) end
+		return
+	end
 	if o.lod == 1 and not o.busy then task.spawn(build, o, 1) end -- рядом: вне очереди
 end
 
@@ -435,13 +473,6 @@ function View.remove(id: number)
 end
 
 -- ---------- дальность ----------
-local function flat(o: Obj, eye: Vector3): number
-	local s = o.size
-	local dx = math.max(o.at.X - eye.X, 0, eye.X - o.at.X - s.X)
-	local dy = math.max(o.at.Y - eye.Y, 0, eye.Y - o.at.Y - s.Y)
-	local dz = math.max(o.at.Z - eye.Z, 0, eye.Z - o.at.Z - s.Z)
-	return math.sqrt(dx * dx + dy * dy + dz * dz)
-end
 local function dist(o: Obj, eye: Vector3, dir: Vector3, zoom: number): number
 	local d = flat(o, eye)
 	-- в прицеле дом, на который смотришь, снова подробный
@@ -517,6 +548,22 @@ local function solid()
 end
 
 function View.start()
+	-- рисунки обломков нужны в первый же взрыв: греем их заранее крошечными кубиками под картой
+	task.spawn(function()
+		local f, l = Instance.new("Folder"), {}
+		f.Name = "Рисунки обломков"
+		for _, v in MS:GetChildren() do
+			if v:IsA("MaterialVariant") and (v.Name:sub(1, 4) == "Vox_" or v.Name == "Cube1") then
+				local p = Instance.new("Part")
+				p.Anchored = true p.CanCollide = false p.CanQuery = false p.CanTouch = false p.CastShadow = false
+				p.Size = Vector3.one * 0.2 p.Position = Vector3.new(#l * 0.3, -60, 0)
+				p.Material = v.BaseMaterial p.MaterialVariant = v.Name p.Parent = f
+				table.insert(l, v) table.insert(l, p)
+			end
+		end
+		f.Parent = home
+		pcall(function() game:GetService("ContentProvider"):PreloadAsync(l) end)
+	end)
 	task.spawn(solid)
 	task.spawn(mend)
 	task.spawn(function()

@@ -239,17 +239,80 @@ end
 local function alive(t: Tile): boolean return tiles[t.key] == t end
 
 local rough = true -- первая загрузка: вся карта крупными квадратами, без леса
+-- краска квадрата земли, COAT на COAT точек. Проплешины, осыпи и песчаная рябь видны с самолёта чётко, а не пятнами на полсотни метров.
+-- Границы пятен размыты на соседние точки: издалека земля переходит из одной в другую плавно
+local COAT = 96
+local WHITE = Color3.new(1, 1, 1)
+local MILD = { bare = 0.45, gravel = 0.4, rock = 0.18, yard = 0.25, second = 0 } -- насколько пятно ближе к цвету основной земли
+local function tint(t: Tile, hs: { number }, N: number, W: number, c: number): buffer
+	local paint = Ground.Far[Ground.kind]
+	local noise = math.noise
+	local rgb: { [string]: { number } } = {}
+	local base = paint.main[2]
+	for k, q in paint do local w = q[2]:Lerp(base, MILD[k] or 0) rgb[k] = { w.R * 255, w.G * 255, w.B * 255 } end
+	rgb.road = rgb.yard
+	local dunes = Ground.kind == "desert" and t.s <= 256
+	local s = t.s
+	local px = s / (COAT - 1) -- стадов в точке
+	local w = COAT + 2 -- по точке за краем, чтобы размытие на стыке квадратов совпало
+	local R, G, B = table.create(w * w), table.create(w * w), table.create(w * w)
+	local gx, gz, dent = {}, {}, {}
+	for j = 0, N do for i = 0, N do
+		local k = (j + 1) * W + i + 2
+		gx[k], gz[k] = (hs[k + 1] - hs[k - 1]) / 2 / c, (hs[k + W] - hs[k - W]) / 2 / c
+		dent[k] = math.clamp((hs[k] - (hs[k + 1] + hs[k - 1] + hs[k + W] + hs[k - W]) / 4) / c * 1.5, -0.24, 0.12)
+	end end
+	for y = 0, w - 1 do
+		local fz = (y - 1) / (COAT - 1) * N
+		local j = math.clamp(floor(fz), 0, N - 1)
+		local v = fz - j
+		local z = t.z + (y - 1) * px
+		for x_ = 0, w - 1 do
+			local fx = (x_ - 1) / (COAT - 1) * N
+			local i = math.clamp(floor(fx), 0, N - 1)
+			local u = fx - i
+			local x = t.x + (x_ - 1) * px
+			local k = (j + 1) * W + i + 2
+			local a, d, e, f = (1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v
+			local h = hs[k] * a + hs[k + 1] * d + hs[k + W] * e + hs[k + W + 1] * f
+			local sx = gx[k] * a + gx[k + 1] * d + gx[k + W] * e + gx[k + W + 1] * f
+			local sz = gz[k] * a + gz[k + 1] * d + gz[k + W] * e + gz[k + W + 1] * f
+			local cover = Ground.cover(x, z, h, sqrt(sx * sx + sz * sz))
+			if cover == "road" and s > 512 then cover = "main" end
+			local l = 0.96 + dent[k] * a + dent[k + 1] * d + dent[k + W] * e + dent[k + W + 1] * f + 0.09 * noise(x / 83, z / 83, 4.4) + 0.08 * noise(x / (px * 3.1), z / (px * 3.1), 2.2) + 0.07 * noise(x / (px * 1.4), z / (px * 1.4), 7.7)
+			if dunes and (cover == "main" or cover == "second") then l += 0.03 * math.sin((x * 0.8 + z * 0.6 + 42 * noise(x / 130, z / 130, 3.1)) / 3.4) end -- рябь на песке
+			local q = rgb[cover]
+			local n = y * w + x_ + 1
+			R[n], G[n], B[n] = q[1] * l, q[2] * l, q[3] * l
+		end
+		breathe()
+	end
+	local b = buffer.create(COAT * COAT * 4)
+	local function soft(q: { number }, n: number): number
+		return math.clamp((q[n] * 4 + (q[n - 1] + q[n + 1] + q[n - w] + q[n + w]) * 2 + q[n - w - 1] + q[n - w + 1] + q[n + w - 1] + q[n + w + 1]) / 16, 0, 255) // 1
+	end
+	for y = 0, COAT - 1 do
+		for x_ = 0, COAT - 1 do
+			local n = (y + 1) * w + x_ + 2
+			buffer.writeu32(b, (y * COAT + x_) * 4, soft(R, n) + soft(G, n) * 256 + soft(B, n) * 65536 + 4278190080)
+		end
+		if y % 4 == 3 then breathe() end
+	end
+	return b
+end
 -- гладкая земля одной сеткой с цветом в вершинах. Под ней невидимые плиты: в них попадают лучи прицела и дальномера
 local function sheet(t: Tile, f: Folder): number
 	local paint = Ground.Far[Ground.kind]
 	local s = t.s
-	local N = (View.Phone or s == TOP) and 6 or 8 -- клеток по стороне: грани сеток на счету
+	local N = not Mesh.Free and (s == TOP and 6 or 8) or rough and 8 or s == TOP and 16 or 12 -- клеток по стороне
 	local c = s / N
 	local W = N + 3 -- по ряду за краем, чтобы свет на стыках совпадал
 	local hs = table.create(W * W)
 	for j = -1, N + 1 do for i = -1, N + 1 do hs[(j + 1) * W + i + 2] = Ground.height(t.x + i * c, t.z + j * c) end breathe() end
 	local P, Nr, Q, U, T = {}, {}, {}, {}, {}
 	local lo = math.huge
+	local coat = not rough and not View.Phone and tint(t, hs, N, W, c) or nil
+	local e0, e1 = 0.5 / COAT, (COAT - 1) / COAT / N -- края картинки ложатся ровно на края квадрата
 	for j = 0, N do
 		for i = 0, N do
 			local k = (j + 1) * W + i + 2
@@ -268,6 +331,7 @@ local function sheet(t: Tile, f: Folder): number
 			P[n], Nr[n] = V(x, h - sink, z), V(-gx, 1, -gz).Unit
 			Q[n] = Color3.new(math.clamp(col.R * v, 0, 1), math.clamp(col.G * v, 0, 1), math.clamp(col.B * v, 0, 1))
 			U[n] = V2(i * c / 22, j * c / 22)
+			if coat then Q[n], U[n] = WHITE, V2(e0 + i * e1, e0 + j * e1) end
 			if i < N and j < N then
 				local a, b, d, e, q = n, n + 1, n + N + 1, n + N + 2, #T
 				T[q + 1], T[q + 2], T[q + 3], T[q + 4], T[q + 5], T[q + 6] = a, d, b, b, d, e
@@ -294,6 +358,7 @@ local function sheet(t: Tile, f: Folder): number
 	if m then
 		m.Material = paint.main[1]
 		m.CastShadow = false
+		if coat and not Mesh.coat(m, COAT, COAT, coat) then m.Color = paint.main[2] end
 		m.Parent = f
 		table.insert(t.meshes, m)
 	end
@@ -566,7 +631,8 @@ end
 -- ---------- трава, папоротник, кусты, пни рядом с игроком ----------
 local PATCH, SIGHT = 64, View.Phone and 70 or 200
 local patches: { [string]: { f: Folder } } = {}
-local TALL = { forest = { 1, 2, 0, 1, 4, 2 }, winter = { 3, 3, 2 }, desert = { 3, 3, 2 } } -- какие куртины травы растут
+local TALL = { forest = { 1, 2, 0, 1, 4, 2 }, winter = { 3, 3, 3 }, desert = { 3, 3, 2 } } -- какие куртины травы растут
+local frost: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any -- какие модели травы уже покрыты инеем
 local function patch(px: number, pz: number)
 	local kind = Ground.kind
 	local f = Instance.new("Folder")
@@ -580,7 +646,15 @@ local function patch(px: number, pz: number)
 			local right = up:Cross(V(math.sin(a), 0, math.cos(a))).Unit
 			cf = CFrame.fromMatrix(V(x, y, z), right, up, right:Cross(up))
 		end
-		Mesh.put(Mesh.whole(MH.name(name, var, Map.white), false, breathe, true), cf * CFrame.new(-c.c * s, 0, -c.c * s), s, f, {}, shadow == true)
+		local list = Mesh.whole(MH.name(name, var, Map.white), false, breathe, true)
+		if kind == "winter" and name == "grass" and list and not frost[list] then -- сухая трава под снегом: серая от инея, а не жёлтая
+			frost[list] = true
+			for _, b in list do
+				local skin = b.p:FindFirstChildOfClass("SurfaceAppearance")
+				if skin then local t = skin.Color skin.Color = Color3.new(t.R * 0.7, t.G * 0.72, t.B * 0.84) end
+			end
+		end
+		Mesh.put(list, cf * CFrame.new(-c.c * s, 0, -c.c * s), s, f, {}, shadow == true)
 		return cf
 	end
 	local function solid(cf: CFrame, size: Vector3, round: boolean)
@@ -622,7 +696,7 @@ local function patch(px: number, pz: number)
 				elseif q < 0.96 then solid(thing("fallen", x, y, z, 1, a, nil, nil, true) * CFrame.new(0, 1.6, 0) * CFrame.Angles(0, -0.124, 0), V(32, 3.4, 3.4), true)
 				else thing("grass", x, y, z, 1 + e * 0.3, a, up, 5) end
 				if Props.density(x, z) > 0.5 and e < 0.3 then thing("grass", x - 4, y + 0.1, z + 3, 1.1, a, up, 5) end -- опавший лист под деревьями
-			elseif q < 0.24 + lush * 0.3 then thing("grass", x, y, z, 0.5 + e * 0.5, a, up, tall[1 + floor(e * 2.99)])
+			elseif q < (kind == "winter" and 0.13 or 0.24) + lush * 0.3 then thing("grass", x, y, z, 0.5 + e * 0.5, a, up, tall[1 + floor(e * 2.99)])
 			elseif q < 0.32 then thing(kind == "desert" and "redrock" or "rock", x, y, z, 0.12 + e * 0.2, a, nil, nil, true)
 			elseif kind == "winter" then
 				if q < 0.38 then thing("snowfir", x, y, z, 0.14 + e * 0.2, a, nil, nil, true)

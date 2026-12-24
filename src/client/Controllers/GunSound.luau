@@ -51,6 +51,8 @@ local C = {
 	clank = { { 9116644054, 0.17, 1.2, 502 } },
 	bang = { { 9116521880, 0, 1.4, 219 } },
 	crash = { { 9114795278, 0, 3.4, 519 } },
+	fall = { { 9114221729, 0.9, 8, 320 } }, -- рушится дом
+	crumb = { { 9114221795, 3.1, 8, 211 }, { 9114220676, 0.7, 4, 227 }, { 9114220669, 0, 3.6, 170 }, { 9114220835, 0, 3, 133 } }, -- осыпается стена
 	glass = { { 9114590297, 0.75, 2, 168 } },
 	sledge = { { 9125672562, 0, 0.8, 245 }, { 9125672551, 0, 0.8, 239 } },
 	rock = { { 9118612665, 0.11, 0.9, 566 } },
@@ -323,6 +325,14 @@ function Snd.start()
 	spot.Size = Vector3.one spot.CFrame = CFrame.new(0, -400, 0) spot.Parent = workspace
 	homeS = Instance.new("Folder") homeS.Name = "Звуки рук" homeS.Parent = SS
 	Snd.group = group
+	-- обвал: гул большого дома и осыпь отдельных глыб
+	local last = 0
+	require(script.Parent:WaitForChild("Fall")).heard = function(pos, k)
+		if k >= 0.3 then Snd.at(pos, "fall", 250 + 270 * k, 1.12 - k * 0.34, 60 + 130 * k) last = os.clock() return end
+		if os.clock() - last < 0.24 then return end
+		last = os.clock()
+		Snd.at(pos, "crumb", 90 + 420 * k, 1.05 - k * 0.5, 28)
+	end
 	-- заранее: по одной штуке каждой записи, чтобы первый выстрел не молчал
 	task.spawn(function()
 		local l = {}

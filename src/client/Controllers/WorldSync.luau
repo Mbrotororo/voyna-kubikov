@@ -14,6 +14,7 @@ local RUBBLE_MIN, FALL = 90, 1.5
 local waiting: { [number]: () -> () } = {}
 local seq = 0
 local ops = {}
+local line: { any } = {} -- удары, которые ждут своей очереди
 
 local function pile(id: number, b: Vox.Body, at: Vector3, look)
 	local o = View.add(id, function() return b end, at, Vector3.new(b.nx, b.ny, b.nz))
@@ -43,7 +44,7 @@ function ops.b(rec)
 	end
 	if h.n > 0 then
 		Fall.spray(o, pos, h, r, burn)
-		for _, p in Vox.collapse(b, h.y0, h.y1, lim) do
+		for _, p in Vox.collapse(b, h.lo, h.hi, lim) do
 			x0, y0, z0 = math.min(x0, p.x), math.min(y0, p.y), math.min(z0, p.z)
 			x1, y1, z1 = math.max(x1, p.x + p.body.nx), math.max(y1, p.y + p.body.ny), math.max(z1, p.z + p.body.nz)
 			if p.body.n >= RUBBLE_MIN then
@@ -144,9 +145,24 @@ function Sync.start()
 				if rec[1] <= seq then return end
 				seq = rec[1]
 			end
-			local f = ops[rec[2]]
-			if f then f(rec) end
+			-- вспышка сразу, а разрушения по очереди: много взрывов в один миг не должны дёргать кадр
+			if rec[2] == "x" then ops.x(rec) return end
+			table.insert(line, rec)
 		end)
+		local Run = game:GetService("RunService")
+		while true do
+			local t0, i = os.clock(), 0
+			while i < #line and (i == 0 or os.clock() - t0 < 0.006) do
+				i += 1
+				local f = ops[line[i][2]]
+				if f then
+					local ok, err = pcall(f, line[i])
+					if not ok then warn(err) end
+				end
+			end
+			if i > 0 then table.move(line, i + 1, #line + i, 1) end
+			Run.Heartbeat:Wait()
+		end
 	end)
 end
 
